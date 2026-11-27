@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- پس‌زمینه آسمان شب و هاله محیطی -->
+    <linearGradient id="skyBgGrad" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#090E1C" />
+      <stop offset="50%" stop-color="#111C35" />
+      <stop offset="100%" stop-color="#1A294B" />
+    </linearGradient>
+
+    <radialGradient id="ambientGlow" cx="50%" cy="68%" r="52%">
+      <stop offset="0%" stop-color="#0F766E" stop-opacity="0.38" />
+      <stop offset="55%" stop-color="#1E3A8A" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#090E1C" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- لایه اول اصلاح‌شده تونل: فیروزه‌ای-نفتی عمیق و پیوسته (جایگزین رنگ شبه‌مشکی قبلی) -->
+    <linearGradient id="tunnelMouthGrad" gradientUnits="userSpaceOnUse" x1="256" y1="276" x2="256" y2="408">
+      <stop offset="0%" stop-color="#07444E" />
+      <stop offset="100%" stop-color="#09525C" />
+    </linearGradient>
+
+    <!-- نور کف تونل با محوشدگی هم‌رنگ و بدون لبه تیره در پایین -->
+    <linearGradient id="tunnelFloorGrad" gradientUnits="userSpaceOnUse" x1="256" y1="381.5" x2="256" y2="408">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+      <stop offset="48%" stop-color="#34D3C2" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#0D7B7D" stop-opacity="0.30" />
+    </linearGradient>
+
+    <!-- بازتاب نور خروجی تونل روی خط افق -->
+    <linearGradient id="horizonReflectGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#5EEAD4" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- متریال نهایی مرمر گرم جوشقان -->
+    <linearGradient id="frontMarbleGrad" gradientUnits="userSpaceOnUse" x1="256" y1="84" x2="256" y2="408">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#FCF9F4" />
+      <stop offset="100%" stop-color="#F2EAE0" />
+    </linearGradient>
+
+    <!-- متریال سایه‌دار بال‌های کناری -->
+    <linearGradient id="sideWingGrad" gradientUnits="userSpaceOnUse" x1="185" y1="84" x2="185" y2="284">
+      <stop offset="0%" stop-color="#E6DDD0" />
+      <stop offset="100%" stop-color="#C8BAA6" />
+    </linearGradient>
+
+    <!-- عمق رنگی سقف مقرنس (هم‌گام با دهانه تونل) -->
+    <linearGradient id="vaultBgGrad" gradientUnits="userSpaceOnUse" x1="256" y1="186" x2="256" y2="340">
+      <stop offset="0%" stop-color="#084C49" />
+      <stop offset="55%" stop-color="#0F766E" />
+      <stop offset="100%" stop-color="#0A5E63" />
+    </linearGradient>
+
+    <!-- گرادیانت ۵ پنجره تاج -->
+    <linearGradient id="crownWindowGrad" gradientUnits="userSpaceOnUse" x1="256" y1="95" x2="256" y2="120">
+      <stop offset="0%" stop-color="#14B8A6" />
+      <stop offset="55%" stop-color="#0D9488" />
+      <stop offset="100%" stop-color="#0B5F66" />
+    </linearGradient>
+
+    <!-- گرادیانت رگه‌های منحنی روی پاها -->
+    <linearGradient id="legRibGrad" gradientUnits="userSpaceOnUse" x1="256" y1="192" x2="256" y2="408">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+      <stop offset="18%" stop-color="#2DD4BF" stop-opacity="0.45" />
+      <stop offset="48%" stop-color="#14B8A6" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="1" />
+    </linearGradient>
+
+    <filter id="monumentShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="10" stdDeviation="13" flood-color="#020617" flood-opacity="0.48" />
+    </filter>
+
+    <clipPath id="tunnelClip">
+      <path d="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" />
+    </clipPath>
+
+    <clipPath id="vaultClip">
+      <path d="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" />
+    </clipPath>
+
+    <clipPath id="frontBodyClip">
+      <path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" />
+    </clipPath>
+  </defs>
+
+  <!-- پس‌زمینه، هاله عمقی و حاشیه نوری -->
+  <rect width="512" height="512" rx="112" ry="112" fill="url(#skyBgGrad)" />
+  <rect width="512" height="512" rx="112" ry="112" fill="url(#ambientGlow)" />
+  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" ry="110.5" fill="none" stroke="#5EEAD4" stroke-width="1.5" stroke-opacity="0.24" />
+
+  <!-- تونل پرسپکتیو فیروزه‌ای ۶پله‌ای پیوسته -->
+  <g id="tunnel-turquoise" clip-path="url(#tunnelClip)">
+    <rect x="170" y="274" width="172" height="136" fill="url(#tunnelMouthGrad)" />
+    <path d="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" fill="#0A616A" />
+    <path d="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" fill="#0D7B7D" />
+    <path d="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" fill="#129A94" />
+    <path d="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" fill="#34D3C2" />
+    <path d="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" fill="#ECFEFF" />
+    <path d="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" fill="url(#tunnelFloorGrad)" />
+    <line x1="174" y1="408" x2="242.1" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+    <line x1="338" y1="408" x2="269.9" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+  </g>
+
+  <rect x="116" y="417" width="280" height="3" rx="1.5" fill="url(#horizonReflectGrad)" />
+
+  <!-- پیکره اصلی برج آزادی -->
+  <g id="azadi-monument" filter="url(#monumentShadow)">
+    <g id="side-wing-left">
+      <path d="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" fill="url(#sideWingGrad)" />
+      <rect x="171" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+      <rect x="187" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+      <rect x="172.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+      <rect x="188.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+    </g>
+
+    <g id="side-wing-right">
+      <path d="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" fill="url(#sideWingGrad)" />
+      <rect x="335" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+      <rect x="319" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+      <rect x="336.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+      <rect x="320.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+    </g>
+
+    <g id="vault-ceiling" clip-path="url(#vaultClip)">
+      <rect x="150" y="180" width="212" height="235" fill="url(#vaultBgGrad)" fill-opacity="0.94" />
+      <g fill="none" stroke="#F7F1E8" stroke-opacity="0.92" stroke-width="2.6" stroke-linecap="round">
+        <path d="M246,195 Q257,205 268,220" />
+        <path d="M233,210 Q255,228 282,260" />
+        <path d="M215,232 Q250,258 296,300" />
+        <path d="M196,264 Q242,294 314,346" />
+        <path d="M266,195 Q255,205 244,220" />
+        <path d="M279,210 Q257,228 230,260" />
+        <path d="M297,232 Q262,258 216,300" />
+        <path d="M316,264 Q270,294 198,346" />
+      </g>
+    </g>
+
+    <path id="front-body"
+      d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z"
+      fill="url(#frontMarbleGrad)" />
+
+    <g id="crown-windows" fill="url(#crownWindowGrad)">
+      <path d="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+      <path d="M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+      <path d="M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+      <path d="M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+      <path d="M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+    </g>
+
+    <g id="leg-ribs" clip-path="url(#frontBodyClip)" fill="none" stroke="url(#legRibGrad)" stroke-width="4" stroke-linecap="round">
+      <path d="M224,193 C196,236 146,318 98,408" />
+      <path d="M235,196 C199,244 159,322 128,408" />
+      <path d="M288,193 C316,236 366,318 414,408" />
+      <path d="M277,196 C313,244 353,322 384,408" />
+    </g>
+  </g>
+</svg>

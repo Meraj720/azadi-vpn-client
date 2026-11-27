@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azadi VPN — Official Production Icon Kit v1.0 (Pure Technical Monoline)</title>
+  <style>
+    /* =====================================================================
+       EXACT BRAND PALETTE TOKENS — LOCKED FROM azadi-color-studio.html
+       ===================================================================== */
+    :root {
+      /* Primary — Persian Turquoise */
+      --primary-50:  #F0FDFA;
+      --primary-100: #ECFEFF;
+      --primary-200: #5EEAD4;
+      --primary-300: #2DD4BF;
+      --primary-400: #14B8A6;
+      --primary-500: #0D9488;
+      --primary-600: #0F766E;
+      --primary-700: #0B5F66;
+      --primary-800: #084C49;
+      --primary-900: #07444E;
+
+      /* Secondary — Midnight Lapis Navy */
+      --navy-950: #060A15;
+      --navy-900: #090E1C;
+      --navy-800: #111C35;
+      --navy-700: #1A294B;
+      --navy-600: #263B66;
+      --navy-500: #334E82;
+
+      /* Monument Neutral — Joshaghan Marble */
+      --marble-50:  #FFFFFF;
+      --marble-100: #FCF9F4;
+      --marble-200: #F2EAE0;
+      --marble-300: #E6DDD0;
+      --marble-400: #C8BAA6;
+      --marble-500: #9E8E78;
+
+      /* UI Neutrals & Semantic */
+      --slate-100: #F8FAFC;
+      --slate-400: #94A3B8;
+      --slate-500: #64748B;
+      --slate-600: #475569;
+
+      --status-connected:  #10B981;
+      --status-connecting: #F59E0B;
+      --status-error:      #EF4444;
+      --status-info:       #38BDF8;
+
+      /* Dark-First Surface & Icon Semantics (Exact Match) */
+      --bg-page:       var(--navy-950);
+      --bg-surface:    var(--navy-900);
+      --bg-card:       var(--navy-800);
+      --bg-card-hover: var(--navy-700);
+      --border-card:   rgba(255, 255, 255, 0.08);
+      --border-subtle: rgba(94, 234, 212, 0.14);
+      --border-strong: var(--navy-600);
+
+      --text-main:     var(--marble-100);
+      --text-sub:      var(--slate-400);
+      --text-muted:    var(--slate-500);
+
+      /* Locked Icon Color Tokens (Dark) */
+      --icon-default:  var(--slate-400);    /* #94A3B8 */
+      --icon-hover:    var(--marble-100);   /* #FCF9F4 */
+      --icon-active:   var(--primary-300);  /* #2DD4BF */
+      --icon-pressed:  var(--primary-400);  /* #14B8A6 */
+      --icon-disabled: var(--navy-500);     /* #334E82 */
+      --icon-on-cta:   var(--navy-950);     /* #060A15 */
+      --cta-bg:        var(--primary-400);  /* #14B8A6 */
+      --active-tint:   rgba(45, 212, 191, 0.14);
+      --active-border: rgba(45, 212, 191, 0.30);
+
+      --grid-line:     rgba(94, 234, 212, 0.22);
+      --grid-key:      rgba(245, 158, 11, 0.55);
+    }
+
+    body.light-studio {
+      --bg-page:       var(--marble-200);
+      --bg-surface:    var(--marble-100);
+      --bg-card:       var(--marble-50);
+      --bg-card-hover: var(--marble-100);
+      --border-card:   var(--marble-300);
+      --border-subtle: rgba(13, 148, 136, 0.22);
+      --border-strong: var(--marble-300);
+
+      --text-main:     var(--navy-900);
+      --text-sub:      var(--slate-600);
+      --text-muted:    var(--slate-500);
+
+      /* Locked Icon Color Tokens (Light) */
+      --icon-default:  var(--slate-600);    /* #475569 */
+      --icon-hover:    var(--navy-900);     /* #090E1C */
+      --icon-active:   var(--primary-600);  /* #0F766E */
+      --icon-pressed:  var(--primary-700);  /* #0B5F66 */
+      --icon-disabled: var(--marble-500);   /* #9E8E78 */
+      --icon-on-cta:   var(--marble-50);    /* #FFFFFF */
+      --cta-bg:        var(--primary-600);  /* #0F766E */
+      --active-tint:   rgba(13, 148, 136, 0.10);
+      --active-border: rgba(15, 118, 110, 0.32);
+
+      --grid-line:     rgba(15, 118, 110, 0.18);
+      --grid-key:      rgba(245, 158, 11, 0.55);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'IRANYekan', 'Vazirmatn', 'Inter', 'Segoe UI', Tahoma, system-ui, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.65;
+      transition: background 0.25s ease, color 0.25s ease;
+      padding-bottom: 90px;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(16px);
+      background: rgba(9, 14, 28, 0.85);
+      border-bottom: 1px solid var(--border-card);
+    }
+    body.light-studio header {
+      background: rgba(252, 249, 244, 0.90);
+    }
+
+    .header-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .head-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand-id {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .brand-id svg {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      box-shadow: 0 6px 18px rgba(6, 10, 21, 0.36);
+      flex-shrink: 0;
+    }
+    .brand-id h1 { font-size: 1.08rem; font-weight: 800; }
+    .brand-id p { font-size: 0.78rem; color: var(--text-sub); }
+
+    .head-tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-card);
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-box input {
+      width: 240px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.8rem;
+      padding: 7px 34px 7px 12px;
+      border-radius: 999px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    html[dir="ltr"] .search-box input { padding: 7px 12px 7px 34px; }
+    .search-box input:focus { border-color: var(--icon-active); }
+    .search-box input::placeholder { color: var(--text-muted); }
+    .search-ico {
+      position: absolute;
+      inset-inline-start: 11px;
+      color: var(--text-muted);
+      display: inline-flex;
+      pointer-events: none;
+    }
+
+    .pill-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 700;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-card);
+      color: var(--text-sub);
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-btn:hover { border-color: var(--active-border); color: var(--text-main); }
+    .pill-btn.active {
+      background: var(--active-tint);
+      border-color: var(--icon-active);
+      color: var(--icon-active);
+    }
+    .cta-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 15px;
+      border-radius: 999px;
+      border: none;
+      background: var(--cta-bg);
+      color: var(--icon-on-cta);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: filter 0.18s ease;
+    }
+    .cta-btn:hover { filter: brightness(1.08); }
+
+    .sep { width: 1px; height: 20px; background: var(--border-card); margin: 0 3px; }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 38px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .sec-head h2 {
+      font-size: 1.16rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sec-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--active-tint);
+      color: var(--icon-active);
+      border: 1px solid var(--active-border);
+    }
+    .sec-head p { font-size: 0.82rem; color: var(--text-sub); margin-top: 2px; }
+
+    /* Locked Spec Cards (Optical Stroke + Exact Color Roles) */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1.3fr;
+      gap: 18px;
+    }
+    @media (max-width: 960px) { .spec-grid { grid-template-columns: 1fr; } }
+
+    .spec-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .spec-card h3 { font-size: 0.94rem; font-weight: 800; }
+
+    .stroke-table {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 560px) { .stroke-table { grid-template-columns: repeat(2, 1fr); } }
+    .stroke-tile {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      border-radius: 14px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+    .stroke-tile strong { font-size: 0.8rem; color: var(--icon-active); }
+    .stroke-tile span { font-size: 0.69rem; color: var(--text-sub); line-height: 1.4; }
+
+    .color-roles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 9px;
+    }
+    .color-role-pill {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.74rem;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .color-role-pill:hover { border-color: var(--icon-active); }
+    .role-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border: 1px solid var(--border-card);
+    }
+
+    /* Full 48-Icon Catalog */
+    .cat-block {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .cat-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .cat-title h3 { font-size: 0.98rem; font-weight: 800; }
+    .cat-title span { font-size: 0.77rem; color: var(--text-sub); }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 11px;
+    }
+
+    .icon-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 18px;
+      padding: 15px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .icon-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--icon-active);
+      background: var(--bg-card-hover);
+    }
+
+    .icon-stage {
+      width: 64px;
+      height: 64px;
+      border-radius: 15px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      display: grid;
+      place-items: center;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.18s ease;
+    }
+    .icon-stage.state-default { color: var(--icon-default); }
+    .icon-stage.state-active {
+      color: var(--icon-active);
+      background: var(--active-tint);
+      border-color: var(--active-border);
+    }
+    .icon-card:hover .icon-stage.state-default { color: var(--icon-hover); }
+
+    .keyline-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    body.show-grid .keyline-overlay { opacity: 1; }
+
+    .ico-fa { font-size: 0.79rem; font-weight: 700; text-align: center; line-height: 1.35; }
+    .ico-id { font-size: 0.68rem; color: var(--text-muted); }
+
+    .card-badges {
+      position: absolute;
+      top: 7px;
+      inset-inline-end: 7px;
+      display: flex;
+      gap: 4px;
+    }
+    .mini-badge {
+      font-size: 0.58rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+    .mini-badge.dna {
+      background: var(--active-tint);
+      color: var(--icon-active);
+      border: 1px solid var(--active-border);
+    }
+    .mini-badge.rtl {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--status-info);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+    }
+
+    html[dir="rtl"] .rtl-mirror svg { transform: scaleX(-1); }
+
+    /* Export Panel for VibeCoding / AI Coding Agents */
+    .export-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+    .export-tabs {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .export-pre {
+      background: var(--bg-surface);
+      padding: 18px 20px;
+      font-size: 0.76rem;
+      line-height: 1.6;
+      color: var(--text-sub);
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    /* Inspector Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 10, 21, 0.78);
+      backdrop-filter: blur(8px);
+      z-index: 120;
+      display: none;
+      place-items: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-box {
+      width: 100%;
+      max-width: 720px;
+      background: var(--bg-card);
+      border: 1px solid var(--active-border);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(6, 10, 21, 0.6);
+    }
+    .modal-head {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-close {
+      cursor: pointer;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-surface);
+      color: var(--text-main);
+      font-size: 1rem;
+      display: grid;
+      place-items: center;
+    }
+    .modal-body {
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 210px 1fr;
+      gap: 22px;
+    }
+    @media (max-width: 660px) { .modal-body { grid-template-columns: 1fr; } }
+
+    .loupe-stage {
+      width: 210px;
+      height: 210px;
+      margin: 0 auto;
+      border-radius: 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      position: relative;
+      display: grid;
+      place-items: center;
+      color: var(--icon-active);
+    }
+    .loupe-grid {
+      position: absolute;
+      inset: 12px;
+      width: calc(100% - 24px);
+      height: calc(100% - 24px);
+      pointer-events: none;
+    }
+    .scale-strip {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      flex-wrap: wrap;
+    }
+    .scale-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      color: var(--icon-active);
+    }
+    .scale-unit span { font-size: 0.66rem; color: var(--text-muted); }
+
+    .code-preview {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.7rem;
+      color: var(--text-sub);
+      max-height: 118px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--primary-400);
+      color: var(--navy-950);
+      font-weight: 800;
+      font-size: 0.84rem;
+      padding: 10px 22px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px rgba(6, 10, 21, 0.45);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 200;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+  <!-- لوگوی رسمی Azadi VPN از azadi-color-studio.html -->
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="az-sky" x1="12%" y1="0%" x2="88%" y2="100%">
+        <stop offset="0%" stop-color="#090E1C" />
+        <stop offset="50%" stop-color="#111C35" />
+        <stop offset="100%" stop-color="#1A294B" />
+      </linearGradient>
+      <radialGradient id="az-glow" cx="50%" cy="68%" r="52%">
+        <stop offset="0%" stop-color="#0F766E" stop-opacity="0.38" />
+        <stop offset="55%" stop-color="#1E3A8A" stop-opacity="0.14" />
+        <stop offset="100%" stop-color="#090E1C" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="az-mouth" gradientUnits="userSpaceOnUse" x1="256" y1="276" x2="256" y2="408">
+        <stop offset="0%" stop-color="#07444E" /><stop offset="100%" stop-color="#09525C" />
+      </linearGradient>
+      <linearGradient id="az-floor" gradientUnits="userSpaceOnUse" x1="256" y1="381.5" x2="256" y2="408">
+        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+        <stop offset="48%" stop-color="#34D3C2" stop-opacity="0.46" />
+        <stop offset="100%" stop-color="#0D7B7D" stop-opacity="0.30" />
+      </linearGradient>
+      <linearGradient id="az-marble" gradientUnits="userSpaceOnUse" x1="256" y1="84" x2="256" y2="408">
+        <stop offset="0%" stop-color="#FFFFFF" /><stop offset="52%" stop-color="#FCF9F4" /><stop offset="100%" stop-color="#F2EAE0" />
+      </linearGradient>
+      <linearGradient id="az-side" gradientUnits="userSpaceOnUse" x1="185" y1="84" x2="185" y2="284">
+        <stop offset="0%" stop-color="#E6DDD0" /><stop offset="100%" stop-color="#C8BAA6" />
+      </linearGradient>
+      <linearGradient id="az-vault" gradientUnits="userSpaceOnUse" x1="256" y1="186" x2="256" y2="340">
+        <stop offset="0%" stop-color="#084C49" /><stop offset="55%" stop-color="#0F766E" /><stop offset="100%" stop-color="#0A5E63" />
+      </linearGradient>
+      <linearGradient id="az-crown" gradientUnits="userSpaceOnUse" x1="256" y1="95" x2="256" y2="120">
+        <stop offset="0%" stop-color="#14B8A6" /><stop offset="55%" stop-color="#0D9488" /><stop offset="100%" stop-color="#0B5F66" />
+      </linearGradient>
+      <clipPath id="az-tclip"><path d="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" /></clipPath>
+      <clipPath id="az-vclip"><path d="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" /></clipPath>
+      <symbol id="azadi-logo-symbol" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#az-sky)" />
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#az-glow)" />
+        <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-opacity="0.28" />
+        <g clip-path="url(#az-tclip)">
+          <rect x="170" y="274" width="172" height="136" fill="url(#az-mouth)" />
+          <path d="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" fill="#0A616A" />
+          <path d="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" fill="#0D7B7D" />
+          <path d="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" fill="#129A94" />
+          <path d="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" fill="#34D3C2" />
+          <path d="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" fill="#ECFEFF" />
+          <path d="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" fill="url(#az-floor)" />
+        </g>
+        <path d="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" fill="url(#az-side)" />
+        <path d="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" fill="url(#az-side)" />
+        <g clip-path="url(#az-vclip)"><rect x="150" y="180" width="212" height="235" fill="url(#az-vault)" fill-opacity="0.94" /></g>
+        <path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" fill="url(#az-marble)" />
+        <g fill="url(#az-crown)">
+          <path d="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="header-inner">
+      <div class="head-top">
+        <div class="brand-id">
+          <svg><use href="#azadi-logo-symbol" /></svg>
+          <div>
+            <h1>کیت نهایی آیکون‌های Azadi VPN <span class="sec-tag mono">v1.0 LOCKED</span></h1>
+            <p>سبک رسمی: خطی مهندسی خالص (Pure Technical Monoline) • ۴۸ آیکون تولیدی منطبق بر پالت رسمی برند</p>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <button class="pill-btn" id="btnGrid" onclick="toggleGrid()">⊞ گرید Keylines</button>
+          <button class="pill-btn" id="btnDir" onclick="toggleDir()">⇄ فارسی (RTL)</button>
+          <button class="pill-btn" id="btnTheme" onclick="toggleTheme()">☀ نمای روشن مرمر</button>
+          <a href="#sec-export" class="cta-btn" style="text-decoration:none;">خروجی VibeCoding ↓</a>
+        </div>
+      </div>
+
+      <div class="head-tools">
+        <div class="search-box">
+          <span class="search-ico" id="searchBoxIco"></span>
+          <input type="text" id="searchInput" placeholder="جستجو در ۴۸ آیکون (مثلاً ping, donate, vpn...)" oninput="renderCatalog()" />
+        </div>
+
+        <div class="ctrl-group">
+          <button class="pill-btn active" id="st-default" onclick="setPreviewState('default')">حالت عادی (1.75px)</button>
+          <button class="pill-btn" id="st-active" onclick="setPreviewState('active')">حالت فعال (2.0px + فیروزه‌ای)</button>
+          <span class="sep"></span>
+          <button class="pill-btn mono" id="sz-16" onclick="setSize(16)">16px</button>
+          <button class="pill-btn mono" id="sz-20" onclick="setSize(20)">20px</button>
+          <button class="pill-btn mono active" id="sz-24" onclick="setSize(24)">24px</button>
+          <button class="pill-btn mono" id="sz-32" onclick="setSize(32)">32px</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- بخش ۱: قوانین قفل‌شده ضخامت نوری و پالت رنگی -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <h2>مشخصات فنی قفل‌شده (Locked Iconography Specs) <span class="sec-tag">۱۰۰٪ منطبق با Color Studio</span></h2>
+          <p>قواعد مهندسی ضخامت نوری خطوط و نگاشت دقیق رنگ‌ها برای حفظ هارمونی کامل بین اندروید (Material 3) و ویندوز (Fluent 2).</p>
+        </div>
+      </div>
+
+      <div class="spec-grid">
+        <div class="spec-card">
+          <h3>ماتریس ضخامت نوری (Optical Stroke Weight)</h3>
+          <div class="stroke-table" id="strokeMatrix"></div>
+          <p style="font-size:0.76rem; color:var(--text-sub);">
+            در سبک <strong>Pure Technical Monoline</strong>، به‌جای پرشدگی داخلی، افزایش نوری <span class="mono">+0.25px</span> در کنار رنگ فعال برند (<span class="mono">#2DD4BF</span> تیره / <span class="mono">#0F766E</span> روشن) تفکیک کاملاً استاندارد ایجاد می‌کند.
+          </p>
+        </div>
+
+        <div class="spec-card">
+          <h3>نقشه رنگ رسمی آیکون‌ها (کلیک = کپی HEX از Color Studio)</h3>
+          <div class="color-roles-grid" id="colorRolesGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- بخش ۲: کاتالوگ کامل ۴۸ آیکون تولیدی -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <h2>کتابخانه کامل تولیدی (۴۸ آیکون رسمی) <span class="sec-tag">کلیک = ذره‌بین گرید و کپی SVG</span></h2>
+          <p>پوشش کامل ناوبری، هسته VPN، مانیتورینگ زنده، تبلیغات/دونیت، اکانت حرفه‌ای آینده و دسکتاپ ویندوز.</p>
+        </div>
+      </div>
+      <div id="catalogContainer" style="display:flex; flex-direction:column; gap:28px;"></div>
+    </section>
+
+    <!-- بخش ۳: خروجی مستقیم برای VibeCoding و AI Coding Agent -->
+    <section id="sec-export">
+      <div class="sec-head">
+        <div>
+          <h2>خروجی مستقیم برای پیاده‌سازی و VibeCoding <span class="sec-tag">AI-Agent Ready</span></h2>
+          <p>فایل‌های استاندارد و یکپارچه برای تحویل مستقیم به AI Agent جهت تولید خودکار کامپوننت‌های اندروید و ویندوز.</p>
+        </div>
+      </div>
+
+      <div class="export-box">
+        <div class="export-tabs">
+          <div class="ctrl-group">
+            <button class="pill-btn active" id="exp-sprite" onclick="switchExport('sprite')">SVG Sprite (48 Icons)</button>
+            <button class="pill-btn" id="exp-json" onclick="switchExport('json')">AI Manifest JSON</button>
+            <button class="pill-btn" id="exp-css" onclick="switchExport('css')">Icon &amp; Color Tokens CSS</button>
+          </div>
+          <button class="cta-btn" onclick="copyCurrentExport()">کپی خروجی کامل</button>
+        </div>
+        <pre class="export-pre mono" id="exportCode"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal ذره‌بین گرید 24x24 -->
+  <div class="modal-backdrop" id="inspectorModal" onclick="if(event.target===this) closeInspector()">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 id="insTitle">بازرسی آیکون</h3>
+          <span class="mono" id="insMeta" style="font-size:0.73rem; color:var(--text-muted);"></span>
+        </div>
+        <button class="modal-close" onclick="closeInspector()" aria-label="بستن">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="loupe-stage">
+          <svg class="loupe-grid" viewBox="0 0 24 24" id="loupeGridSvg"></svg>
+          <div id="loupeIconWrap" style="position:relative; z-index:2; display:grid; place-items:center;"></div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <p id="insNote" style="font-size:0.81rem; color:var(--text-sub);"></p>
+          <div class="scale-strip" id="insScales"></div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.75rem; font-weight:700; color:var(--text-sub);">کد SVG نهایی (Pure Technical Monoline):</span>
+            <button class="cta-btn" onclick="copyInspectorSvg()">کپی SVG</button>
+          </div>
+          <pre class="code-preview mono" id="insCode"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">کپی شد!</div>
+
+  <script>
+    /* =========================================================================
+       OFFICIAL AZADI VPN PRODUCTION ICON KIT v1.0 (48 PURE TECHNICAL MONOLINE)
+       Grid: 24x24 | Live Area: 20x20 (2px trim) | Round Cap & Round Join
+       ========================================================================= */
+    const CATEGORIES = [
+      { id: 'brand', title: '۱. هویت اختصاصی برند و هسته امنیت VPN (۸ آیکون)', desc: 'دارای امضای مستقیم برج آزادی، کلید حرف I و فرم Squircle' },
+      { id: 'network', title: '۲. سرورها، شبکه و مانیتورینگ زنده (۸ آیکون)', desc: 'مدیریت سرورها، پینگ، نمودار سرعت، DNS و پروکسی' },
+      { id: 'ui', title: '۳. کنترل‌های پایه و ناوبری رابط کاربری (۱۵ آیکون)', desc: 'آیکون‌های الزامی تمام صفحات جهت جلوگیری از ترکیب با کتابخانه‌های متفرقه' },
+      { id: 'settings', title: '۴. تنظیمات، وضعیت‌ها و شخصی‌سازی (۱۰ آیکون)', desc: 'تنظیمات سیستم، هشدارها، اعلان‌ها، تم و تغییر زبان' },
+      { id: 'growth', title: '۵. حمایت مالی (Donate)، نسخه Pro، پشتیبانی و ویندوز (۷ آیکون)', desc: 'فاز رایگان فعلی + اکانت حرفه‌ای آینده + System Tray ویندوز' }
+    ];
+
+    const ICONS = [
+      // === 1. BRAND DNA & VPN CORE (8) ===
+      { id: 'home-portal', cat: 'brand', fa: 'خانه (پورتال آزادی)', en: 'Home Portal', dna: true, rtl: false,
+        note: 'الهام‌گرفته از طاق تیزه‌دار برج آزادی؛ آیکون تب اصلی صفحه اتصال.',
+        p: `<path d="M4 19.4V10.6C4 9.8 4.4 9 5 8.5L10.7 3.8C11.5 3.15 12.5 3.15 13.3 3.8L19 8.5C19.6 9 20 9.8 20 10.6V19.4C20 20.3 19.3 21 18.4 21H5.6C4.7 21 4 20.3 4 19.4Z"/><path d="M9 21V16C9 13.8 10.4 12.1 12 11.4C13.6 12.1 15 13.8 15 16V21"/>` },
+      { id: 'shield-protected', cat: 'brand', fa: 'محافظت‌شده', en: 'Shield Protected', dna: false, rtl: false,
+        note: 'سپر عمودی با Keyline 16×20 و تیک تایید؛ نمایشگر وضعیت اتصال امن.',
+        p: `<path d="M12 2.8L4.8 5.65C4.32 5.84 4 6.3 4 6.82V11.8C4 16.55 7.42 20.08 11.55 21.28C11.84 21.37 12.16 21.37 12.45 21.28C16.58 20.08 20 16.55 20 11.8V6.82C20 6.3 19.68 5.84 19.2 5.65L12 2.8Z"/><path d="M8.8 12.2L11 14.4L15.4 9.7"/>` },
+      { id: 'kill-switch', cat: 'brand', fa: 'کیل سوییچ', en: 'Kill Switch', dna: true, rtl: false,
+        note: 'کلید قطع اضطراری ترافیک درون کادر Squircle هم‌فرم با دکمه اتصال.',
+        p: `<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.6 9.4A4.6 4.6 0 1 0 15.4 9.4"/><path d="M12 7.2V12.1"/>` },
+      { id: 'protocol-key', cat: 'brand', fa: 'پروتکل و رمزنگاری', en: 'Protocol Key', dna: true, rtl: false,
+        note: 'ساخته‌شده دقیقاً از هندسه کلیدشکل حرف I در Wordmark رسمی Azadi VPN.',
+        p: `<circle cx="12" cy="12" r="9.2"/><path d="M10.45 11.55A2.4 2.4 0 1 1 13.55 11.55L14.15 16.25C14.2 16.66 13.86 17 13.45 17H10.55C10.14 17 9.8 16.66 9.85 16.25Z"/>` },
+      { id: 'smart-connect', cat: 'brand', fa: 'اتصال هوشمند', en: 'Smart Connect', dna: false, rtl: false,
+        note: 'صاعقه متقارن مرکزی برای انتخاب خودکار سریع‌ترین سرور موجود.',
+        p: `<path d="M13.3 2.8L5.2 12.8C4.8 13.3 5.15 14 5.8 14H11.4L10.7 21.2L18.8 11.2C19.2 10.7 18.85 10 18.2 10H12.6L13.3 2.8Z"/>` },
+      { id: 'smart-route', cat: 'brand', fa: 'مسیریابی هوشمند', en: 'Smart Route', dna: false, rtl: true,
+        note: 'تفکیک خودکار ترافیک داخلی (ایران) و بین‌المللی؛ آینه‌شونده در RTL.',
+        p: `<circle cx="6.5" cy="18" r="2.1"/><circle cx="6.5" cy="6" r="2.1"/><circle cx="17.5" cy="6" r="2.1"/><path d="M6.5 15.9V8.1"/><path d="M6.5 15.5C6.5 11.6 17.5 12.4 17.5 8.1"/>` },
+      { id: 'split-tunnel', cat: 'brand', fa: 'تونل تقسیم‌شده', en: 'Split Tunnel', dna: false, rtl: true,
+        note: 'انتخاب اپلیکیشن‌های مجاز/مستثنی در اندروید و ویندوز.',
+        p: `<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/><circle cx="17" cy="7" r="3.5"/>` },
+      { id: 'tun-mode', cat: 'brand', fa: 'حالت TUN شبکه', en: 'TUN Mode', dna: false, rtl: false,
+        note: 'ساختار ۳لایه شبکه برای انتقال کامل ترافیک سیستمی در ویندوز.',
+        p: `<path d="M12 3.6L20.2 8.1L12 12.6L3.8 8.1L12 3.6Z"/><path d="M3.8 12.2L12 16.7L20.2 12.2"/><path d="M3.8 16.2L12 20.7L20.2 16.2"/>` },
+
+      // === 2. SERVERS, NETWORK & TELEMETRY (8) ===
+      { id: 'servers-globe', cat: 'network', fa: 'لیست سرورها', en: 'Servers Globe', dna: false, rtl: false,
+        note: 'کره مینیمال با استوا و نصف‌النهار جهت خوانایی حداکثری حتی در 16px.',
+        p: `<circle cx="12" cy="12" r="9.2"/><path d="M2.8 12H21.2"/><path d="M12 2.8C14.5 5.2 15.8 8.5 15.8 12C15.8 15.5 14.5 18.8 12 21.2C9.5 18.8 8.2 15.5 8.2 12C8.2 8.5 9.5 5.2 12 2.8Z"/>` },
+      { id: 'ping-signal', cat: 'network', fa: 'کیفیت پینگ', en: 'Ping Signal', dna: false, rtl: false,
+        note: '۴ میله صعودی نمایشگر کیفیت سیگنال و تاخیر کنار نام سرورها.',
+        p: `<path d="M5 19.5V15.5"/><path d="M9.67 19.5V12"/><path d="M14.33 19.5V8.5"/><path d="M19 19.5V4.5"/>` },
+      { id: 'speed-chart', cat: 'network', fa: 'نمودار سرعت زنده', en: 'Speed Telemetry', dna: false, rtl: false,
+        note: 'موج تله‌متری ترافیک زنده برای بخش آمار مصرف و نمودار لحظه‌ای.',
+        p: `<path d="M3 12.5H6.8L9.5 5.5L14 18.5L16.8 12.5H21"/>` },
+      { id: 'download', cat: 'network', fa: 'سرعت دانلود', en: 'Download', dna: false, rtl: false,
+        note: 'نمایشگر ترافیک دریافتی در کارت آمار لحظه‌ای.',
+        p: `<path d="M12 4V15.4"/><path d="M7.8 11.2L12 15.4L16.2 11.2"/><path d="M4.5 16.5V18C4.5 19.1 5.4 20 6.5 20H17.5C18.6 20 19.5 19.1 19.5 18V16.5"/>` },
+      { id: 'upload', cat: 'network', fa: 'سرعت آپلود', en: 'Upload', dna: false, rtl: false,
+        note: 'قرینه دقیق دانلود برای نمایش سرعت و حجم ارسال داده.',
+        p: `<path d="M12 15.4V4"/><path d="M7.8 8.2L12 4L16.2 8.2"/><path d="M4.5 16.5V18C4.5 19.1 5.4 20 6.5 20H17.5C18.6 20 19.5 19.1 19.5 18V16.5"/>` },
+      { id: 'dns-server', cat: 'network', fa: 'تنظیمات DNS', en: 'DNS & Ports', dna: false, rtl: false,
+        note: 'دو تیغه سرور متوازن برای تنظیمات اختصاصی DNS (DoH/DoT) و پورت‌ها.',
+        p: `<rect x="3.5" y="4" width="17" height="6.5" rx="2.2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2.2"/><path d="M7 7.25H7.01M11.5 7.25H16.8M7 16.75H7.01M11.5 16.75H16.8"/>` },
+      { id: 'system-proxy', cat: 'network', fa: 'پروکسی سیستم', en: 'System Proxy', dna: false, rtl: false,
+        note: 'تبادل دوطرفه برای پروکسی سیستمی ویندوز و اشتراک در شبکه محلی.',
+        p: `<path d="M4.5 8.5H19.5M16 5L19.5 8.5L16 12"/><path d="M19.5 15.5H4.5M8 12L4.5 15.5L8 19"/>` },
+      { id: 'ip-location', cat: 'network', fa: 'موقعیت و IP', en: 'IP Location', dna: false, rtl: false,
+        note: 'پین موقعیت مکانی برای نمایش شهر سرور و آدرس IP عمومی.',
+        p: `<path d="M12 21C12 21 18.5 15.4 18.5 10.2A6.5 6.5 0 1 0 5.5 10.2C5.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.4"/>` },
+
+      // === 3. NAVIGATION & UI PRIMITIVES (15) ===
+      { id: 'chevron-forward', cat: 'ui', fa: 'ورود به زیرصفحه', en: 'Chevron Forward', dna: false, rtl: true,
+        note: 'جهت ورود به ردیف‌های تنظیمات و انتخاب سرور؛ آینه‌شونده خودکار در RTL.',
+        p: `<path d="M9 5.5L15.5 12L9 18.5"/>` },
+      { id: 'chevron-down', cat: 'ui', fa: 'باز کردن کشویی', en: 'Chevron Down', dna: false, rtl: false,
+        note: 'باز و بسته کردن لیست کشورها و منوهای کشویی.',
+        p: `<path d="M5.5 9L12 15.5L18.5 9"/>` },
+      { id: 'arrow-back', cat: 'ui', fa: 'بازگشت', en: 'Arrow Back', dna: false, rtl: true,
+        note: 'دکمه استاندارد بازگشت در هدر اندروید و ویندوز؛ آینه‌شونده در RTL.',
+        p: `<path d="M19 12H5"/><path d="M11 6L5 12L11 18"/>` },
+      { id: 'close', cat: 'ui', fa: 'بستن', en: 'Close', dna: false, rtl: false,
+        note: 'بستن مودال‌ها، تبلیغات پس از تایمر، بنرها و جستجو.',
+        p: `<path d="M6.5 6.5L17.5 17.5"/><path d="M17.5 6.5L6.5 17.5"/>` },
+      { id: 'check', cat: 'ui', fa: 'تایید / انتخاب', en: 'Check', dna: false, rtl: false,
+        note: 'تایید سرور انتخاب‌شده، پروتکل فعال و ذخیره تنظیمات.',
+        p: `<path d="M4.8 12.6L9.6 17.4L19.2 7.2"/>` },
+      { id: 'plus', cat: 'ui', fa: 'افزودن', en: 'Plus / Add', dna: false, rtl: false,
+        note: 'افزودن کانفیگ جدید، لینک سابسکریپشن یا قانون مسیریابی دلخواه.',
+        p: `<path d="M12 5V19"/><path d="M5 12H19"/>` },
+      { id: 'search', cat: 'ui', fa: 'جستجو', en: 'Search', dna: false, rtl: false,
+        note: 'جستجوی سریع کشورها، شهرها و اپلیکیشن‌ها در Split Tunneling.',
+        p: `<circle cx="10.8" cy="10.8" r="6.8"/><path d="M16 16L20.5 20.5"/>` },
+      { id: 'refresh-ping', cat: 'ui', fa: 'تست پینگ / بروزرسانی', en: 'Refresh Ping', dna: false, rtl: false,
+        note: 'تست مجدد پینگ تمام سرورها و همگام‌سازی لیست سرور.',
+        p: `<path d="M4.76 10.06A7.5 7.5 0 0 1 17.75 7.18"/><path d="M18 4.2V7.3H14.9"/><path d="M19.24 13.94A7.5 7.5 0 0 1 6.25 16.82"/><path d="M6 19.8V16.7H9.1"/>` },
+      { id: 'copy', cat: 'ui', fa: 'کپی', en: 'Copy', dna: false, rtl: false,
+        note: 'کپی یک‌ضربه آدرس IP، لینک معرفی دوستان و اطلاعات پشتیبانی.',
+        p: `<rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M9 15H5.5C4.4 15 3.5 14.1 3.5 13V5.5C3.5 4.4 4.4 3.5 5.5 3.5H13C14.1 3.5 15 4.4 15 5.5V9"/>` },
+      { id: 'clipboard-paste', cat: 'ui', fa: 'افزودن از کلیپ‌بورد', en: 'Paste Clipboard', dna: false, rtl: false,
+        note: 'وارد کردن فوری لینک VLESS/WireGuard یا سابسکریپشن از حافظه موقت.',
+        p: `<rect x="8.5" y="3" width="7" height="3.2" rx="1.2"/><path d="M8.5 4.6H6.5C5.4 4.6 4.5 5.5 4.5 6.6V19C4.5 20.1 5.4 21 6.5 21H17.5C18.6 21 19.5 20.1 19.5 19V6.6C19.5 5.5 18.6 4.6 17.5 4.6H15.5"/><path d="M8.5 11.5H15.5M8.5 15.5H13"/>` },
+      { id: 'trash', cat: 'ui', fa: 'حذف', en: 'Delete / Trash', dna: false, rtl: false,
+        note: 'حذف کانفیگ اختصاصی، پاک‌سازی لاگ یا حذف قانون مسیریابی.',
+        p: `<path d="M4 6.5H20"/><path d="M9 6.5V4.8C9 3.9 9.7 3.2 10.6 3.2H13.4C14.3 3.2 15 3.9 15 4.8V6.5"/><path d="M6.2 6.5L7.1 19C7.2 20.1 8.1 21 9.2 21H14.8C15.9 21 16.8 20.1 16.9 19L17.8 6.5"/><path d="M10.2 10.8V16.8M13.8 10.8V16.8"/>` },
+      { id: 'qr-import', cat: 'ui', fa: 'اسکن QR Code', en: 'QR Import', dna: false, rtl: false,
+        note: 'اسکن کد QR برای افزودن سریع پروفایل یا اشتراک اتصال.',
+        p: `<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6"/><path d="M14.5 14.5H17M20 14.5V17.5M14.5 20H17.5M20 20H20.01"/>` },
+      { id: 'external-link', cat: 'ui', fa: 'لینک بیرونی', en: 'External Link', dna: false, rtl: true,
+        note: 'باز کردن کانال رسمی، وب‌سایت یا درگاه حمایت مالی در مرورگر.',
+        p: `<path d="M14 5H6.2C5 5 4 6 4 7.2V17.8C4 19 5 20 6.2 20H16.8C18 20 19 19 19 17.8V10"/><path d="M14 4H20V10"/><path d="M20 4L11 13"/>` },
+      { id: 'eye', cat: 'ui', fa: 'نمایش (IP / رمز)', en: 'Show / Eye', dna: false, rtl: false,
+        note: 'نمایش آدرس IP واقعی یا رمز عبور در صفحه ورود فاز دوم.',
+        p: `<path d="M2.8 12C4.5 8 7.9 5.5 12 5.5C16.1 5.5 19.5 8 21.2 12C19.5 16 16.1 18.5 12 18.5C7.9 18.5 4.5 16 2.8 12Z"/><circle cx="12" cy="12" r="2.8"/>` },
+      { id: 'eye-off', cat: 'ui', fa: 'مخفی‌سازی حریم خصوصی', en: 'Hide / Privacy', dna: false, rtl: false,
+        note: 'مخفی‌کردن آدرس IP و جزئیات حساس در اسکرین‌شات و اشتراک صفحه.',
+        p: `<path d="M10.4 6C10.9 5.9 11.4 5.8 12 5.8C16 5.8 19.4 8.2 21.1 12C20.4 13.5 19.4 14.9 18.2 15.9"/><path d="M14.8 17.8C13.9 18.1 13 18.2 12 18.2C8 18.2 4.6 15.8 2.9 12C3.8 10 5.3 8.3 7.1 7.2"/><path d="M9.9 9.9A3 3 0 0 0 14.1 14.1"/><path d="M3.5 3.5L20.5 20.5"/>` },
+
+      // === 4. SETTINGS, STATUS & PREFERENCES (10) ===
+      { id: 'settings', cat: 'settings', fa: 'تنظیمات', en: 'Settings', dna: false, rtl: false,
+        note: 'چرخ‌دنده ۶دندانه کاملاً متقارن، بهینه‌شده برای خوانایی در 16px و 24px.',
+        p: `<path d="M10.4 2.8H13.6L14.7 5.2L16.5 6.2L19.1 6L20.7 8.8L19.2 11V13L20.7 15.2L19.1 18L16.5 17.8L14.7 18.8L13.6 21.2H10.4L9.3 18.8L7.5 17.8L4.9 18L3.3 15.2L4.8 13V11L3.3 8.8L4.9 6L7.5 6.2L9.3 5.2L10.4 2.8Z"/><circle cx="12" cy="12" r="3.1"/>` },
+      { id: 'auto-connect', cat: 'settings', fa: 'اتصال خودکار', en: 'Auto Connect', dna: false, rtl: false,
+        note: 'فعال‌سازی اتصال خودکار هنگام روشن شدن ویندوز یا اتصال به Wi-Fi عمومی.',
+        p: `<path d="M19.5 12A7.5 7.5 0 1 1 17.3 6.7"/><path d="M17.5 3.8V7H14.3"/><path d="M12.5 8.2L9.4 12.3H12L11.5 15.8L14.6 11.7H12L12.5 8.2Z"/>` },
+      { id: 'star-favorite', cat: 'settings', fa: 'سرور منتخب', en: 'Favorite Star', dna: false, rtl: false,
+        note: 'پین‌کردن سرورهای پرسرعت و محبوب در بالای لیست.',
+        p: `<path d="M12 3.2L14.65 8.55L20.55 9.4L16.28 13.55L17.28 19.45L12 16.65L6.72 19.45L7.72 13.55L3.45 9.4L9.35 8.55L12 3.2Z"/>` },
+      { id: 'lock-secure', cat: 'settings', fa: 'قفل و رمزنگاری', en: 'Lock Secure', dna: false, rtl: false,
+        note: 'نشانگر رمزنگاری TLS 1.3 و قفل اپلیکیشن.',
+        p: `<path d="M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5"/><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M12 14.2V16.8"/>` },
+      { id: 'alert-triangle', cat: 'settings', fa: 'هشدار و خطا', en: 'Alert Warning', dna: false, rtl: false,
+        note: 'اعلان اختلال شبکه، قطع اتصال یا فعال‌شدن محافظ Kill Switch.',
+        p: `<path d="M10.45 4.35L3.35 17.2C2.72 18.35 3.55 19.75 4.9 19.75H19.1C20.45 19.75 21.28 18.35 20.65 17.2L13.55 4.35C12.88 3.15 11.12 3.15 10.45 4.35Z"/><path d="M12 9.5V13.3"/><path d="M12 16.5H12.01"/>` },
+      { id: 'info-circle', cat: 'settings', fa: 'اطلاعات و درباره ما', en: 'Info Circle', dna: false, rtl: false,
+        note: 'راهنمای پروتکل‌ها، نسخه نرم‌افزار و شفافیت امنیت (No-Logs).',
+        p: `<circle cx="12" cy="12" r="9.2"/><path d="M12 16.2V11.6"/><path d="M12 8.2H12.01"/>` },
+      { id: 'bell', cat: 'settings', fa: 'اعلان‌ها و آپدیت', en: 'Notifications', dna: false, rtl: false,
+        note: 'اطلاع‌رسانی سرورهای جدید، نسخه به‌روزرسانی و وضعیت شبکه.',
+        p: `<path d="M6.2 15.5C6.8 14.5 7 13.2 7 10.5A5 5 0 0 1 17 10.5C17 13.2 17.2 14.5 17.8 15.5C18.3 16.3 17.7 17.3 16.8 17.3H7.2C6.3 17.3 5.7 16.3 6.2 15.5Z"/><path d="M12 3.5V5.5"/><path d="M10 19.6A2.2 2.2 0 0 0 14 19.6"/>` },
+      { id: 'theme-moon', cat: 'settings', fa: 'تم تیره (شب)', en: 'Dark Theme', dna: false, rtl: false,
+        note: 'انتخاب تم پیش‌فرض Midnight Lapis Navy.',
+        p: `<path d="M19.8 14.6A8.2 8.2 0 1 1 9.4 4.2A7.6 7.6 0 0 0 19.8 14.6Z"/>` },
+      { id: 'theme-sun', cat: 'settings', fa: 'تم روشن (مرمر)', en: 'Light Theme', dna: false, rtl: false,
+        note: 'انتخاب تم روشن Joshaghan Marble.',
+        p: `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.6V4.8M12 19.2V21.4M2.6 12H4.8M19.2 12H21.4M5.35 5.35L6.91 6.91M17.09 17.09L18.65 18.65M18.65 5.35L17.09 6.91M6.91 17.09L5.35 18.65"/>` },
+      { id: 'language', cat: 'settings', fa: 'زبان (فارسی / EN)', en: 'Language', dna: false, rtl: false,
+        note: 'تغییر فوری بین رابط فارسی (IRANYekan / RTL) و انگلیسی (Inter / LTR).',
+        p: `<path d="M4 6.5H12.5M8.25 4.5V6.5M10.8 6.5C10.2 9.6 8.3 12.4 5 14M6.6 9.5C7.6 11 9.2 12.5 11.4 13.6"/><path d="M13.5 19.5L16.75 11.5L20 19.5M14.7 16.8H18.8"/>` },
+
+      // === 5. DONATE, PRO ACCOUNT, SUPPORT & WINDOWS (7) ===
+      { id: 'donate-heart', cat: 'growth', fa: 'حمایت مالی (Donate)', en: 'Donate Heart', dna: false, rtl: false,
+        note: 'دکمه کلیدی فاز رایگان جهت حمایت داوطلبانه کاربران از پایداری سرورها.',
+        p: `<path d="M12 20.2C12 20.2 3.8 15.2 3.8 9.4C3.8 6.4 6.1 4.2 8.9 4.2C10.6 4.2 11.5 5 12 6C12.5 5 13.4 4.2 15.1 4.2C17.9 4.2 20.2 6.4 20.2 9.4C20.2 15.2 12 20.2 12 20.2Z"/>` },
+      { id: 'pro-crown', cat: 'growth', fa: 'نسخه حرفه‌ای (Pro)', en: 'Pro Crown', dna: true, rtl: false,
+        note: 'تاج معماری الهام‌گرفته از تاج برج آزادی؛ آماده فاز اکانت‌محور آینده.',
+        p: `<path d="M3.5 17.2L5 7.6L9.4 11.2L12 5.8L14.6 11.2L19 7.6L20.5 17.2C20.6 18 20 18.7 19.2 18.7H4.8C4 18.7 3.4 18 3.5 17.2Z"/>` },
+      { id: 'user-account', cat: 'growth', fa: 'حساب کاربری', en: 'Account', dna: false, rtl: false,
+        note: 'پروفایل کاربر، مدیریت دستگاه‌ها و اشتراک در فاز دوم.',
+        p: `<circle cx="12" cy="8" r="3.6"/><path d="M4.8 19.8C5.4 16.3 8.3 14.2 12 14.2C15.7 14.2 18.6 16.3 19.2 19.8"/>` },
+      { id: 'logout', cat: 'growth', fa: 'خروج از حساب', en: 'Sign Out', dna: false, rtl: true,
+        note: 'خروج امن از حساب کاربری؛ آینه‌شونده در RTL.',
+        p: `<path d="M10 4H6.2C5 4 4 5 4 6.2V17.8C4 19 5 20 6.2 20H10"/><path d="M14.5 8L19.5 12L14.5 16"/><path d="M19.5 12H9.5"/>` },
+      { id: 'support-chat', cat: 'growth', fa: 'پشتیبانی و گزارش', en: 'Support Chat', dna: false, rtl: true,
+        note: 'ارتباط با پشتیبانی، راهنمای رفع اختلال و ارسال بازخورد.',
+        p: `<path d="M4.5 19.5L5.6 15.6C4.6 14.4 4 12.9 4 11.2C4 7.1 7.6 4 12 4C16.4 4 20 7.1 20 11.2C20 15.3 16.4 18.4 12 18.4C10.5 18.4 9.1 18 7.9 17.4L4.5 19.5Z"/><path d="M8.8 11.2H8.81M12 11.2H12.01M15.2 11.2H15.21"/>` },
+      { id: 'share-referral', cat: 'growth', fa: 'معرفی به دوستان', en: 'Share & Invite', dna: false, rtl: true,
+        note: 'اشتراک‌گذاری اپلیکیشن و لینک دعوت دوستان.',
+        p: `<circle cx="6.2" cy="12" r="2.4"/><circle cx="17.6" cy="6" r="2.4"/><circle cx="17.6" cy="18" r="2.4"/><path d="M8.32 10.88L15.48 7.12"/><path d="M8.32 13.12L15.48 16.88"/>` },
+      { id: 'tray-window', cat: 'growth', fa: 'نمای کوچک ویندوز', en: 'Tray Popover', dna: false, rtl: false,
+        note: 'تغییر به پنجره جمع‌وجور کنار ساعت (System Tray) در ویندوز ۱۱.',
+        p: `<rect x="3" y="4.5" width="18" height="15" rx="3"/><rect x="11.5" y="10.8" width="6.5" height="5.7" rx="1.4"/>` }
+    ];
+
+    // Optical Stroke Rule (Official Locked Spec)
+    function getOpticalStroke(sizePx, isActive) {
+      if (sizePx <= 16) return 2.0;          // 16px Compact / Tray -> crisp on 1x monitors
+      if (sizePx >= 32) return isActive ? 1.75 : 1.5; // 32px+ Display -> refined architectural feel
+      return isActive ? 2.0 : 1.75;          // 20px Windows & 24px Android Standard
+    }
+
+    function renderSvg(ico, sizePx, isActive, standalone = false) {
+      const sw = getOpticalStroke(sizePx, isActive);
+      const sz = standalone ? `width="24" height="24"` : `width="${sizePx}" height="${sizePx}"`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" ${sz} fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ico.p}</svg>`;
+    }
+
+    function buildKeylineSvg() {
+      return `
+        <rect x="0.5" y="0.5" width="23" height="23" fill="none" stroke="var(--grid-line)" stroke-width="0.25"/>
+        <rect x="2" y="2" width="20" height="20" fill="none" stroke="var(--grid-key)" stroke-width="0.28" stroke-dasharray="1 1"/>
+        <rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="var(--grid-line)" stroke-width="0.25"/>
+        <circle cx="12" cy="12" r="10" fill="none" stroke="var(--grid-line)" stroke-width="0.25"/>
+        <rect x="4" y="2" width="16" height="20" rx="2" fill="none" stroke="var(--grid-line)" stroke-width="0.2"/>
+        <rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="var(--grid-line)" stroke-width="0.2"/>
+        <line x1="12" y1="0" x2="12" y2="24" stroke="var(--grid-line)" stroke-width="0.2"/>
+        <line x1="0" y1="12" x2="24" y2="12" stroke="var(--grid-line)" stroke-width="0.2"/>`;
+    }
+
+    let previewState = 'default';
+    let previewSize = 24;
+    let isLight = false;
+    let isRtl = true;
+    let currentExportTab = 'sprite';
+    let inspectedId = null;
+
+    function getIcon(id) { return ICONS.find(i => i.id === id); }
+
+    function renderSpecs() {
+      const sample = getIcon('protocol-key');
+      const specs = [
+        { sz: 16, act: false, title: '16px • 2.0px', sub: 'System Tray ویندوز و بج‌ها' },
+        { sz: 20, act: false, title: '20px • 1.75px', sub: 'سایدبار ویندوز (Default)' },
+        { sz: 24, act: true,  title: '24px • 2.0px',  sub: 'حالت فعال (Active Boost)' },
+        { sz: 32, act: false, title: '32px • 1.5px',  sub: 'نمایش بزرگ / Empty State' }
+      ];
+      document.getElementById('strokeMatrix').innerHTML = specs.map(s => `
+        <div class="stroke-tile">
+          <div style="height:36px; display:grid; place-items:center; color:${s.act ? 'var(--icon-active)' : 'var(--icon-default)'};">
+            ${renderSvg(sample, s.sz, s.act)}
+          </div>
+          <strong class="mono">${s.title}</strong>
+          <span>${s.sub}</span>
+        </div>`).join('');
+
+      const roles = isLight
+        ? [
+            { name: 'Default (غیرفعال)', token: 'Text-Dark-Sub', hex: '#475569', bg: '#FCF9F4', ico: 'settings' },
+            { name: 'Active (فعال)', token: 'Primary-600', hex: '#0F766E', bg: 'rgba(13,148,136,0.10)', ico: 'home-portal' },
+            { name: 'On CTA (روی دکمه)', token: 'Marble-50', hex: '#FFFFFF', bg: '#0F766E', ico: 'smart-connect' },
+            { name: 'Disabled (خاموش)', token: 'Marble-500', hex: '#9E8E78', bg: '#F2EAE0', ico: 'lock-secure' },
+            { name: 'Connected (متصل)', token: 'Connected', hex: '#10B981', bg: 'rgba(16,185,129,0.14)', ico: 'shield-protected' },
+            { name: 'Connecting / Donate', token: 'Connecting', hex: '#F59E0B', bg: 'rgba(245,158,11,0.14)', ico: 'donate-heart' },
+            { name: 'Error / Kill Switch', token: 'Disconnected', hex: '#EF4444', bg: 'rgba(239,68,68,0.14)', ico: 'kill-switch' },
+            { name: 'Protocol / Info', token: 'Protocol-Info', hex: '#38BDF8', bg: 'rgba(56,189,248,0.14)', ico: 'protocol-key' }
+          ]
+        : [
+            { name: 'Default (غیرفعال)', token: 'Text-Light-Sub', hex: '#94A3B8', bg: '#090E1C', ico: 'settings' },
+            { name: 'Active (فعال)', token: 'Primary-300', hex: '#2DD4BF', bg: 'rgba(45,212,191,0.14)', ico: 'home-portal' },
+            { name: 'On CTA (روی دکمه)', token: 'Navy-950', hex: '#060A15', bg: '#14B8A6', ico: 'smart-connect' },
+            { name: 'Disabled (خاموش)', token: 'Navy-500', hex: '#334E82', bg: '#090E1C', ico: 'lock-secure' },
+            { name: 'Connected (متصل)', token: 'Connected', hex: '#10B981', bg: 'rgba(16,185,129,0.16)', ico: 'shield-protected' },
+            { name: 'Connecting / Donate', token: 'Connecting', hex: '#F59E0B', bg: 'rgba(245,158,11,0.16)', ico: 'donate-heart' },
+            { name: 'Error / Kill Switch', token: 'Disconnected', hex: '#EF4444', bg: 'rgba(239,68,68,0.15)', ico: 'kill-switch' },
+            { name: 'Protocol / Info', token: 'Protocol-Info', hex: '#38BDF8', bg: 'rgba(56,189,248,0.16)', ico: 'protocol-key' }
+          ];
+
+      document.getElementById('colorRolesGrid').innerHTML = roles.map(r => `
+        <div class="color-role-pill" onclick="copyText('${r.hex}', '${r.token} (${r.hex})')">
+          <div class="role-swatch" style="background:${r.bg}; color:${r.hex};">
+            ${renderSvg(getIcon(r.ico), 16, true)}
+          </div>
+          <div>
+            <div style="font-weight:700;">${r.name}</div>
+            <div class="mono" style="font-size:0.68rem; color:var(--text-muted);">${r.token} • ${r.hex}</div>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderCatalog() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const isAct = previewState === 'active';
+      const gridSvg = buildKeylineSvg();
+
+      document.getElementById('catalogContainer').innerHTML = CATEGORIES.map(cat => {
+        const list = ICONS.filter(i => i.cat === cat.id && (!q || i.id.includes(q) || i.fa.toLowerCase().includes(q) || i.en.toLowerCase().includes(q)));
+        if (!list.length) return '';
+        const cards = list.map(ico => `
+          <div class="icon-card" onclick="openInspector('${ico.id}')">
+            <div class="card-badges">
+              ${ico.dna ? '<span class="mini-badge dna">DNA</span>' : ''}
+              ${ico.rtl ? '<span class="mini-badge rtl">RTL</span>' : ''}
+            </div>
+            <div class="icon-stage ${isAct ? 'state-active' : 'state-default'} ${ico.rtl ? 'rtl-mirror' : ''}">
+              <svg class="keyline-overlay" viewBox="0 0 24 24">${gridSvg}</svg>
+              <div style="position:relative; z-index:2; display:grid; place-items:center;">
+                ${renderSvg(ico, previewSize, isAct)}
+              </div>
+            </div>
+            <div class="ico-fa">${isRtl ? ico.fa : ico.en}</div>
+            <div class="ico-id mono">${ico.id}</div>
+          </div>`).join('');
+        return `<div class="cat-block"><div class="cat-title"><h3>${cat.title}</h3><span>${cat.desc}</span></div><div class="icon-grid">${cards}</div></div>`;
+      }).join('');
+    }
+
+    function openInspector(id) {
+      inspectedId = id;
+      const ico = getIcon(id);
+      const isAct = previewState === 'active';
+      const sw = getOpticalStroke(previewSize, isAct);
+      document.getElementById('insTitle').textContent = `${ico.fa} — ${ico.en}`;
+      document.getElementById('insMeta').textContent = `id: az-${ico.id} • viewBox: 0 0 24 24 • stroke: ${sw}px • ${ico.rtl ? 'RTL-Mirror' : 'Symmetrical'}`;
+      document.getElementById('insNote').textContent = ico.note;
+      document.getElementById('loupeGridSvg').innerHTML = buildKeylineSvg();
+      document.getElementById('loupeIconWrap').innerHTML = renderSvg(ico, 186, isAct).replace(`stroke-width="${getOpticalStroke(186, isAct)}"`, `stroke-width="${sw}"`);
+
+      document.getElementById('insScales').innerHTML = [16, 20, 24, 32].map(sz => `
+        <div class="scale-unit">
+          <div style="color:var(--icon-default);">${renderSvg(ico, sz, false)}</div>
+          <div style="color:var(--icon-active);">${renderSvg(ico, sz, true)}</div>
+          <span class="mono">${sz}px (${getOpticalStroke(sz, false)}/${getOpticalStroke(sz, true)})</span>
+        </div>`).join('');
+
+      document.getElementById('insCode').textContent = renderSvg(ico, previewSize, isAct, true);
+      document.getElementById('inspectorModal').classList.add('open');
+    }
+
+    function closeInspector() {
+      document.getElementById('inspectorModal').classList.remove('open');
+      inspectedId = null;
+    }
+
+    function copyInspectorSvg() {
+      if (!inspectedId) return;
+      copyText(document.getElementById('insCode').textContent, `SVG (az-${inspectedId})`);
+    }
+
+    // Export Builders (100% deterministic for VibeCoding / AI Coding Agents)
+    function buildExports() {
+      const spriteSymbols = ICONS.map(i => `  <symbol id="az-${i.id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${i.p}</symbol>`).join('\n');
+      const sprite = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">\n${spriteSymbols}\n</svg>`;
+
+      const manifest = JSON.stringify({
+        brand: 'Azadi VPN',
+        version: '1.0.0',
+        style: 'Pure Technical Monoline',
+        grid: { viewBox: '0 0 24 24', safePaddingPx: 2, liveAreaPx: 20, linecap: 'round', linejoin: 'round' },
+        opticalStrokePx: {
+          compact16: 2.0,
+          standard20_24_default: 1.75,
+          standard20_24_active: 2.0,
+          display32_default: 1.5,
+          display32_active: 1.75
+        },
+        colorTokensRef: 'azadi-color-studio.html',
+        colors: {
+          dark: { default: '#94A3B8', hover: '#FCF9F4', active: '#2DD4BF', pressed: '#14B8A6', onCta: '#060A15', disabled: '#334E82' },
+          light: { default: '#475569', hover: '#090E1C', active: '#0F766E', pressed: '#0B5F66', onCta: '#FFFFFF', disabled: '#9E8E78' },
+          semantic: { connected: '#10B981', connecting: '#F59E0B', error: '#EF4444', info: '#38BDF8' }
+        },
+        icons: ICONS.map(i => ({ id: i.id, category: i.cat, labelFa: i.fa, labelEn: i.en, brandDna: i.dna, rtlMirror: i.rtl, body: i.p }))
+      }, null, 2);
+
+      const css = `/* Azadi VPN — Official Icon Tokens v1.0 (Synced 100% with azadi-color-studio.html) */
+:root {
+  /* Stroke Optical Scale */
+  --az-icon-stroke-compact: 2px;      /* 16px System Tray & Badges */
+  --az-icon-stroke-default: 1.75px;   /* 20px Windows & 24px Android Default */
+  --az-icon-stroke-active:  2px;      /* 20px & 24px Active Optical Boost */
+  --az-icon-stroke-display: 1.5px;    /* 32px+ Empty States & Hero Cards */
+
+  /* Dark Mode Icon Colors (Default) */
+  --az-icon-default:  #94A3B8; /* Text-Light-Sub */
+  --az-icon-hover:    #FCF9F4; /* Marble-100 */
+  --az-icon-active:   #2DD4BF; /* Primary-300 */
+  --az-icon-pressed:  #14B8A6; /* Primary-400 */
+  --az-icon-disabled: #334E82; /* Navy-500 */
+  --az-icon-on-cta:   #060A15; /* Navy-950 on Primary-400 (#14B8A6) */
+
+  /* Semantic VPN Icon Colors */
+  --az-icon-connected:  #10B981;
+  --az-icon-connecting: #F59E0B;
+  --az-icon-error:      #EF4444;
+  --az-icon-info:       #38BDF8;
+}
+
+[data-theme="light"] {
+  --az-icon-default:  #475569; /* Text-Dark-Sub */
+  --az-icon-hover:    #090E1C; /* Navy-900 */
+  --az-icon-active:   #0F766E; /* Primary-600 */
+  --az-icon-pressed:  #0B5F66; /* Primary-700 */
+  --az-icon-disabled: #9E8E78; /* Marble-500 */
+  --az-icon-on-cta:   #FFFFFF; /* Marble-50 on Primary-600 (#0F766E) */
+}
+
+.az-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--az-icon-stroke-default);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: color 0.18s ease, stroke-width 0.18s ease;
+}
+.az-icon.is-active {
+  color: var(--az-icon-active);
+  stroke-width: var(--az-icon-stroke-active);
+}
+[dir="rtl"] .az-icon.rtl-mirror {
+  transform: scaleX(-1);
+}`;
+
+      return { sprite, json: manifest, css };
+    }
+
+    const EXPORTS = buildExports();
+
+    function switchExport(tab) {
+      currentExportTab = tab;
+      ['sprite', 'json', 'css'].forEach(k => document.getElementById('exp-' + k).classList.toggle('active', k === tab));
+      document.getElementById('exportCode').textContent = EXPORTS[tab];
+    }
+
+    function copyCurrentExport() {
+      copyText(EXPORTS[currentExportTab], currentExportTab.toUpperCase());
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast(label));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        showToast(label);
+      }
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = 'کپی شد: ' + msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function setPreviewState(st) {
+      previewState = st;
+      document.getElementById('st-default').classList.toggle('active', st === 'default');
+      document.getElementById('st-active').classList.toggle('active', st === 'active');
+      renderCatalog();
+    }
+
+    function setSize(sz) {
+      previewSize = sz;
+      [16, 20, 24, 32].forEach(k => document.getElementById('sz-' + k).classList.toggle('active', k === sz));
+      renderCatalog();
+    }
+
+    function toggleGrid() {
+      const on = document.body.classList.toggle('show-grid');
+      document.getElementById('btnGrid').classList.toggle('active', on);
+    }
+
+    function toggleTheme() {
+      isLight = document.body.classList.toggle('light-studio');
+      document.getElementById('btnTheme').textContent = isLight ? '☾ نمای تیره شب' : '☀ نمای روشن مرمر';
+      renderSpecs();
+    }
+
+    function toggleDir() {
+      isRtl = !isRtl;
+      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+      document.documentElement.lang = isRtl ? 'fa' : 'en';
+      document.getElementById('btnDir').textContent = isRtl ? '⇄ فارسی (RTL)' : '⇄ English (LTR)';
+      renderCatalog();
+    }
+
+    // Init
+    document.getElementById('searchBoxIco').innerHTML = renderSvg(getIcon('search'), 16, false);
+    renderSpecs();
+    renderCatalog();
+    switchExport('sprite');
+  </script>
+</body>
+</html>

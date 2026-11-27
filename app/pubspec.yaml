@@ -1,0 +1,53 @@
+name: azadi_vpn
+description: "Azadi VPN — Flagship cross-platform VPN client for Windows and Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  flutter_riverpod: ^3.5.0
+  shared_preferences: ^2.5.6
+  flutter_svg: ^2.5.1
+  audioplayers: ^6.8.1
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+
+  assets:
+    - assets/icons/
+    - assets/tray/
+    - assets/wordmarks/
+    - assets/lockups/
+    - assets/fonts/iranyekan/
+    - path: assets/audio/wav/
+      platforms:
+        - windows
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-VariableFont_opsz,wght.ttf
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/vazirmatn/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/vazirmatn/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/vazirmatn/Vazirmatn-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/vazirmatn/Vazirmatn-ExtraBold.ttf
+          weight: 800

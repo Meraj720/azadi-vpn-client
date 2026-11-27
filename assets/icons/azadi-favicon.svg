@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="fv-sky" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#090E1C" />
+      <stop offset="55%" stop-color="#111C35" />
+      <stop offset="100%" stop-color="#1A294B" />
+    </linearGradient>
+    <linearGradient id="fv-marble" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F2EAE0" />
+    </linearGradient>
+  </defs>
+
+  <rect width="32" height="32" rx="7" fill="url(#fv-sky)" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#5EEAD4" stroke-opacity="0.28" stroke-width="0.8" />
+
+  <!-- تونل ۳پله‌ای ساده‌شده درون طاق برای وضوح در ۱۶ پیکسل -->
+  <path d="M 10.2 26.4 C 10.9 20.8, 13.0 18.0, 16 17.3 C 19.0 18.0, 21.1 20.8, 21.8 26.4 Z" fill="#0B5F66" />
+  <path d="M 12.2 26.0 C 12.8 22.0, 14.1 19.9, 16 19.4 C 17.9 19.9, 19.2 22.0, 19.8 26.0 Z" fill="#2DD4BF" />
+  <path d="M 14.2 25.5 C 14.5 23.4, 15.1 22.3, 16 22.0 C 16.9 22.3, 17.5 23.4, 17.8 25.5 Z" fill="#ECFEFF" />
+
+  <!-- سیلوئت مقتدر و خوانای برج -->
+  <path d="M 12.6 5.4 Q 16 6.3, 19.4 5.4 Q 20.6 5.1, 20.4 6.4 C 20.1 10.6, 22.4 16.4, 28.0 24.8 C 28.6 25.6, 28.1 26.4, 27.1 26.4 L 21.8 26.4 C 21.1 20.8, 19.0 18.0, 16 17.3 C 13.0 18.0, 10.9 20.8, 10.2 26.4 L 4.9 26.4 C 3.9 26.4, 3.4 25.6, 4.0 24.8 C 9.6 16.4, 11.9 10.6, 11.6 6.4 Q 11.4 5.1, 12.6 5.4 Z" fill="url(#fv-marble)" />
+
+  <!-- نوار تاج و لوزی ساده‌شده -->
+  <rect x="13.5" y="7.8" width="5" height="2" rx="1" fill="#0D9488" />
+  <path d="M 16 11.2 C 17.8 12.6, 17.8 14.4, 16 15.8 C 14.2 14.4, 14.2 12.6, 16 11.2 Z" fill="#0F766E" />
+</svg>

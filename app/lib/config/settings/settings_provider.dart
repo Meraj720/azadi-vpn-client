@@ -1,0 +1,60 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app_settings.dart';
+import 'settings_repository.dart';
+
+/// Must be overridden in `ProviderScope` at app startup with an initialized repository.
+final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
+  throw UnimplementedError(
+    'settingsRepositoryProvider must be overridden in main.dart',
+  );
+});
+
+class SettingsNotifier extends Notifier<AppSettings> {
+  @override
+  AppSettings build() {
+    return ref.watch(settingsRepositoryProvider).load();
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    state = state.copyWith(themeMode: mode);
+    await ref.read(settingsRepositoryProvider).saveThemeMode(mode);
+  }
+
+  Future<void> toggleTheme() async {
+    final next =
+        state.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    await setThemeMode(next);
+  }
+
+  Future<void> setLocaleCode(String localeCode) async {
+    final normalized = localeCode == 'en' ? 'en' : 'fa';
+    state = state.copyWith(localeCode: normalized);
+    await ref.read(settingsRepositoryProvider).saveLocaleCode(normalized);
+  }
+
+  Future<void> toggleLocale() async {
+    await setLocaleCode(state.localeCode == 'fa' ? 'en' : 'fa');
+  }
+
+  Future<void> setAudioConnectionAndAlerts(bool enabled) async {
+    state = state.copyWith(audioConnectionAndAlerts: enabled);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveAudioConnectionAndAlerts(enabled);
+  }
+
+  Future<void> setAudioSplashChime(bool enabled) async {
+    state = state.copyWith(audioSplashChime: enabled);
+    await ref.read(settingsRepositoryProvider).saveAudioSplashChime(enabled);
+  }
+
+  Future<void> setAudioTactileClicks(bool enabled) async {
+    state = state.copyWith(audioTactileClicks: enabled);
+    await ref.read(settingsRepositoryProvider).saveAudioTactileClicks(enabled);
+  }
+}
+
+final settingsProvider =
+    NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);

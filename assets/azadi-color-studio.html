@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azadi VPN — Brand Color Palette Studio</title>
+  <style>
+    :root {
+      /* Primary — Persian Turquoise */
+      --primary-50: #F0FDFA;
+      --primary-100: #ECFEFF;
+      --primary-200: #5EEAD4;
+      --primary-300: #2DD4BF;
+      --primary-400: #14B8A6;
+      --primary-500: #0D9488;
+      --primary-600: #0F766E;
+      --primary-700: #0B5F66;
+      --primary-800: #084C49;
+      --primary-900: #07444E;
+
+      /* Secondary — Midnight Lapis Navy */
+      --navy-950: #060A15;
+      --navy-900: #090E1C;
+      --navy-800: #111C35;
+      --navy-700: #1A294B;
+      --navy-600: #263B66;
+      --navy-500: #334E82;
+
+      /* Monument Neutral — Joshaghan Marble */
+      --marble-50: #FFFFFF;
+      --marble-100: #FCF9F4;
+      --marble-200: #F2EAE0;
+      --marble-300: #E6DDD0;
+      --marble-400: #C8BAA6;
+      --marble-500: #9E8E78;
+
+      /* UI Neutrals & Semantic */
+      --slate-100: #F8FAFC;
+      --slate-400: #94A3B8;
+      --slate-500: #64748B;
+      --slate-600: #475569;
+
+      --status-connected: #10B981;
+      --status-connecting: #F59E0B;
+      --status-error: #EF4444;
+      --status-info: #38BDF8;
+
+      /* Studio Theme (Dark Default) */
+      --bg-page: #060A15;
+      --bg-surface: #090E1C;
+      --bg-card: #111C35;
+      --bg-card-hover: #162340;
+      --border-subtle: rgba(94, 234, 212, 0.14);
+      --border-card: rgba(255, 255, 255, 0.08);
+      --text-main: #FCF9F4;
+      --text-sub: #94A3B8;
+      --text-muted: #64748B;
+    }
+
+    body.light-studio {
+      --bg-page: #F2EAE0;
+      --bg-surface: #FCF9F4;
+      --bg-card: #FFFFFF;
+      --bg-card-hover: #FCF9F4;
+      --border-subtle: rgba(13, 148, 136, 0.22);
+      --border-card: #E6DDD0;
+      --text-main: #090E1C;
+      --text-sub: #475569;
+      --text-muted: #64748B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Vazirmatn', 'IRANSansX', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.7;
+      transition: background 0.25s ease, color 0.25s ease;
+      padding-bottom: 80px;
+    }
+
+    .mono {
+      font-family: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(16px);
+      background: rgba(9, 14, 28, 0.82);
+      border-bottom: 1px solid var(--border-card);
+    }
+    body.light-studio header {
+      background: rgba(252, 249, 244, 0.88);
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand-id {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-id svg {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      flex-shrink: 0;
+    }
+    .brand-title h1 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .brand-title p {
+      font-size: 0.82rem;
+      color: var(--text-sub);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nav-pill {
+      text-decoration: none;
+      color: var(--text-sub);
+      font-size: 0.84rem;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+    .nav-pill:hover {
+      color: var(--text-main);
+      border-color: var(--border-subtle);
+      background: var(--bg-card);
+    }
+
+    .btn-toggle {
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+    .btn-toggle:hover {
+      border-color: var(--primary-300);
+    }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 36px 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 48px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-head .tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.14);
+      color: var(--primary-300);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+    }
+    body.light-studio .section-head .tag {
+      color: var(--primary-600);
+      background: rgba(13, 148, 136, 0.10);
+    }
+    .section-head p {
+      color: var(--text-sub);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    /* 60-30-10 Rule Bar */
+    .ratio-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 20px;
+      padding: 22px 24px;
+    }
+    .ratio-bar {
+      height: 22px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      margin: 14px 0 18px;
+      border: 1px solid var(--border-card);
+    }
+    .ratio-60 { width: 60%; background: linear-gradient(90deg, #090E1C, #111C35); }
+    .ratio-30 { width: 30%; background: linear-gradient(90deg, #FCF9F4, #E6DDD0); }
+    .ratio-10 { width: 10%; background: linear-gradient(90deg, #14B8A6, #2DD4BF); }
+
+    .ratio-legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .ratio-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.86rem;
+    }
+    .ratio-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      margin-top: 5px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    /* Swatch Groups */
+    .palette-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .group-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .group-title h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .group-title span {
+      font-size: 0.82rem;
+      color: var(--text-sub);
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .swatch-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      border-radius: 16px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .swatch-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--primary-300);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .swatch-color {
+      height: 82px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 10px 12px;
+    }
+    .swatch-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+    .swatch-copy-hint {
+      font-size: 0.7rem;
+      opacity: 0;
+      transition: opacity 0.15s;
+      font-weight: 600;
+    }
+    .swatch-card:hover .swatch-copy-hint { opacity: 0.92; }
+
+    .swatch-meta {
+      padding: 12px;
+    }
+    .swatch-name {
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch-hex {
+      font-size: 0.8rem;
+      color: var(--primary-300);
+      font-weight: 600;
+    }
+    body.light-studio .swatch-hex { color: var(--primary-600); }
+    .swatch-rgb {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .swatch-role {
+      font-size: 0.76rem;
+      color: var(--text-sub);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    /* Tunnel Ladder */
+    .tunnel-ladder {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-card);
+    }
+    @media (max-width: 720px) {
+      .tunnel-ladder { grid-template-columns: repeat(3, 1fr); }
+    }
+    .tunnel-step {
+      padding: 28px 14px 16px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 4px;
+      min-height: 126px;
+      transition: transform 0.15s;
+    }
+    .tunnel-step:hover { filter: brightness(1.06); }
+    .tunnel-step strong { font-size: 0.82rem; }
+    .tunnel-step span { font-size: 0.74rem; opacity: 0.85; }
+
+    /* Gradients Grid */
+    .grad-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .grad-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 20px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .grad-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--primary-300);
+    }
+    .grad-preview {
+      height: 112px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 12px 14px;
+    }
+    .grad-body {
+      padding: 14px 16px;
+    }
+    .grad-body h4 {
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .grad-body p {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+      margin-bottom: 10px;
+    }
+    .grad-code {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.72rem;
+      color: var(--text-sub);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* Live Interactive UI/UX Sandbox */
+    .sandbox-wrap {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+    @media (max-width: 900px) {
+      .sandbox-wrap { grid-template-columns: 1fr; }
+    }
+
+    .sandbox-controls {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .control-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin-bottom: 10px;
+    }
+    .seg-btns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .seg-btns.two { grid-template-columns: repeat(2, 1fr); }
+    .seg-btn {
+      cursor: pointer;
+      border: 1px solid var(--border-card);
+      background: var(--bg-surface);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 9px 10px;
+      border-radius: 12px;
+      transition: all 0.2s;
+    }
+    .seg-btn.active {
+      background: rgba(20, 184, 166, 0.16);
+      color: var(--primary-300);
+      border-color: var(--primary-300);
+    }
+    body.light-studio .seg-btn.active {
+      color: var(--primary-600);
+      border-color: var(--primary-500);
+    }
+
+    .sandbox-stage {
+      border-radius: 24px;
+      padding: 28px;
+      border: 1px solid var(--border-card);
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 24px;
+      align-items: center;
+      transition: all 0.3s ease;
+    }
+    @media (max-width: 680px) {
+      .sandbox-stage { grid-template-columns: 1fr; }
+    }
+    .sandbox-stage.dark-ui {
+      background: linear-gradient(142deg, #090E1C 0%, #111C35 55%, #1A294B 100%);
+      color: #FCF9F4;
+    }
+    .sandbox-stage.light-ui {
+      background: linear-gradient(142deg, #FCF9F4 0%, #F2EAE0 100%);
+      color: #090E1C;
+    }
+
+    .mock-phone {
+      border-radius: 28px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .dark-ui .mock-phone {
+      background: #090E1C;
+      border: 1px solid rgba(94, 234, 212, 0.18);
+      box-shadow: 0 18px 42px rgba(2, 6, 23, 0.55);
+    }
+    .light-ui .mock-phone {
+      background: #FFFFFF;
+      border: 1px solid #E6DDD0;
+      box-shadow: 0 18px 40px rgba(9, 14, 28, 0.08);
+    }
+
+    .mock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .mock-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 0.92rem;
+    }
+    .mock-brand span.vpn { color: #2DD4BF; }
+    .light-ui .mock-brand span.vpn { color: #0D9488; }
+
+    .status-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .power-ring-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 0 8px;
+      gap: 12px;
+    }
+    .power-btn {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.92rem;
+      transition: all 0.25s ease;
+    }
+
+    .server-card {
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+    .dark-ui .server-card {
+      background: #111C35;
+      border: 1px solid #1A294B;
+    }
+    .light-ui .server-card {
+      background: #FCF9F4;
+      border: 1px solid #E6DDD0;
+    }
+    .server-sub {
+      font-size: 0.72rem;
+      opacity: 0.65;
+    }
+
+    .ui-notes {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .wordmark-demo {
+      border-radius: 18px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .dark-ui .wordmark-demo {
+      background: rgba(9, 14, 28, 0.75);
+      border: 1px solid rgba(94, 234, 212, 0.18);
+    }
+    .light-ui .wordmark-demo {
+      background: #FFFFFF;
+      border: 1px solid #E6DDD0;
+    }
+
+    .ui-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ui-chip {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    /* Contrast Matrix */
+    .contrast-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .contrast-card {
+      border-radius: 16px;
+      padding: 16px;
+      border: 1px solid var(--border-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .contrast-sample {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+    .contrast-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+    }
+    .wcag-badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.7rem;
+    }
+
+    /* Export Code Block */
+    .export-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+    .export-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-card);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .export-tab-list {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .export-pre {
+      padding: 20px;
+      font-size: 0.8rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      max-height: 360px;
+      color: var(--text-sub);
+      background: var(--bg-surface);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: #14B8A6;
+      color: #060A15;
+      font-weight: 800;
+      font-size: 0.86rem;
+      padding: 10px 22px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 999;
+      pointer-events: none;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- قالب SVG لوگوی نهایی برای نمایش یکپارچه در استودیو -->
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="az-sky" x1="12%" y1="0%" x2="88%" y2="100%">
+        <stop offset="0%" stop-color="#090E1C" />
+        <stop offset="50%" stop-color="#111C35" />
+        <stop offset="100%" stop-color="#1A294B" />
+      </linearGradient>
+      <radialGradient id="az-glow" cx="50%" cy="68%" r="52%">
+        <stop offset="0%" stop-color="#0F766E" stop-opacity="0.38" />
+        <stop offset="55%" stop-color="#1E3A8A" stop-opacity="0.14" />
+        <stop offset="100%" stop-color="#090E1C" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="az-mouth" gradientUnits="userSpaceOnUse" x1="256" y1="276" x2="256" y2="408">
+        <stop offset="0%" stop-color="#07444E" />
+        <stop offset="100%" stop-color="#09525C" />
+      </linearGradient>
+      <linearGradient id="az-floor" gradientUnits="userSpaceOnUse" x1="256" y1="381.5" x2="256" y2="408">
+        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+        <stop offset="48%" stop-color="#34D3C2" stop-opacity="0.46" />
+        <stop offset="100%" stop-color="#0D7B7D" stop-opacity="0.30" />
+      </linearGradient>
+      <linearGradient id="az-refl" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+        <stop offset="50%" stop-color="#5EEAD4" stop-opacity="0.58" />
+        <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="az-marble" gradientUnits="userSpaceOnUse" x1="256" y1="84" x2="256" y2="408">
+        <stop offset="0%" stop-color="#FFFFFF" />
+        <stop offset="52%" stop-color="#FCF9F4" />
+        <stop offset="100%" stop-color="#F2EAE0" />
+      </linearGradient>
+      <linearGradient id="az-side" gradientUnits="userSpaceOnUse" x1="185" y1="84" x2="185" y2="284">
+        <stop offset="0%" stop-color="#E6DDD0" />
+        <stop offset="100%" stop-color="#C8BAA6" />
+      </linearGradient>
+      <linearGradient id="az-vault" gradientUnits="userSpaceOnUse" x1="256" y1="186" x2="256" y2="340">
+        <stop offset="0%" stop-color="#084C49" />
+        <stop offset="55%" stop-color="#0F766E" />
+        <stop offset="100%" stop-color="#0A5E63" />
+      </linearGradient>
+      <linearGradient id="az-crown" gradientUnits="userSpaceOnUse" x1="256" y1="95" x2="256" y2="120">
+        <stop offset="0%" stop-color="#14B8A6" />
+        <stop offset="55%" stop-color="#0D9488" />
+        <stop offset="100%" stop-color="#0B5F66" />
+      </linearGradient>
+      <linearGradient id="az-rib" gradientUnits="userSpaceOnUse" x1="256" y1="192" x2="256" y2="408">
+        <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+        <stop offset="18%" stop-color="#2DD4BF" stop-opacity="0.45" />
+        <stop offset="48%" stop-color="#14B8A6" stop-opacity="0.88" />
+        <stop offset="100%" stop-color="#0D9488" stop-opacity="1" />
+      </linearGradient>
+      <clipPath id="az-tclip"><path d="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" /></clipPath>
+      <clipPath id="az-vclip"><path d="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" /></clipPath>
+      <clipPath id="az-bclip"><path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" /></clipPath>
+      <symbol id="azadi-logo-symbol" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#az-sky)" />
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#az-glow)" />
+        <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-opacity="0.28" />
+        <g clip-path="url(#az-tclip)">
+          <rect x="170" y="274" width="172" height="136" fill="url(#az-mouth)" />
+          <path d="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" fill="#0A616A" />
+          <path d="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" fill="#0D7B7D" />
+          <path d="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" fill="#129A94" />
+          <path d="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" fill="#34D3C2" />
+          <path d="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" fill="#ECFEFF" />
+          <path d="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" fill="url(#az-floor)" />
+          <line x1="174" y1="408" x2="242.1" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+          <line x1="338" y1="408" x2="269.9" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+        </g>
+        <rect x="116" y="417" width="280" height="3" rx="1.5" fill="url(#az-refl)" />
+        <path d="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" fill="url(#az-side)" />
+        <rect x="171" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="187" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="172.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+        <rect x="188.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+        <path d="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" fill="url(#az-side)" />
+        <rect x="335" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="319" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="336.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+        <rect x="320.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+        <g clip-path="url(#az-vclip)">
+          <rect x="150" y="180" width="212" height="235" fill="url(#az-vault)" fill-opacity="0.94" />
+          <g fill="none" stroke="#F7F1E8" stroke-opacity="0.92" stroke-width="2.6" stroke-linecap="round">
+            <path d="M246,195 Q257,205 268,220" /><path d="M233,210 Q255,228 282,260" /><path d="M215,232 Q250,258 296,300" /><path d="M196,264 Q242,294 314,346" />
+            <path d="M266,195 Q255,205 244,220" /><path d="M279,210 Q257,228 230,260" /><path d="M297,232 Q262,258 216,300" /><path d="M316,264 Q270,294 198,346" />
+          </g>
+        </g>
+        <path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" fill="url(#az-marble)" />
+        <g fill="url(#az-crown)">
+          <path d="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path d="M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+        </g>
+        <g clip-path="url(#az-bclip)" fill="none" stroke="url(#az-rib)" stroke-width="4" stroke-linecap="round">
+          <path d="M224,193 C196,236 146,318 98,408" /><path d="M235,196 C199,244 159,322 128,408" />
+          <path d="M288,193 C316,236 366,318 414,408" /><path d="M277,196 C313,244 353,322 384,408" />
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="header-inner">
+      <div class="brand-id">
+        <svg><use href="#azadi-logo-symbol" /></svg>
+        <div class="brand-title">
+          <h1>استودیو سیستم رنگ Azadi VPN</h1>
+          <p>مرجع واحد رنگ‌ها، گرادینت‌ها و کنتراست برای Wordmark، اپلیکیشن و وب‌سایت</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a class="nav-pill" href="#sec-palettes">پالت رنگ</a>
+        <a class="nav-pill" href="#sec-gradients">گرادینت‌ها</a>
+        <a class="nav-pill" href="#sec-sandbox">تست زنده UI</a>
+        <a class="nav-pill" href="#sec-contrast">کنتراست WCAG</a>
+        <a class="nav-pill" href="#sec-export">خروجی کد و فیگما</a>
+        <button class="btn-toggle" id="studioThemeBtn" onclick="toggleStudioTheme()">☀ نمای روشن استودیو</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- قانون توزیع رنگ ۶۰-۳۰-۱۰ -->
+    <section>
+      <div class="ratio-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <strong style="font-size:1rem;">قانون تعادل بصری ۶۰–۳۰–۱۰ در تمام محصولات Azadi VPN</strong>
+          <span class="mono" style="font-size:0.78rem; color:var(--text-sub);">Dark-First Architecture • Persian Marble &amp; Turquoise</span>
+        </div>
+        <div class="ratio-bar">
+          <div class="ratio-60" title="60% Midnight Lapis Navy"></div>
+          <div class="ratio-30" title="30% Joshaghan Marble & Neutral Text"></div>
+          <div class="ratio-10" title="10% Persian Turquoise Primary Action"></div>
+        </div>
+        <div class="ratio-legend">
+          <div class="ratio-item">
+            <span class="ratio-dot" style="background:#090E1C;"></span>
+            <div><strong>۶۰٪ بستر غالب (Secondary Navy):</strong> پس‌زمینه اپلیکیشن، کارت‌ها و فضاهای تنفس (<span class="mono">#090E1C / #111C35</span> در تم تیره یا <span class="mono">#FCF9F4</span> در تم روشن).</div>
+          </div>
+          <div class="ratio-item">
+            <span class="ratio-dot" style="background:#FCF9F4;"></span>
+            <div><strong>۳۰٪ ساختار و خوانایی (Joshaghan Marble):</strong> بدنه برج، تیترها، کلمه <span class="mono">AZADI</span> و لیست سرورها (<span class="mono">#FCF9F4 / #94A3B8</span>).</div>
+          </div>
+          <div class="ratio-item">
+            <span class="ratio-dot" style="background:#14B8A6;"></span>
+            <div><strong>۱۰٪ کنش و تاکید (Primary Turquoise):</strong> فقط روی دکمه Connect، وضعیت فعال، لینک‌ها و کلمه <span class="mono">VPN</span> برای هدایت فوری نگاه کاربر.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- بخش ۱: طیف‌های کامل رنگی -->
+    <section id="sec-palettes">
+      <div class="section-head">
+        <div>
+          <h2>پالت رسمی رنگ‌ها <span class="tag">کلیک = کپی HEX</span></h2>
+          <p>تمامی رنگ‌ها مستقیماً از لوگوی نهایی برج آزادی استخراج و برای حداکثر هارمونی کالیبره شده‌اند.</p>
+        </div>
+      </div>
+      <div id="paletteContainer"></div>
+    </section>
+
+    <!-- بخش ۲: نردبان ۶پله‌ای تونل -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>نردبان ۶پله‌ای تونل آزادی <span class="tag">Tunnel Depth Scale</span></h2>
+          <p>طیف پیوسته و بدون شکستگی تونل درون طاق؛ ایده‌آل برای انیمیشن اتصال (Connecting Rings) و نمودارهای سرعت.</p>
+        </div>
+      </div>
+      <div class="tunnel-ladder" id="tunnelLadder"></div>
+    </section>
+
+    <!-- بخش ۳: گرادینت‌های رسمی -->
+    <section id="sec-gradients">
+      <div class="section-head">
+        <div>
+          <h2>گرادینت‌های رسمی برند <span class="tag">کلیک = کپی CSS</span></h2>
+          <p>مجموعه گرادینت‌های قفل‌شده برای دکمه‌ها، پس‌زمینه هدر، آیکون و متریال مرمر.</p>
+        </div>
+      </div>
+      <div class="grad-grid" id="gradientGrid"></div>
+    </section>
+
+    <!-- بخش ۴: شبیه‌ساز زنده UI/UX و Wordmark -->
+    <section id="sec-sandbox">
+      <div class="section-head">
+        <div>
+          <h2>پیش‌نمایش زنده در اپلیکیشن و Wordmark <span class="tag">Live UI Test</span></h2>
+          <p>قبل از شروع طراحی صفحات نهایی، هارمونی رنگ‌ها را در حالت‌های واقعی VPN و هر دو تم تیره/روشن بررسی کنید.</p>
+        </div>
+      </div>
+
+      <div class="sandbox-wrap">
+        <div class="sandbox-controls">
+          <div style="display:flex; flex-direction:column; gap:18px;">
+            <div class="control-group">
+              <label>تم رابط کاربری (App / Web Theme)</label>
+              <div class="seg-btns two">
+                <button class="seg-btn active" id="btnMockDark" onclick="setMockTheme('dark')">تم تیره (Dark First)</button>
+                <button class="seg-btn" id="btnMockLight" onclick="setMockTheme('light')">تم روشن (Light Marble)</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label>وضعیت لحظه‌ای اتصال (VPN Semantic State)</label>
+              <div class="seg-btns">
+                <button class="seg-btn active" id="btnStConn" onclick="setVpnState('connected')">متصل</button>
+                <button class="seg-btn" id="btnStWait" onclick="setVpnState('connecting')">در حال اتصال</button>
+                <button class="seg-btn" id="btnStOff" onclick="setVpnState('disconnected')">قطع</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:14px; border-radius:14px; background:var(--bg-surface); border:1px solid var(--border-card); font-size:0.8rem; color:var(--text-sub);">
+            <strong style="color:var(--text-main); display:block; margin-bottom:4px;">قانون کنتراست دکمه اصلی (CTA):</strong>
+            در تم تیره، متن روی دکمه‌های فیروزه‌ای روشن (<span class="mono">#14B8A6 / #2DD4BF</span>) باید <strong>سرمه‌ای تیره (<span class="mono">#060A15</span>)</strong> باشد تا کنتراست بالای <span class="mono">8:1 (AAA)</span> بدهد؛ اما در تم روشن روی فیروزه‌ای عمیق (<span class="mono">#0F766E</span>) متن سفید خالص کاملاً استاندارد است.
+          </div>
+        </div>
+
+        <div class="sandbox-stage dark-ui" id="sandboxStage">
+          <!-- پیش‌نمایش صفحه اپلیکیشن -->
+          <div class="mock-phone">
+            <div class="mock-top">
+              <div class="mock-brand">
+                <svg width="28" height="28" style="border-radius:7px;"><use href="#azadi-logo-symbol" /></svg>
+                <span class="mono">AZADI <span class="vpn">VPN</span></span>
+              </div>
+              <span class="status-pill" id="mockStatusPill">
+                <span class="status-dot" id="mockStatusDot"></span>
+                <span id="mockStatusText">متصل و امن</span>
+              </span>
+            </div>
+
+            <div class="power-ring-wrap">
+              <button class="power-btn" id="mockPowerBtn" onclick="cycleVpnState()">متصل شد</button>
+              <div style="font-size:0.78rem; opacity:0.75;" id="mockTimerText" class="mono">01:42:18 • VLESS Reality</div>
+            </div>
+
+            <div class="server-card">
+              <div>
+                <div style="font-weight:700;">آلمان — فرانکفورت #04</div>
+                <div class="server-sub mono">185.214.xx.xx • Smart Route</div>
+              </div>
+              <span class="mono" id="mockPingBadge" style="font-weight:800; font-size:0.76rem; color:#10B981;">48 ms</span>
+            </div>
+          </div>
+
+          <!-- پیش‌نمایش تایپوگرافی و تگ‌ها -->
+          <div class="ui-notes">
+            <div class="wordmark-demo">
+              <svg width="56" height="56" style="border-radius:14px; flex-shrink:0;"><use href="#azadi-logo-symbol" /></svg>
+              <div>
+                <div class="mono" style="font-size:1.55rem; font-weight:800; letter-spacing:2px; line-height:1.1;">
+                  <span>AZADI</span>
+                  <span id="wmVpnAccent" style="color:#2DD4BF; font-weight:600; margin-left:6px;">VPN</span>
+                </div>
+                <div style="font-size:0.78rem; opacity:0.7; margin-top:4px;">دروازه آزاد و امن به اینترنت جهانی</div>
+              </div>
+            </div>
+
+            <div class="ui-chips">
+              <span class="ui-chip" style="background:rgba(16,185,129,0.16); color:#10B981; border:1px solid rgba(16,185,129,0.3);">● Protected</span>
+              <span class="ui-chip" style="background:rgba(245,158,11,0.16); color:#F59E0B; border:1px solid rgba(245,158,11,0.3);">● Reconnecting</span>
+              <span class="ui-chip" style="background:rgba(239,68,68,0.16); color:#EF4444; border:1px solid rgba(239,68,68,0.3);">● Kill Switch</span>
+              <span class="ui-chip" style="background:rgba(56,189,248,0.16); color:#38BDF8; border:1px solid rgba(56,189,248,0.3);">WireGuard</span>
+            </div>
+
+            <div style="font-size:0.82rem; opacity:0.82; line-height:1.75;">
+              ترکیب <strong>سرمه‌ای شب</strong>، <strong>مرمر گرم</strong> و <strong>فیروزه نیشابور</strong> باعث می‌شود رابط کاربری حتی در استفاده‌های طولانی چشم را خسته نکند و هم‌زمان با لوگوی اصلی در یک زبان بصری واحد تنفس کند.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- بخش ۵: ماتریس کنتراست WCAG 2.1 -->
+    <section id="sec-contrast">
+      <div class="section-head">
+        <div>
+          <h2>ماتریس دقت کنتراست (WCAG 2.1) <span class="tag">محاسبه خودکار</span></h2>
+          <p>تضمین خوانایی استاندارد متون، دکمه‌ها و Wordmark در هر دو تم تیره و روشن.</p>
+        </div>
+      </div>
+      <div class="contrast-grid" id="contrastGrid"></div>
+    </section>
+
+    <!-- بخش ۶: خروجی مستقیم کد برای Dev و Figma -->
+    <section id="sec-export">
+      <div class="section-head">
+        <div>
+          <h2>خروجی مستقیم توکن‌ها برای برنامه‌نویسی و فیگما <span class="tag">Design Tokens</span></h2>
+          <p>کدهای آماده برای جلوگیری از هرگونه اختلاف رنگ بین طراح UI، طراح لوگو و برنامه‌نویسان.</p>
+        </div>
+      </div>
+      <div class="export-box">
+        <div class="export-tabs">
+          <div class="export-tab-list">
+            <button class="seg-btn active" id="tabCss" onclick="switchExport('css')">CSS Variables</button>
+            <button class="seg-btn" id="tabTw" onclick="switchExport('tailwind')">Tailwind Config</button>
+            <button class="seg-btn" id="tabFigma" onclick="switchExport('figma')">Figma Tokens JSON</button>
+          </div>
+          <button class="btn-toggle" onclick="copyCurrentExport()">کپی کد کامل</button>
+        </div>
+        <pre class="export-pre mono" id="exportCode"></pre>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">کپی شد!</div>
+
+  <script>
+    const PALETTE_GROUPS = [
+      {
+        title: '۱. رنگ اصلی برند — Primary (Persian Turquoise / فیروزه نیشابور)',
+        desc: 'رنگ کنش اصلی، دکمه‌های Connect، رگه‌های برج و کلمه VPN',
+        colors: [
+          { token: 'Primary-50',  hex: '#F0FDFA', role: 'درخشش خالص، پس‌زمینه کارت‌های اطلاع‌رسانی روشن' },
+          { token: 'Primary-100', hex: '#ECFEFF', role: 'نور انتهای تونل (لایه ۶) و بج‌های ملایم تم روشن' },
+          { token: 'Primary-200', hex: '#5EEAD4', role: 'لبه نوری آیکون (Inner Rim) و بازتاب افق' },
+          { token: 'Primary-300', hex: '#2DD4BF', role: 'کلمه VPN در تم تیره، Hover دکمه‌ها و رینگ اتصال', badge: 'Dark Accent' },
+          { token: 'Primary-400', hex: '#14B8A6', role: 'دکمه اصلی Connect در تم تیره (با متن #060A15)', badge: 'Dark CTA' },
+          { token: 'Primary-500', hex: '#0D9488', role: 'رنگ مرجع برند، ۵ پنجره تاج و کلمه VPN در تم روشن', badge: 'Core Brand' },
+          { token: 'Primary-600', hex: '#0F766E', role: 'دکمه CTA و لینک‌های استاندارد تم روشن (با متن سفید)', badge: 'Light CTA' },
+          { token: 'Primary-700', hex: '#0B5F66', role: 'حالت فشرده‌شده (Pressed) دکمه‌ها و عمق پنجره تاج' },
+          { token: 'Primary-800', hex: '#084C49', role: 'عمق سایه سقف مقرنس در نوک طاق' },
+          { token: 'Primary-900', hex: '#07444E', role: 'دهانه ورودی تونل (لایه ۱) و کارت‌های ویژه تیره' }
+        ]
+      },
+      {
+        title: '۲. رنگ ثانویه و بستر شبانه — Secondary (Midnight Lapis Navy)',
+        desc: 'ستون فقرات تم تیره اپلیکیشن، پس‌زمینه آیکون و رنگ متن اصلی در تم روشن',
+        colors: [
+          { token: 'Navy-950', hex: '#060A15', role: 'عمیق‌ترین پس‌زمینه (فوتر، پشت مودال، متن روی دکمه روشن)' },
+          { token: 'Navy-900', hex: '#090E1C', role: 'پس‌زمینه اصلی اپلیکیشن (Dark) و متن AZADI در تم روشن', badge: 'Dark Canvas' },
+          { token: 'Navy-800', hex: '#111C35', role: 'سطح کارت‌ها (Elevated Cards)، لیست سرورها و سایدبار', badge: 'Card Surface' },
+          { token: 'Navy-700', hex: '#1A294B', role: 'حالت Hover سرورها، فیلدهای ورودی و پایین آسمان آیکون' },
+          { token: 'Navy-600', hex: '#263B66', role: 'خطوط حاشیه (Borders) و جداکننده‌ها در تم تیره' },
+          { token: 'Navy-500', hex: '#334E82', role: 'رینگ فوکوس (Focus Ring) و آیکون‌های ثانویه غیرفعال' }
+        ]
+      },
+      {
+        title: '۳. متریال بنا و سطوح روشن — Neutral Warm (Joshaghan Marble)',
+        desc: 'رنگ سنگ مرمر برج آزادی، تایپوگرافی در تم تیره و سیستم تم روشن وب‌سایت',
+        colors: [
+          { token: 'Marble-50',  hex: '#FFFFFF', role: 'هایلایت بالای برج، تیترهای تیره و کارت‌ها در تم روشن' },
+          { token: 'Marble-100', hex: '#FCF9F4', role: 'حروف AZADI در تم تیره و پس‌زمینه اصلی وب‌سایت روشن', badge: 'Light Canvas' },
+          { token: 'Marble-200', hex: '#F2EAE0', role: 'پایه سنگ مرمر برج و سطوح ثانویه (Input / Section) روشن' },
+          { token: 'Marble-300', hex: '#E6DDD0', role: 'بال کناری روشن برج و خطوط حاشیه (Border) در تم روشن' },
+          { token: 'Marble-400', hex: '#C8BAA6', role: 'سایه بال کناری برج و جزئیات تزئینی گرم' },
+          { token: 'Marble-500', hex: '#9E8E78', role: 'متن‌های کمرنگ گرم و خطوط راهنمای چاپی' }
+        ]
+      },
+      {
+        title: '۴. رنگ‌های متن و وضعیت‌های اختصاصی VPN (Text & Semantic)',
+        desc: 'سلسله‌مراتب خوانایی متون و سیگنال‌های لحظه‌ای اتصال شبکه',
+        colors: [
+          { token: 'Text-Light-Sub', hex: '#94A3B8', role: 'متن ثانویه (پینگ، نام کشورها، زیرنویس) در تم تیره' },
+          { token: 'Text-Dark-Sub',  hex: '#475569', role: 'متن پاراگراف و توضیحات در تم روشن وب‌سایت' },
+          { token: 'Text-Muted',     hex: '#64748B', role: 'متن غیرفعال، Placeholder و برچسب‌های فرعی' },
+          { token: 'Connected',      hex: '#10B981', role: 'وضعیت متصل و امن، پینگ سبز (<80ms)', badge: 'Success' },
+          { token: 'Connecting',     hex: '#F59E0B', role: 'در حال برقراری اتصال، پینگ متوسط، نشان ویژه', badge: 'Warning' },
+          { token: 'Disconnected',   hex: '#EF4444', role: 'قطع اتصال، خطای سرور، فعال‌شدن Kill-Switch', badge: 'Error' },
+          { token: 'Protocol-Info',  hex: '#38BDF8', role: 'برچسب پروتکل‌ها (VLESS / WireGuard / Smart Route)', badge: 'Info' }
+        ]
+      }
+    ];
+
+    const TUNNEL_STEPS = [
+      { label: 'لایه ۱ (دهانه)', hex: '#07444E', darkText: false },
+      { label: 'لایه ۲', hex: '#0A616A', darkText: false },
+      { label: 'لایه ۳', hex: '#0D7B7D', darkText: false },
+      { label: 'لایه ۴', hex: '#129A94', darkText: false },
+      { label: 'لایه ۵', hex: '#34D3C2', darkText: true },
+      { label: 'لایه ۶ (نور)', hex: '#ECFEFF', darkText: true }
+    ];
+
+    const GRADIENTS = [
+      {
+        name: 'Hero Sky Gradient',
+        usage: 'پس‌زمینه آیکون، Splash Screen موبایل و بخش Hero وب‌سایت',
+        css: 'linear-gradient(142deg, #090E1C 0%, #111C35 50%, #1A294B 100%)'
+      },
+      {
+        name: 'Ambient Portal Glow',
+        usage: 'هاله نوری نرم پشت دکمه بزرگ Connect و پشت لوگو',
+        css: 'radial-gradient(circle at 50% 68%, rgba(15, 118, 110, 0.42) 0%, rgba(30, 58, 138, 0.16) 55%, #090E1C 100%)'
+      },
+      {
+        name: 'Primary CTA (Dark UI)',
+        usage: 'دکمه اتصال در تم تیره (با متن سرمه‌ای #060A15 برای کنتراست AAA)',
+        css: 'linear-gradient(135deg, #2DD4BF 0%, #14B8A6 55%, #0D9488 100%)'
+      },
+      {
+        name: 'Primary CTA (Light UI)',
+        usage: 'دکمه اصلی و بج‌ها در تم روشن (با متن سفید #FFFFFF)',
+        css: 'linear-gradient(135deg, #0D9488 0%, #0F766E 55%, #0B5F66 100%)'
+      },
+      {
+        name: 'Joshaghan Marble',
+        usage: 'متریال بدنه برج آزادی و حروف AZADI در بنرهای تیره',
+        css: 'linear-gradient(180deg, #FFFFFF 0%, #FCF9F4 52%, #F2EAE0 100%)'
+      },
+      {
+        name: 'Shaded Marble Wing',
+        usage: 'متریال سایه‌دار بال‌های کناری و سطوح بافت‌دار گرم',
+        css: 'linear-gradient(180deg, #E6DDD0 0%, #C8BAA6 100%)'
+      }
+    ];
+
+    const CONTRAST_PAIRS = [
+      { fg: '#FCF9F4', bg: '#090E1C', label: 'Wordmark AZADI (تم تیره)' },
+      { fg: '#2DD4BF', bg: '#090E1C', label: 'Wordmark VPN (تم تیره)' },
+      { fg: '#94A3B8', bg: '#111C35', label: 'متن ثانویه روی کارت تیره' },
+      { fg: '#060A15', bg: '#14B8A6', label: 'متن دکمه Connect (تم تیره)' },
+      { fg: '#060A15', bg: '#2DD4BF', label: 'حالت Hover دکمه (تم تیره)' },
+      { fg: '#090E1C', bg: '#FCF9F4', label: 'Wordmark AZADI (تم روشن)' },
+      { fg: '#0F766E', bg: '#FCF9F4', label: 'لینک و متن VPN (تم روشن)' },
+      { fg: '#FFFFFF', bg: '#0F766E', label: 'متن دکمه CTA (تم روشن)' },
+      { fg: '#475569', bg: '#FFFFFF', label: 'متن پاراگراف روی کارت روشن' },
+      { fg: '#0D9488', bg: '#FFFFFF', label: 'پنجره‌های تاج روی سنگ مرمر' }
+    ];
+
+    // Helpers
+    function hexToRgb(hex) {
+      const h = hex.replace('#', '');
+      const num = parseInt(h, 16);
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    }
+
+    function luminance(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      const a = [r, g, b].map(v => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
+    }
+
+    function contrastRatio(hex1, hex2) {
+      const l1 = luminance(hex1);
+      const l2 = luminance(hex2);
+      const brightest = Math.max(l1, l2);
+      const darkest = Math.min(l1, l2);
+      return (brightest + 0.05) / (darkest + 0.05);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast(label || text)).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast(label || text);
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = 'کپی شد: ' + msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    // Render Palettes
+    const pCont = document.getElementById('paletteContainer');
+    PALETTE_GROUPS.forEach(group => {
+      const sec = document.createElement('div');
+      sec.className = 'palette-group';
+      sec.innerHTML = `<div class="group-title"><h3>${group.title}</h3><span>${group.desc}</span></div>`;
+      const grid = document.createElement('div');
+      grid.className = 'swatch-grid';
+
+      group.colors.forEach(c => {
+        const rgb = hexToRgb(c.hex);
+        const isLight = luminance(c.hex) > 0.36;
+        const ink = isLight ? '#060A15' : '#FFFFFF';
+        const pillBg = isLight ? 'rgba(6,10,21,0.12)' : 'rgba(255,255,255,0.16)';
+        const card = document.createElement('div');
+        card.className = 'swatch-card';
+        card.onclick = () => copyText(c.hex, `${c.token} (${c.hex})`);
+        card.innerHTML = `
+          <div class="swatch-color" style="background:${c.hex}; color:${ink};">
+            ${c.badge ? `<span class="swatch-badge" style="background:${pillBg};">${c.badge}</span>` : '<span></span>'}
+            <span class="swatch-copy-hint">کپی</span>
+          </div>
+          <div class="swatch-meta">
+            <div class="swatch-name">
+              <span>${c.token}</span>
+              <span class="swatch-hex mono">${c.hex}</span>
+            </div>
+            <div class="swatch-rgb mono">rgb(${rgb.r}, ${rgb.g}, ${rgb.b})</div>
+            <div class="swatch-role">${c.role}</div>
+          </div>`;
+        grid.appendChild(card);
+      });
+      sec.appendChild(grid);
+      pCont.appendChild(sec);
+    });
+
+    // Render Tunnel Ladder
+    const tLadder = document.getElementById('tunnelLadder');
+    TUNNEL_STEPS.forEach(s => {
+      const div = document.createElement('div');
+      div.className = 'tunnel-step';
+      div.style.background = s.hex;
+      div.style.color = s.darkText ? '#060A15' : '#FFFFFF';
+      div.onclick = () => copyText(s.hex, `${s.label} (${s.hex})`);
+      div.innerHTML = `<strong>${s.label}</strong><span class="mono">${s.hex}</span>`;
+      tLadder.appendChild(div);
+    });
+
+    // Render Gradients
+    const gGrid = document.getElementById('gradientGrid');
+    GRADIENTS.forEach(g => {
+      const card = document.createElement('div');
+      card.className = 'grad-card';
+      card.onclick = () => copyText(`background: ${g.css};`, g.name);
+      card.innerHTML = `
+        <div class="grad-preview" style="background:${g.css};">
+          <span class="swatch-badge" style="background:rgba(6,10,21,0.45); color:#FFFFFF;">کلیک برای کپی CSS</span>
+        </div>
+        <div class="grad-body">
+          <h4>${g.name}</h4>
+          <p>${g.usage}</p>
+          <div class="grad-code mono">${g.css}</div>
+        </div>`;
+      gGrid.appendChild(card);
+    });
+
+    // Render WCAG Contrast Matrix
+    const cGrid = document.getElementById('contrastGrid');
+    CONTRAST_PAIRS.forEach(p => {
+      const ratio = contrastRatio(p.fg, p.bg);
+      const rFixed = ratio.toFixed(2);
+      let level = 'AA Large';
+      let badgeBg = 'rgba(245, 158, 11, 0.2)';
+      let badgeColor = '#F59E0B';
+      if (ratio >= 7) {
+        level = 'AAA عالی';
+        badgeBg = 'rgba(16, 185, 129, 0.22)';
+        badgeColor = '#10B981';
+      } else if (ratio >= 4.5) {
+        level = 'AA استاندارد';
+        badgeBg = 'rgba(20, 184, 166, 0.22)';
+        badgeColor = '#14B8A6';
+      }
+      const card = document.createElement('div');
+      card.className = 'contrast-card';
+      card.style.background = p.bg;
+      card.style.color = p.fg;
+      card.innerHTML = `
+        <div class="contrast-sample">${p.label}</div>
+        <div class="contrast-foot">
+          <span class="mono" style="opacity:0.85;">${p.fg} / ${p.bg}</span>
+          <span class="wcag-badge" style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeColor};">
+            ${rFixed}:1 • ${level}
+          </span>
+        </div>`;
+      cGrid.appendChild(card);
+    });
+
+    // Interactive Sandbox Logic
+    let currentMockTheme = 'dark';
+    let currentVpnState = 'connected';
+
+    function setMockTheme(mode) {
+      currentMockTheme = mode;
+      const stage = document.getElementById('sandboxStage');
+      stage.classList.toggle('dark-ui', mode === 'dark');
+      stage.classList.toggle('light-ui', mode === 'light');
+      document.getElementById('btnMockDark').classList.toggle('active', mode === 'dark');
+      document.getElementById('btnMockLight').classList.toggle('active', mode === 'light');
+      document.getElementById('wmVpnAccent').style.color = mode === 'dark' ? '#2DD4BF' : '#0F766E';
+      renderVpnState();
+    }
+
+    function setVpnState(state) {
+      currentVpnState = state;
+      document.getElementById('btnStConn').classList.toggle('active', state === 'connected');
+      document.getElementById('btnStWait').classList.toggle('active', state === 'connecting');
+      document.getElementById('btnStOff').classList.toggle('active', state === 'disconnected');
+      renderVpnState();
+    }
+
+    function cycleVpnState() {
+      const order = ['connected', 'connecting', 'disconnected'];
+      const next = order[(order.indexOf(currentVpnState) + 1) % order.length];
+      setVpnState(next);
+    }
+
+    function renderVpnState() {
+      const pill = document.getElementById('mockStatusPill');
+      const dot = document.getElementById('mockStatusDot');
+      const txt = document.getElementById('mockStatusText');
+      const btn = document.getElementById('mockPowerBtn');
+      const timer = document.getElementById('mockTimerText');
+      const ping = document.getElementById('mockPingBadge');
+      const isDark = currentMockTheme === 'dark';
+
+      if (currentVpnState === 'connected') {
+        pill.style.background = 'rgba(16, 185, 129, 0.16)';
+        pill.style.color = '#10B981';
+        dot.style.background = '#10B981';
+        txt.textContent = 'متصل و امن';
+        btn.textContent = 'متصل شد';
+        btn.style.background = isDark
+          ? 'linear-gradient(135deg, #2DD4BF 0%, #14B8A6 60%, #0D9488 100%)'
+          : 'linear-gradient(135deg, #0D9488 0%, #0F766E 60%, #0B5F66 100%)';
+        btn.style.color = isDark ? '#060A15' : '#FFFFFF';
+        btn.style.boxShadow = '0 0 0 10px rgba(20, 184, 166, 0.16), 0 12px 28px rgba(13, 148, 136, 0.35)';
+        timer.textContent = '01:42:18 • VLESS Reality';
+        ping.textContent = '48 ms';
+        ping.style.color = '#10B981';
+      } else if (currentVpnState === 'connecting') {
+        pill.style.background = 'rgba(245, 158, 11, 0.16)';
+        pill.style.color = '#F59E0B';
+        dot.style.background = '#F59E0B';
+        txt.textContent = 'در حال اتصال...';
+        btn.textContent = 'در حال اتصال';
+        btn.style.background = 'linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)';
+        btn.style.color = '#060A15';
+        btn.style.boxShadow = '0 0 0 10px rgba(245, 158, 11, 0.16), 0 12px 26px rgba(245, 158, 11, 0.30)';
+        timer.textContent = 'Handshake TLS 1.3...';
+        ping.textContent = '132 ms';
+        ping.style.color = '#F59E0B';
+      } else {
+        pill.style.background = 'rgba(239, 68, 68, 0.15)';
+        pill.style.color = '#EF4444';
+        dot.style.background = '#EF4444';
+        txt.textContent = 'غیرمتصل';
+        btn.textContent = 'اتصال سریع';
+        btn.style.background = isDark ? '#1A294B' : '#F2EAE0';
+        btn.style.color = isDark ? '#FCF9F4' : '#090E1C';
+        btn.style.boxShadow = isDark ? '0 0 0 8px rgba(38, 59, 102, 0.35)' : '0 0 0 8px rgba(230, 221, 208, 0.65)';
+        timer.textContent = 'آماده برای اتصال امن';
+        ping.textContent = '-- ms';
+        ping.style.color = '#64748B';
+      }
+    }
+
+    // Export Code Generator
+    const EXPORTS = {
+      css: `:root {
+  /* Primary — Persian Turquoise */
+  --azadi-primary-50:  #F0FDFA;
+  --azadi-primary-100: #ECFEFF;
+  --azadi-primary-200: #5EEAD4;
+  --azadi-primary-300: #2DD4BF;
+  --azadi-primary-400: #14B8A6;
+  --azadi-primary-500: #0D9488;
+  --azadi-primary-600: #0F766E;
+  --azadi-primary-700: #0B5F66;
+  --azadi-primary-800: #084C49;
+  --azadi-primary-900: #07444E;
+
+  /* Secondary — Midnight Lapis Navy */
+  --azadi-navy-950: #060A15;
+  --azadi-navy-900: #090E1C;
+  --azadi-navy-800: #111C35;
+  --azadi-navy-700: #1A294B;
+  --azadi-navy-600: #263B66;
+  --azadi-navy-500: #334E82;
+
+  /* Monument Neutral — Joshaghan Marble */
+  --azadi-marble-50:  #FFFFFF;
+  --azadi-marble-100: #FCF9F4;
+  --azadi-marble-200: #F2EAE0;
+  --azadi-marble-300: #E6DDD0;
+  --azadi-marble-400: #C8BAA6;
+  --azadi-marble-500: #9E8E78;
+
+  /* Tunnel 6-Step Depth Scale */
+  --azadi-tunnel-1: #07444E;
+  --azadi-tunnel-2: #0A616A;
+  --azadi-tunnel-3: #0D7B7D;
+  --azadi-tunnel-4: #129A94;
+  --azadi-tunnel-5: #34D3C2;
+  --azadi-tunnel-6: #ECFEFF;
+
+  /* Semantic VPN States */
+  --azadi-connected:    #10B981;
+  --azadi-connecting:   #F59E0B;
+  --azadi-disconnected: #EF4444;
+  --azadi-info:         #38BDF8;
+
+  /* Official Brand Gradients */
+  --azadi-grad-sky:      linear-gradient(142deg, #090E1C 0%, #111C35 50%, #1A294B 100%);
+  --azadi-grad-cta-dark: linear-gradient(135deg, #2DD4BF 0%, #14B8A6 55%, #0D9488 100%);
+  --azadi-grad-cta-light:linear-gradient(135deg, #0D9488 0%, #0F766E 55%, #0B5F66 100%);
+  --azadi-grad-marble:   linear-gradient(180deg, #FFFFFF 0%, #FCF9F4 52%, #F2EAE0 100%);
+  --azadi-grad-wing:     linear-gradient(180deg, #E6DDD0 0%, #C8BAA6 100%);
+  --azadi-grad-glow:     radial-gradient(circle at 50% 68%, rgba(15,118,110,0.38) 0%, rgba(30,58,138,0.14) 55%, rgba(9,14,28,0) 100%);
+}`,
+      tailwind: `// tailwind.config.js
+module.exports = {
+  theme: {
+    extend: {
+      colors: {
+        azadi: {
+          primary: {
+            50:  '#F0FDFA',
+            100: '#ECFEFF',
+            200: '#5EEAD4',
+            300: '#2DD4BF',
+            400: '#14B8A6',
+            500: '#0D9488',
+            600: '#0F766E',
+            700: '#0B5F66',
+            800: '#084C49',
+            900: '#07444E',
+          },
+          navy: {
+            500: '#334E82',
+            600: '#263B66',
+            700: '#1A294B',
+            800: '#111C35',
+            900: '#090E1C',
+            950: '#060A15',
+          },
+          marble: {
+            50:  '#FFFFFF',
+            100: '#FCF9F4',
+            200: '#F2EAE0',
+            300: '#E6DDD0',
+            400: '#C8BAA6',
+            500: '#9E8E78',
+          },
+          status: {
+            connected:    '#10B981',
+            connecting:   '#F59E0B',
+            disconnected: '#EF4444',
+            info:         '#38BDF8',
+          },
+        },
+      },
+    },
+  },
+};`,
+      figma: `{
+  "azadi-vpn": {
+    "primary": {
+      "50":  { "$value": "#F0FDFA", "$type": "color" },
+      "100": { "$value": "#ECFEFF", "$type": "color" },
+      "200": { "$value": "#5EEAD4", "$type": "color" },
+      "300": { "$value": "#2DD4BF", "$type": "color" },
+      "400": { "$value": "#14B8A6", "$type": "color" },
+      "500": { "$value": "#0D9488", "$type": "color" },
+      "600": { "$value": "#0F766E", "$type": "color" },
+      "700": { "$value": "#0B5F66", "$type": "color" },
+      "800": { "$value": "#084C49", "$type": "color" },
+      "900": { "$value": "#07444E", "$type": "color" }
+    },
+    "secondary-navy": {
+      "500": { "$value": "#334E82", "$type": "color" },
+      "600": { "$value": "#263B66", "$type": "color" },
+      "700": { "$value": "#1A294B", "$type": "color" },
+      "800": { "$value": "#111C35", "$type": "color" },
+      "900": { "$value": "#090E1C", "$type": "color" },
+      "950": { "$value": "#060A15", "$type": "color" }
+    },
+    "marble": {
+      "50":  { "$value": "#FFFFFF", "$type": "color" },
+      "100": { "$value": "#FCF9F4", "$type": "color" },
+      "200": { "$value": "#F2EAE0", "$type": "color" },
+      "300": { "$value": "#E6DDD0", "$type": "color" },
+      "400": { "$value": "#C8BAA6", "$type": "color" },
+      "500": { "$value": "#9E8E78", "$type": "color" }
+    },
+    "tunnel": {
+      "step-1": { "$value": "#07444E", "$type": "color" },
+      "step-2": { "$value": "#0A616A", "$type": "color" },
+      "step-3": { "$value": "#0D7B7D", "$type": "color" },
+      "step-4": { "$value": "#129A94", "$type": "color" },
+      "step-5": { "$value": "#34D3C2", "$type": "color" },
+      "step-6": { "$value": "#ECFEFF", "$type": "color" }
+    },
+    "semantic": {
+      "connected":    { "$value": "#10B981", "$type": "color" },
+      "connecting":   { "$value": "#F59E0B", "$type": "color" },
+      "disconnected": { "$value": "#EF4444", "$type": "color" },
+      "info":         { "$value": "#38BDF8", "$type": "color" }
+    }
+  }
+}`
+    };
+
+    let currentExport = 'css';
+    function switchExport(key) {
+      currentExport = key;
+      document.getElementById('exportCode').textContent = EXPORTS[key];
+      document.getElementById('tabCss').classList.toggle('active', key === 'css');
+      document.getElementById('tabTw').classList.toggle('active', key === 'tailwind');
+      document.getElementById('tabFigma').classList.toggle('active', key === 'figma');
+    }
+
+    function copyCurrentExport() {
+      copyText(EXPORTS[currentExport], 'خروجی ' + currentExport.toUpperCase());
+    }
+
+    function toggleStudioTheme() {
+      const isLight = document.body.classList.toggle('light-studio');
+      document.getElementById('studioThemeBtn').textContent = isLight
+        ? '☾ نمای تیره استودیو'
+        : '☀ نمای روشن استودیو';
+    }
+
+    // Init
+    renderVpnState();
+    switchExport('css');
+  </script>
+</body>
+</html>

@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azadi VPN — Official Splash Screen Studio v1.0 Final (Android &amp; Windows)</title>
+  <style>
+    /* =====================================================================
+       EXACT BRAND PALETTE — 100% LOCKED FROM azadi-color-studio.html
+       ===================================================================== */
+    :root {
+      /* Primary — Persian Turquoise */
+      --primary-50:  #F0FDFA;
+      --primary-100: #ECFEFF;
+      --primary-200: #5EEAD4;
+      --primary-300: #2DD4BF;
+      --primary-400: #14B8A6;
+      --primary-500: #0D9488;
+      --primary-600: #0F766E;
+      --primary-700: #0B5F66;
+      --primary-800: #084C49;
+      --primary-900: #07444E;
+
+      /* Secondary — Midnight Lapis Navy */
+      --navy-950: #060A15;
+      --navy-900: #090E1C;
+      --navy-800: #111C35;
+      --navy-700: #1A294B;
+      --navy-600: #263B66;
+      --navy-500: #334E82;
+
+      /* Monument Neutral — Joshaghan Marble */
+      --marble-50:  #FFFFFF;
+      --marble-100: #FCF9F4;
+      --marble-200: #F2EAE0;
+      --marble-300: #E6DDD0;
+      --marble-400: #C8BAA6;
+      --marble-500: #9E8E78;
+
+      /* Neutrals & Semantic */
+      --slate-400: #94A3B8;
+      --slate-500: #64748B;
+      --slate-600: #475569;
+
+      --status-connected:  #10B981;
+      --status-connecting: #F59E0B;
+      --status-error:      #EF4444;
+      --status-info:       #38BDF8;
+
+      /* Official Brand Gradients */
+      --grad-sky:       linear-gradient(142deg, #090E1C 0%, #111C35 50%, #1A294B 100%);
+      --grad-glow:      radial-gradient(circle at 50% 68%, rgba(15, 118, 110, 0.42) 0%, rgba(30, 58, 138, 0.16) 55%, rgba(9, 14, 28, 0) 100%);
+      --grad-cta-dark:  linear-gradient(135deg, #2DD4BF 0%, #14B8A6 55%, #0D9488 100%);
+      --grad-cta-light: linear-gradient(135deg, #0D9488 0%, #0F766E 55%, #0B5F66 100%);
+      --grad-light-ui:  linear-gradient(142deg, #FCF9F4 0%, #F2EAE0 100%);
+
+      /* Official Typography Stacks */
+      --font-fa:   'IRANYekan', 'Inter', system-ui, -apple-system, sans-serif;
+      --font-en:   'Inter', 'IRANYekan', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      /* Studio Shell (Dark Default) */
+      --bg-page:       var(--navy-950);
+      --bg-surface:    var(--navy-900);
+      --bg-card:       var(--navy-800);
+      --border-card:   rgba(255, 255, 255, 0.08);
+      --border-subtle: rgba(94, 234, 212, 0.14);
+      --text-main:     var(--marble-100);
+      --text-sub:      var(--slate-400);
+      --text-muted:    var(--slate-500);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-fa);
+      background: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.65;
+      padding-bottom: 90px;
+    }
+
+    .splash-canvas[dir="rtl"] { font-family: var(--font-fa); }
+    .splash-canvas[dir="ltr"] { font-family: var(--font-en); }
+
+    .mono {
+      font-family: var(--font-mono);
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sticky Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(18px);
+      background: rgba(6, 10, 21, 0.88);
+      border-bottom: 1px solid var(--border-card);
+    }
+
+    .header-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .head-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .head-title h1 { font-size: 1.08rem; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .head-title p { font-size: 0.78rem; color: var(--text-sub); margin-top: 2px; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .head-bar-2 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 9px;
+      border-top: 1px solid var(--border-card);
+    }
+
+    .pill-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 700;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-card);
+      color: var(--text-sub);
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-btn:hover { border-color: rgba(94, 234, 212, 0.32); color: var(--marble-100); }
+    .pill-btn.active {
+      background: rgba(20, 184, 166, 0.16);
+      border-color: var(--primary-300);
+      color: var(--primary-300);
+    }
+
+    .cta-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 15px;
+      border-radius: 999px;
+      border: none;
+      background: var(--grad-cta-dark);
+      color: var(--navy-950);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .cta-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    .cta-outline {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 800;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(45, 212, 191, 0.4);
+      background: rgba(20, 184, 166, 0.12);
+      color: var(--primary-200);
+      transition: all 0.18s ease;
+    }
+    .cta-outline:hover { background: rgba(20, 184, 166, 0.22); }
+
+    .sep { width: 1px; height: 20px; background: var(--border-card); margin: 0 2px; }
+
+    .tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.14);
+      color: var(--primary-300);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+    }
+    .tag-lock {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--status-connected);
+      border: 1px solid rgba(16, 185, 129, 0.34);
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 34px;
+    }
+
+    /* Main Dual-Platform Stage */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+    @media (max-width: 1020px) { .stage-grid { grid-template-columns: 1fr; } }
+
+    .platform-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 26px;
+      padding: 20px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel-head h2 {
+      font-size: 0.96rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* =====================================================================
+       ANDROID DEVICE FRAME + SPLASH SCREEN
+       ===================================================================== */
+    .android-bezel {
+      width: 332px;
+      height: 676px;
+      margin: 0 auto;
+      border-radius: 42px;
+      padding: 10px;
+      background: #060A15;
+      border: 2px solid var(--navy-600);
+      box-shadow: 0 28px 65px rgba(2, 6, 23, 0.65);
+      position: relative;
+    }
+    @media (max-width: 400px) {
+      .android-bezel { width: 100%; height: 610px; }
+    }
+
+    .android-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 33px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: background 0.35s ease;
+    }
+
+    .splash-canvas.is-dark {
+      background: var(--grad-sky);
+      color: var(--marble-100);
+    }
+    .splash-canvas.is-light {
+      background: var(--grad-light-ui);
+      color: var(--navy-900);
+    }
+
+    .canvas-glow {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+    }
+    .is-dark .canvas-glow { background: var(--grad-glow); }
+    .is-light .canvas-glow {
+      background: radial-gradient(circle at 50% 44%, rgba(13, 148, 136, 0.11) 0%, rgba(230, 221, 208, 0.30) 56%, rgba(252, 249, 244, 0) 100%);
+    }
+
+    .arch-watermark {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .android-status-bar {
+      position: relative;
+      z-index: 6;
+      padding: 12px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-weight: 700;
+      opacity: 0.72;
+    }
+    .camera-punch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #060A15;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .android-center {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 24px 0;
+      gap: 22px;
+    }
+
+    .android-footer {
+      position: relative;
+      z-index: 5;
+      padding: 0 28px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .android-gesture-bar {
+      width: 104px;
+      height: 4px;
+      border-radius: 99px;
+      margin-top: 6px;
+      opacity: 0.35;
+    }
+    .is-dark .android-gesture-bar { background: var(--marble-100); }
+    .is-light .android-gesture-bar { background: var(--navy-900); }
+
+    /* Android 12+ Official SplashScreen API Safe-Zone Guide Overlay */
+    .android12-guide {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .show-a12-guide .android12-guide { display: flex; }
+
+    .a12-outer-box {
+      width: 220px;
+      height: 220px;
+      border: 1.5px dashed rgba(245, 158, 11, 0.65);
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      margin-bottom: 58px;
+    }
+    .a12-safe-circle {
+      width: 152px;
+      height: 152px;
+      border-radius: 50%;
+      border: 1.5px solid #2DD4BF;
+      background: rgba(45, 212, 191, 0.06);
+    }
+    .a12-label {
+      position: absolute;
+      top: -22px;
+      background: rgba(6, 10, 21, 0.85);
+      color: #F59E0B;
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .a12-brand-box {
+      position: absolute;
+      bottom: 64px;
+      width: 196px;
+      height: 62px;
+      border: 1.5px dashed rgba(56, 189, 248, 0.72);
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+    }
+    .a12-brand-box span {
+      position: absolute;
+      top: -19px;
+      background: rgba(6, 10, 21, 0.85);
+      color: #38BDF8;
+      font-size: 0.62rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    /* =====================================================================
+       WINDOWS 11 DESKTOP STAGE (DEFAULT: IN-WINDOW + OPTIONAL FLOATING)
+       ===================================================================== */
+    .win-desktop-stage {
+      flex: 1;
+      min-height: 620px;
+      border-radius: 22px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1px solid var(--border-card);
+      background:
+        radial-gradient(circle at 22% 28%, rgba(15, 118, 110, 0.20), transparent 46%),
+        radial-gradient(circle at 80% 72%, rgba(26, 41, 75, 0.42), transparent 52%),
+        linear-gradient(155deg, #060A15 0%, #090E1C 58%, #111C35 100%);
+    }
+    .win-desktop-stage.light-desk {
+      background:
+        radial-gradient(circle at 22% 28%, rgba(13, 148, 136, 0.14), transparent 46%),
+        radial-gradient(circle at 80% 72%, rgba(200, 186, 166, 0.35), transparent 52%),
+        linear-gradient(155deg, #F2EAE0 0%, #E6DDD0 100%);
+    }
+
+    .win-canvas-wrap {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 24px 20px;
+      position: relative;
+    }
+
+    .win-splash-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1), height 0.4s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.35s ease, background 0.35s ease;
+    }
+    /* Default Windows Mode: In-Window Seamless Boot */
+    .win-splash-card.mode-inwindow {
+      width: 100%;
+      max-width: 740px;
+      height: 500px;
+      border-radius: 16px;
+    }
+    /* Optional User Setting Mode: Floating Compact Splash Card (460 x 312) */
+    .win-splash-card.mode-floating {
+      width: 460px;
+      max-width: 100%;
+      height: 312px;
+      border-radius: 22px;
+    }
+
+    .win-splash-card.is-dark {
+      border: 1px solid rgba(94, 234, 212, 0.24);
+      box-shadow: 0 32px 80px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(6, 10, 21, 0.6);
+    }
+    .win-splash-card.is-light {
+      border: 1px solid var(--marble-300);
+      box-shadow: 0 28px 70px rgba(9, 14, 28, 0.16);
+    }
+
+    .win-titlebar {
+      position: relative;
+      z-index: 6;
+      height: 36px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      opacity: 0.78;
+      direction: ltr;
+    }
+    .win-caption-dots {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.72rem;
+      opacity: 0.72;
+    }
+
+    .win-center {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 12px 28px;
+    }
+
+    .win-lockup-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      direction: ltr;
+    }
+    .win-splash-card.mode-inwindow .win-lockup-row {
+      flex-direction: column;
+      gap: 22px;
+    }
+    .win-splash-card.mode-floating .win-lockup-row {
+      flex-direction: row;
+      gap: 20px;
+    }
+
+    .win-footer {
+      position: relative;
+      z-index: 5;
+      padding: 0 28px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .win-boot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Windows 11 Taskbar Mock Strip */
+    .win-taskbar {
+      height: 40px;
+      padding: 0 16px;
+      backdrop-filter: blur(18px);
+      background: rgba(9, 14, 28, 0.78);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--slate-400);
+      direction: ltr;
+    }
+    .light-desk .win-taskbar {
+      background: rgba(252, 249, 244, 0.82);
+      border-top: 1px solid var(--marble-300);
+      color: var(--slate-600);
+    }
+    .taskbar-center { display: flex; align-items: center; gap: 8px; }
+    .tb-slot { width: 24px; height: 24px; border-radius: 6px; background: rgba(148, 163, 184, 0.16); }
+    .tb-slot.az-pin { background: transparent; position: relative; display: grid; place-items: center; }
+    .tb-slot.az-pin::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      width: 12px;
+      height: 2.5px;
+      border-radius: 99px;
+      background: var(--primary-300);
+    }
+
+    /* =====================================================================
+       SHARED BRAND ELEMENTS + LOCKED 1.7s PORTAL AWAKENING CHOREOGRAPHY
+       ===================================================================== */
+    .splash-icon-wrap {
+      position: relative;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .android-screen .splash-icon-wrap { width: 122px; height: 122px; }
+    .mode-inwindow .splash-icon-wrap { width: 132px; height: 132px; }
+    .mode-floating .splash-icon-wrap { width: 92px; height: 92px; }
+
+    .icon-aura-halo {
+      position: absolute;
+      inset: -16px;
+      border-radius: 30%;
+      filter: blur(22px);
+      background: radial-gradient(circle, rgba(20, 184, 166, 0.42), rgba(13, 148, 136, 0.10) 60%, transparent 75%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .is-light .icon-aura-halo {
+      background: radial-gradient(circle, rgba(13, 148, 136, 0.24), transparent 70%);
+    }
+
+    .splash-icon-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      position: relative;
+      z-index: 2;
+      filter: drop-shadow(0 16px 32px rgba(2, 6, 23, 0.50));
+      opacity: 0;
+    }
+    .is-light .splash-icon-svg {
+      filter: drop-shadow(0 14px 28px rgba(9, 14, 28, 0.22));
+    }
+
+    .wordmark-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      opacity: 0;
+    }
+    .mode-floating[dir="ltr"] .wordmark-wrap { align-items: flex-start; }
+    .mode-floating[dir="rtl"] .wordmark-wrap { align-items: flex-end; }
+
+    .android-screen .wordmark-svg { width: 198px; height: auto; display: block; }
+    .mode-inwindow .wordmark-svg { width: 256px; height: auto; display: block; }
+    .mode-floating .wordmark-svg { width: 226px; height: auto; display: block; }
+
+    .brand-tagline {
+      font-size: 0.80rem;
+      font-weight: 500;
+      opacity: 0;
+      text-align: center;
+    }
+    .splash-canvas[dir="ltr"] .brand-tagline {
+      font-family: var(--font-en);
+      letter-spacing: 0.015em;
+      font-size: 0.78rem;
+    }
+    .splash-canvas[dir="rtl"] .brand-tagline {
+      font-family: var(--font-fa);
+    }
+    .is-dark .brand-tagline { color: var(--slate-400); }
+    .is-light .brand-tagline { color: var(--slate-600); }
+
+    /* Sleek Tunnel Hairline Progress Bar (RTL & LTR Leading-Edge Aware) */
+    .boot-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 99px;
+      overflow: hidden;
+      position: relative;
+    }
+    .is-dark .boot-track { background: rgba(38, 59, 102, 0.55); }
+    .is-light .boot-track { background: var(--marble-300); }
+
+    .boot-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+    }
+    .is-dark[dir="ltr"] .boot-fill {
+      background: linear-gradient(90deg, #0D9488 0%, #14B8A6 45%, #2DD4BF 80%, #5EEAD4 100%);
+      box-shadow: 0 0 12px rgba(45, 212, 191, 0.55);
+    }
+    .is-dark[dir="rtl"] .boot-fill {
+      background: linear-gradient(270deg, #0D9488 0%, #14B8A6 45%, #2DD4BF 80%, #5EEAD4 100%);
+      box-shadow: 0 0 12px rgba(45, 212, 191, 0.55);
+    }
+    .is-light[dir="ltr"] .boot-fill {
+      background: linear-gradient(90deg, #0B5F66 0%, #0F766E 50%, #0D9488 100%);
+    }
+    .is-light[dir="rtl"] .boot-fill {
+      background: linear-gradient(270deg, #0B5F66 0%, #0F766E 50%, #0D9488 100%);
+    }
+
+    .boot-status-text {
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .is-dark .boot-status-text { color: var(--slate-400); }
+    .is-light .boot-status-text { color: var(--slate-600); }
+
+    .boot-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary-300);
+      transition: background 0.25s ease;
+    }
+    .is-light .boot-dot { background: var(--primary-600); }
+    .boot-dot.ready { background: var(--status-connected) !important; box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+
+    .boot-meta {
+      font-size: 0.67rem;
+      color: var(--slate-500);
+      letter-spacing: 0.35px;
+    }
+
+    /* Seamless Handoff Preview Layer */
+    .handoff-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.97);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .is-dark .handoff-layer { background: var(--navy-900); color: var(--marble-100); }
+    .is-light .handoff-layer { background: var(--marble-100); color: var(--navy-900); }
+
+    .handoff-active .handoff-layer {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+    .handoff-active .splash-main-content {
+      opacity: 0;
+      transform: scale(1.04);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .handoff-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--status-connected);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+    }
+    .handoff-card {
+      width: 100%;
+      max-width: 270px;
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+    }
+    .is-dark .handoff-card { background: var(--navy-800); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .is-light .handoff-card { background: var(--marble-50); border: 1px solid var(--marble-300); }
+
+    /* =====================================================================
+       LOCKED 1.7s PORTAL AWAKENING KEYFRAMES
+       ===================================================================== */
+    .playing .canvas-glow { animation: fadeGlowIn 0.75s ease-out forwards; }
+    .playing .arch-watermark { animation: fadeSimple 0.95s ease-out 0.1s forwards; }
+    .playing .icon-aura-halo { animation: haloWake 1.0s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards; }
+    .playing .splash-icon-svg { animation: iconSpringIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards; }
+
+    .sp-t-ring, .sp-cw, .sp-horizon { transform-box: fill-box; transform-origin: center; }
+    .playing .sp-horizon { animation: horizonSpread 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+    .playing .sp-t-ring { animation: tunnelIgnite 0.55s ease-out both; }
+    .playing .sp-t1 { animation-delay: 0.22s; }
+    .playing .sp-t2 { animation-delay: 0.30s; }
+    .playing .sp-t3 { animation-delay: 0.38s; }
+    .playing .sp-t4 { animation-delay: 0.46s; }
+    .playing .sp-t5 { animation-delay: 0.54s; }
+    .playing .sp-t6 { animation-delay: 0.62s; }
+
+    .playing .sp-rib {
+      stroke-dasharray: 280;
+      stroke-dashoffset: 280;
+      animation: ribDraw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.30s forwards;
+    }
+
+    .playing .sp-cw { animation: crownIgnite 0.50s ease-out both; }
+    .playing .sp-cw3 { animation-delay: 0.48s; }
+    .playing .sp-cw2, .playing .sp-cw4 { animation-delay: 0.58s; }
+    .playing .sp-cw1, .playing .sp-cw5 { animation-delay: 0.68s; }
+
+    .playing .wordmark-wrap { animation: wordmarkRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards; }
+    .playing .brand-tagline { animation: fadeSimple 0.55s ease-out 0.72s forwards; }
+
+    .playing .wm-wave { opacity: 0; animation: signalWavePulse 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .playing .wm-w1 { animation-delay: 0.76s; }
+    .playing .wm-w2 { animation-delay: 0.88s; }
+    .playing .wm-w3 { animation-delay: 1.00s; }
+
+    .playing .boot-fill { animation: bootProgress 1.45s cubic-bezier(0.25, 0.85, 0.35, 1) 0.18s forwards; }
+
+    @keyframes fadeGlowIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    @keyframes haloWake {
+      0% { opacity: 0; transform: scale(0.8); }
+      65% { opacity: 0.88; transform: scale(1.06); }
+      100% { opacity: 0.65; transform: scale(1); }
+    }
+    @keyframes iconSpringIn {
+      0% { opacity: 0; transform: scale(0.84) translateY(14px); }
+      58% { opacity: 1; transform: scale(1.03) translateY(-2px); }
+      82% { opacity: 1; transform: scale(0.992) translateY(0); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes horizonSpread { from { opacity: 0; transform: scaleX(0.05); } to { opacity: 1; transform: scaleX(1); } }
+    @keyframes tunnelIgnite {
+      0% { opacity: 0.2; filter: brightness(0.7); }
+      55% { opacity: 1; filter: brightness(1.38); }
+      100% { opacity: 1; filter: brightness(1); }
+    }
+    @keyframes ribDraw { to { stroke-dashoffset: 0; } }
+    @keyframes crownIgnite {
+      0% { opacity: 0.25; filter: brightness(0.8); }
+      55% { opacity: 1; filter: brightness(1.55); }
+      100% { opacity: 1; filter: brightness(1); }
+    }
+    @keyframes wordmarkRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeSimple { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes signalWavePulse {
+      0% { opacity: 0; transform: translateX(-4px); }
+      60% { opacity: 1; filter: brightness(1.35); transform: translateX(0); }
+      100% { opacity: 1; filter: brightness(1); transform: translateX(0); }
+    }
+    @keyframes bootProgress { 0% { width: 0%; } 35% { width: 42%; } 72% { width: 78%; } 100% { width: 100%; } }
+
+    /* Locked Summary & Export Box */
+    .summary-strip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .sum-item strong { display: block; font-size: 0.82rem; color: var(--primary-300); margin-bottom: 3px; }
+    .sum-item span { font-size: 0.76rem; color: var(--text-sub); }
+
+    .export-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+    .export-tabs {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .export-pre {
+      background: var(--bg-surface);
+      padding: 18px 20px;
+      font-size: 0.76rem;
+      line-height: 1.65;
+      color: var(--text-sub);
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--primary-400);
+      color: var(--navy-950);
+      font-weight: 800;
+      font-size: 0.84rem;
+      padding: 10px 22px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px rgba(6, 10, 21, 0.45);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 200;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.15s !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="head-top">
+        <div class="head-title">
+          <h1>استودیو نهایی Splash Screen — Azadi VPN <span class="tag-lock mono">v1.0 LOCKED • 1.7s</span></h1>
+          <p>لوگو و Wordmark رسمی • تایپوگرافی IRANYekan و Inter • پالت ۱۰۰٪ قفل‌شده از Color Studio</p>
+        </div>
+
+        <div class="controls">
+          <button class="cta-btn" onclick="replayAll(false)">▶ پخش مجدد (1.7s)</button>
+          <button class="cta-outline" onclick="replayAll(true)">✨ پخش + گذار به صفحه اصلی (Handoff)</button>
+        </div>
+      </div>
+
+      <div class="head-bar-2">
+        <div class="controls">
+          <span style="font-size:0.74rem; color:var(--text-muted); font-weight:700;">حالت Splash ویندوز (قابل انتخاب در تنظیمات):</span>
+          <button class="pill-btn active" id="win-inwindow" onclick="setWinMode('inwindow')">بوت داخل پنجره کامل (پیش‌فرض)</button>
+          <button class="pill-btn" id="win-floating" onclick="setWinMode('floating')">کارت شناور (460×312)</button>
+        </div>
+
+        <div class="controls">
+          <button class="pill-btn" id="btnA12" onclick="toggleA12Guide()">⊞ Safe-Zone اندروید ۱۲+</button>
+          <button class="pill-btn" id="btnLang" onclick="toggleLang()">⇄ فارسی — IRANYekan (RTL)</button>
+          <button class="pill-btn" id="btnTheme" onclick="toggleTheme()">☀ تم روشن مرمر</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- صحنه مقایسه هم‌زمان اندروید و ویندوز -->
+    <section class="stage-grid">
+      <!-- پنل ۱: اندروید -->
+      <div class="platform-panel">
+        <div class="panel-head">
+          <h2>اپلیکیشن اندروید <span class="tag">Material Design 3</span></h2>
+          <span class="mono" style="font-size:0.72rem; color:var(--text-muted);">1.7s • SplashScreen API</span>
+        </div>
+
+        <div class="android-bezel" id="androidBezel">
+          <div class="android-screen splash-canvas is-dark" id="androidSplash" dir="rtl">
+            <div class="canvas-glow"></div>
+            <svg class="arch-watermark" viewBox="0 0 320 660" preserveAspectRatio="xMidYMid slice">
+              <path d="M-20,660 C40,420 100,250 160,180 C220,250 280,420 340,660" fill="none" stroke="currentColor" stroke-opacity="0.045" stroke-width="1.5" />
+              <path d="M30,660 C72,470 118,340 160,295 C202,340 248,470 290,660" fill="none" stroke="currentColor" stroke-opacity="0.035" stroke-width="1.2" />
+            </svg>
+
+            <!-- Android 12+ Official Safe-Zone Overlay -->
+            <div class="android12-guide">
+              <div class="a12-outer-box">
+                <span class="a12-label mono">Android 12+ Icon Container (288dp)</span>
+                <div class="a12-safe-circle"></div>
+              </div>
+              <div class="a12-brand-box">
+                <span class="mono">Branding Zone (200×80dp)</span>
+              </div>
+            </div>
+
+            <div class="android-status-bar mono">
+              <span>09:41</span>
+              <span class="camera-punch"></span>
+              <span>5G • 94%</span>
+            </div>
+
+            <div class="android-center splash-main-content">
+              <div class="splash-icon-wrap">
+                <div class="icon-aura-halo"></div>
+                <div id="androidIconSlot" style="width:100%; height:100%;"></div>
+              </div>
+
+              <div class="wordmark-wrap">
+                <div id="androidWordmarkSlot"></div>
+                <p class="brand-tagline" id="androidTagline"></p>
+              </div>
+            </div>
+
+            <div class="android-footer splash-main-content">
+              <div class="boot-status-text">
+                <span class="boot-dot" id="androidDot"></span>
+                <span id="androidBootText"></span>
+              </div>
+              <div class="boot-track"><div class="boot-fill"></div></div>
+              <div class="boot-meta mono">v1.0.0 • NO-LOGS • ENCRYPTED</div>
+              <div class="android-gesture-bar"></div>
+            </div>
+
+            <!-- لایه شبیه‌سازی گذار به صفحه اصلی -->
+            <div class="handoff-layer">
+              <span class="handoff-pill" id="anHandoffPill"></span>
+              <div id="anHandoffIcon" style="width:138px; height:138px;"></div>
+              <strong id="anHandoffTitle" style="font-size:0.94rem;"></strong>
+              <div class="handoff-card">
+                <span id="anHandoffSrv" style="font-weight:700;"></span>
+                <span class="mono" style="color:var(--status-connected); font-weight:800;">46 ms</span>
+              </div>
+              <button class="pill-btn active" onclick="replayAll(false)" style="margin-top:8px;">↺ بازگشت به Splash</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- پنل ۲: ویندوز ۱۱ (پیش‌فرض: بوت داخل پنجره کامل) -->
+      <div class="platform-panel">
+        <div class="panel-head">
+          <h2>نرم‌افزار ویندوز ۱۱ <span class="tag">Fluent Design 2</span></h2>
+          <span class="mono" style="font-size:0.72rem; color:var(--text-muted);" id="winModeLabel">Default: In-Window Seamless (960×640)</span>
+        </div>
+
+        <div class="win-desktop-stage" id="winDesktopStage">
+          <div class="win-canvas-wrap">
+            <div class="win-splash-card mode-inwindow splash-canvas is-dark" id="winSplash" dir="rtl">
+              <div class="canvas-glow"></div>
+              <svg class="arch-watermark" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice">
+                <path d="M120,400 C175,240 235,120 300,68 C365,120 425,240 480,400" fill="none" stroke="currentColor" stroke-opacity="0.045" stroke-width="1.5" />
+                <path d="M180,400 C215,285 258,205 300,175 C342,205 385,285 420,400" fill="none" stroke="currentColor" stroke-opacity="0.035" stroke-width="1.2" />
+              </svg>
+
+              <div class="win-titlebar splash-main-content">
+                <span class="mono" style="font-weight:700; font-size:0.69rem;">Azadi VPN</span>
+                <div class="win-caption-dots mono"><span>—</span><span>□</span><span>✕</span></div>
+              </div>
+
+              <div class="win-center splash-main-content">
+                <div class="win-lockup-row">
+                  <div class="splash-icon-wrap">
+                    <div class="icon-aura-halo"></div>
+                    <div id="winIconSlot" style="width:100%; height:100%;"></div>
+                  </div>
+
+                  <div class="wordmark-wrap">
+                    <div id="winWordmarkSlot"></div>
+                    <p class="brand-tagline" id="winTagline"></p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="win-footer splash-main-content">
+                <div class="win-boot-row">
+                  <span class="boot-status-text">
+                    <span class="boot-dot" id="winDot"></span>
+                    <span id="winBootText"></span>
+                  </span>
+                  <span class="boot-meta mono">v1.0.0 • NO-LOGS • ENCRYPTED</span>
+                </div>
+                <div class="boot-track"><div class="boot-fill"></div></div>
+              </div>
+
+              <!-- لایه شبیه‌سازی گذار به داشبورد ویندوز -->
+              <div class="handoff-layer">
+                <span class="handoff-pill" id="wnHandoffPill"></span>
+                <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap; justify-content:center;">
+                  <div id="wnHandoffIcon" style="width:112px; height:112px;"></div>
+                  <div style="display:flex; flex-direction:column; gap:8px; min-width:205px;">
+                    <strong id="wnHandoffTitle" style="font-size:0.92rem;"></strong>
+                    <div class="handoff-card" style="padding:8px 12px;">
+                      <span id="wnHandoffSrv" style="font-weight:700;"></span>
+                      <span class="mono" style="color:var(--status-connected); font-weight:800;">46 ms</span>
+                    </div>
+                  </div>
+                </div>
+                <button class="pill-btn active" onclick="replayAll(false)" style="margin-top:4px;">↺ بازگشت به Splash</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="win-taskbar">
+            <span class="mono" style="opacity:0.7;">Windows 11 Desktop</span>
+            <div class="taskbar-center">
+              <div class="tb-slot"></div>
+              <div class="tb-slot"></div>
+              <div class="tb-slot az-pin" id="taskbarIconSlot"></div>
+              <div class="tb-slot"></div>
+            </div>
+            <span class="mono">09:41 AM</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- خلاصه مشخصات قفل‌شده -->
+    <section class="summary-strip">
+      <div class="sum-item">
+        <strong>شعارهای رسمی قفل‌شده</strong>
+        <span>FA: «دروازه‌ای به آزادی دیجیتال»<br/>EN: <span class="mono" style="font-family:var(--font-en);">Azadi Means Digital Freedom</span></span>
+      </div>
+      <div class="sum-item">
+        <strong>تایپوگرافی اختصاصی</strong>
+        <span>فارسی (RTL): <strong>IRANYekan</strong><br/>انگلیسی (LTR): <strong class="mono" style="font-family:var(--font-en);">Inter</strong> • اعداد: <span class="mono">JetBrains Mono</span></span>
+      </div>
+      <div class="sum-item">
+        <strong>تنظیمات Splash ویندوز</strong>
+        <span>پیش‌فرض: <strong>In-Window (داخل پنجره کامل)</strong><br/>قابل تغییر در تنظیمات به <strong>کارت شناور (460×312)</strong></span>
+      </div>
+      <div class="sum-item">
+        <strong>امضای اعتماد یکپارچه و ریتم</strong>
+        <span>ریتم رسمی: <span class="mono">1.7s</span> (طلوع دروازه)<br/>پاورقی مشترک: <span class="mono">v1.0.0 • NO-LOGS • ENCRYPTED</span></span>
+      </div>
+    </section>
+
+    <!-- خروجی مستقیم کد برای پیاده‌سازی اندروید و ویندوز (VibeCoding Ready) -->
+    <section>
+      <div class="export-box">
+        <div class="export-tabs">
+          <div class="controls">
+            <button class="pill-btn active" id="exp-android" onclick="switchExport('android')">Android 12+ SplashScreen API</button>
+            <button class="pill-btn" id="exp-windows" onclick="switchExport('windows')">Windows Splash Config (JSON)</button>
+            <button class="pill-btn" id="exp-tokens" onclick="switchExport('tokens')">Exact Color &amp; Motion Tokens</button>
+          </div>
+          <button class="cta-btn" onclick="copyExport()">کپی کد پیاده‌سازی</button>
+        </div>
+        <pre class="export-pre mono" id="exportCode"></pre>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">کپی شد!</div>
+
+  <script>
+    /* =========================================================================
+       EXACT OFFICIAL AZADI VPN LOGO SVG BUILDER (100% VERBATIM azadi-vpn-icon.svg)
+       ========================================================================= */
+    function buildLogoSvg(p, animated = true) {
+      const cls = animated ? 'splash-icon-svg' : '';
+      return `
+      <svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+        <defs>
+          <linearGradient id="${p}-sky" x1="12%" y1="0%" x2="88%" y2="100%">
+            <stop offset="0%" stop-color="#090E1C" />
+            <stop offset="50%" stop-color="#111C35" />
+            <stop offset="100%" stop-color="#1A294B" />
+          </linearGradient>
+          <radialGradient id="${p}-glow" cx="50%" cy="68%" r="52%">
+            <stop offset="0%" stop-color="#0F766E" stop-opacity="0.38" />
+            <stop offset="55%" stop-color="#1E3A8A" stop-opacity="0.14" />
+            <stop offset="100%" stop-color="#090E1C" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="${p}-mouth" gradientUnits="userSpaceOnUse" x1="256" y1="276" x2="256" y2="408">
+            <stop offset="0%" stop-color="#07444E" />
+            <stop offset="100%" stop-color="#09525C" />
+          </linearGradient>
+          <linearGradient id="${p}-floor" gradientUnits="userSpaceOnUse" x1="256" y1="381.5" x2="256" y2="408">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+            <stop offset="48%" stop-color="#34D3C2" stop-opacity="0.46" />
+            <stop offset="100%" stop-color="#0D7B7D" stop-opacity="0.30" />
+          </linearGradient>
+          <linearGradient id="${p}-refl" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+            <stop offset="50%" stop-color="#5EEAD4" stop-opacity="0.58" />
+            <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="${p}-marble" gradientUnits="userSpaceOnUse" x1="256" y1="84" x2="256" y2="408">
+            <stop offset="0%" stop-color="#FFFFFF" />
+            <stop offset="52%" stop-color="#FCF9F4" />
+            <stop offset="100%" stop-color="#F2EAE0" />
+          </linearGradient>
+          <linearGradient id="${p}-side" gradientUnits="userSpaceOnUse" x1="185" y1="84" x2="185" y2="284">
+            <stop offset="0%" stop-color="#E6DDD0" />
+            <stop offset="100%" stop-color="#C8BAA6" />
+          </linearGradient>
+          <linearGradient id="${p}-vault" gradientUnits="userSpaceOnUse" x1="256" y1="186" x2="256" y2="340">
+            <stop offset="0%" stop-color="#084C49" />
+            <stop offset="55%" stop-color="#0F766E" />
+            <stop offset="100%" stop-color="#0A5E63" />
+          </linearGradient>
+          <linearGradient id="${p}-crown" gradientUnits="userSpaceOnUse" x1="256" y1="95" x2="256" y2="120">
+            <stop offset="0%" stop-color="#14B8A6" />
+            <stop offset="55%" stop-color="#0D9488" />
+            <stop offset="100%" stop-color="#0B5F66" />
+          </linearGradient>
+          <linearGradient id="${p}-rib" gradientUnits="userSpaceOnUse" x1="256" y1="192" x2="256" y2="408">
+            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+            <stop offset="18%" stop-color="#2DD4BF" stop-opacity="0.45" />
+            <stop offset="48%" stop-color="#14B8A6" stop-opacity="0.88" />
+            <stop offset="100%" stop-color="#0D9488" stop-opacity="1" />
+          </linearGradient>
+          <clipPath id="${p}-tclip"><path d="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" /></clipPath>
+          <clipPath id="${p}-vclip"><path d="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" /></clipPath>
+          <clipPath id="${p}-bclip"><path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" /></clipPath>
+        </defs>
+
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#${p}-sky)" />
+        <rect width="512" height="512" rx="112" ry="112" fill="url(#${p}-glow)" />
+        <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" ry="110.5" fill="none" stroke="#5EEAD4" stroke-width="1.8" stroke-opacity="0.26" />
+
+        <g clip-path="url(#${p}-tclip)">
+          <rect class="sp-t-ring sp-t1" x="170" y="274" width="172" height="136" fill="url(#${p}-mouth)" />
+          <path class="sp-t-ring sp-t2" d="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" fill="#0A616A" />
+          <path class="sp-t-ring sp-t3" d="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" fill="#0D7B7D" />
+          <path class="sp-t-ring sp-t4" d="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" fill="#129A94" />
+          <path class="sp-t-ring sp-t5" d="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" fill="#34D3C2" />
+          <path class="sp-t-ring sp-t6" d="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" fill="#ECFEFF" />
+          <path d="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" fill="url(#${p}-floor)" />
+          <line x1="174" y1="408" x2="242.1" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+          <line x1="338" y1="408" x2="269.9" y2="381.5" stroke="#99F6E4" stroke-opacity="0.52" stroke-width="1.5" />
+        </g>
+
+        <rect class="sp-horizon" x="116" y="417" width="280" height="3" rx="1.5" fill="url(#${p}-refl)" />
+
+        <path d="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" fill="url(#${p}-side)" />
+        <rect x="171" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="187" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="172.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+        <rect x="188.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+
+        <path d="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" fill="url(#${p}-side)" />
+        <rect x="335" y="116.5" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="319" y="112" width="6" height="22" rx="3" fill="#0D9488" />
+        <rect x="336.5" y="144.5" width="3" height="145" rx="1.5" fill="#0D9488" />
+        <rect x="320.5" y="140" width="3" height="149.5" rx="1.5" fill="#0D9488" />
+
+        <g clip-path="url(#${p}-vclip)">
+          <rect x="150" y="180" width="212" height="235" fill="url(#${p}-vault)" fill-opacity="0.94" />
+          <g fill="none" stroke="#F7F1E8" stroke-opacity="0.92" stroke-width="2.6" stroke-linecap="round">
+            <path d="M246,195 Q257,205 268,220" /><path d="M233,210 Q255,228 282,260" /><path d="M215,232 Q250,258 296,300" /><path d="M196,264 Q242,294 314,346" />
+            <path d="M266,195 Q255,205 244,220" /><path d="M279,210 Q257,228 230,260" /><path d="M297,232 Q262,258 216,300" /><path d="M316,264 Q270,294 198,346" />
+          </g>
+        </g>
+
+        <path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" fill="url(#${p}-marble)" />
+
+        <g fill="url(#${p}-crown)">
+          <path class="sp-cw sp-cw1" d="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path class="sp-cw sp-cw2" d="M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path class="sp-cw sp-cw3" d="M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path class="sp-cw sp-cw4" d="M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+          <path class="sp-cw sp-cw5" d="M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+        </g>
+
+        <g clip-path="url(#${p}-bclip)" fill="none" stroke="url(#${p}-rib)" stroke-width="4" stroke-linecap="round">
+          <path class="sp-rib" d="M98,408 C146,318 196,236 224,193" />
+          <path class="sp-rib" d="M128,408 C159,322 199,244 235,196" />
+          <path class="sp-rib" d="M414,408 C366,318 316,236 288,193" />
+          <path class="sp-rib" d="M384,408 C353,322 313,244 277,196" />
+        </g>
+      </svg>`;
+    }
+
+    /* =========================================================================
+       EXACT OFFICIAL WORDMARK BUILDER (100% VERBATIM DARK & LIGHT FILES)
+       ========================================================================= */
+    function buildWordmarkSvg(p, lightMode) {
+      const defs = lightMode
+        ? `
+          <linearGradient id="${p}-wmBody" gradientUnits="userSpaceOnUse" x1="0" y1="75" x2="0" y2="162">
+            <stop offset="0%" stop-color="#111C35" /><stop offset="100%" stop-color="#090E1C" />
+          </linearGradient>
+          <linearGradient id="${p}-wmKey" gradientUnits="userSpaceOnUse" x1="0" y1="86" x2="0" y2="150">
+            <stop offset="0%" stop-color="#5EEAD4" /><stop offset="52%" stop-color="#2DD4BF" /><stop offset="100%" stop-color="#14B8A6" />
+          </linearGradient>
+          <linearGradient id="${p}-wmVpn" gradientUnits="userSpaceOnUse" x1="0" y1="78" x2="0" y2="164">
+            <stop offset="0%" stop-color="#0D9488" /><stop offset="52%" stop-color="#0F766E" /><stop offset="100%" stop-color="#0B5F66" />
+          </linearGradient>`
+        : `
+          <linearGradient id="${p}-wmBody" gradientUnits="userSpaceOnUse" x1="0" y1="75" x2="0" y2="162">
+            <stop offset="0%" stop-color="#FFFFFF" /><stop offset="52%" stop-color="#FCF9F4" /><stop offset="100%" stop-color="#F2EAE0" />
+          </linearGradient>
+          <linearGradient id="${p}-wmCrown" gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="0" y2="115">
+            <stop offset="0%" stop-color="#0D9488" /><stop offset="52%" stop-color="#0F766E" /><stop offset="100%" stop-color="#0B5F66" />
+          </linearGradient>
+          <linearGradient id="${p}-wmKey" gradientUnits="userSpaceOnUse" x1="0" y1="86" x2="0" y2="150">
+            <stop offset="0%" stop-color="#0F766E" /><stop offset="52%" stop-color="#0B5F66" /><stop offset="100%" stop-color="#07444E" />
+          </linearGradient>
+          <linearGradient id="${p}-wmVpn" gradientUnits="userSpaceOnUse" x1="0" y1="78" x2="0" y2="164">
+            <stop offset="0%" stop-color="#5EEAD4" /><stop offset="52%" stop-color="#2DD4BF" /><stop offset="100%" stop-color="#14B8A6" />
+          </linearGradient>`;
+
+      const archFill = lightMode ? '#2DD4BF' : `url(#${p}-wmCrown)`;
+      const diamFill = lightMode ? '#14B8A6' : `url(#${p}-wmCrown)`;
+      const w1 = lightMode ? '#0B5F66' : '#5EEAD4';
+      const w2 = lightMode ? '#0D9488' : '#14B8A6';
+      const w3 = lightMode ? '#2DD4BF' : '#0D7B7D';
+
+      const letterA = (tx) => `
+        <g transform="translate(${tx}, 0)">
+          <path d="M 30.8 75.8 Q 44 78.2, 57.2 75.8 Q 60.2 75.2, 59.8 78.2 C 59.2 84, 58.6 89, 59 95 C 60 118, 69.5 140.5, 86.2 158.2 C 87.8 159.9, 86.7 162, 84.4 162 L 67.5 162 Q 65.8 162, 65.5 160.3 C 62.5 141, 54.8 127.8, 44 124 C 33.2 127.8, 25.5 141, 22.5 160.3 Q 22.2 162, 20.5 162 L 3.6 162 C 1.3 162, 0.2 159.9, 1.8 158.2 C 18.5 140.5, 28 118, 29 95 C 29.4 89, 28.8 84, 28.2 78.2 Q 27.8 75.2, 30.8 75.8 Z" fill="url(#${p}-wmBody)" />
+          <path d="M 34.2 88 L 34.2 82.8 A 1.8 1.8 0 0 1 37.8 82.8 L 37.8 88 Z" fill="${archFill}" />
+          <path d="M 42.2 88.6 L 42.2 83.4 A 1.8 1.8 0 0 1 45.8 83.4 L 45.8 88.6 Z" fill="${archFill}" />
+          <path d="M 50.2 88 L 50.2 82.8 A 1.8 1.8 0 0 1 53.8 82.8 L 53.8 88 Z" fill="${archFill}" />
+          <path d="M 44 93 C 50 99.5, 50 107.5, 44 114 C 38 107.5, 38 99.5, 44 93 Z" fill="${diamFill}" />
+        </g>`;
+
+      return `
+      <svg class="wordmark-svg" xmlns="http://www.w3.org/2000/svg" viewBox="-4 72 612 96">
+        <defs>${defs}</defs>
+        ${letterA(0)}
+        <path transform="translate(94, 0)" fill="url(#${p}-wmBody)" d="M 5.2 78 L 65.8 78 Q 68 78, 68 80.2 L 68 85.2 Q 68 86.8, 67 88.2 C 60.5 98, 28 139.5, 22 151 L 65.8 151 Q 68 151, 67.4 153.2 L 65.6 159.8 Q 65 162, 62.8 162 L 2.2 162 Q 0 162, 0 159.8 L 0 154.8 Q 0 153.2, 1 151.8 C 7.5 142, 40 100.5, 46 89 L 2.2 89 Q 0 89, 0.6 86.8 L 2.4 80.2 Q 3 78, 5.2 78 Z" />
+        ${letterA(168)}
+        <path fill-rule="evenodd" transform="translate(265, 0)" fill="url(#${p}-wmBody)"
+          d="M 2.2 78 L 34 78 C 59 78, 72 93, 72 120 C 72 147, 59 162, 34 162 L 2.2 162 Q 0 162, 0.1 159.8 C 1.5 133, 1.5 107, 0.1 80.2 Q 0 78, 2.2 78 Z
+             M 16.5 89 L 34 89 C 50 89, 56.5 100, 56.5 120 C 56.5 140, 50 151, 34 151 L 16.5 151 Q 15 151, 15.1 149.5 C 16.5 130, 16.5 110, 15.1 90.5 Q 15 89, 16.5 89 Z" />
+        <g transform="translate(349, 0)">
+          <path d="M 7.02 103 A 14 14 0 1 1 22.98 103 C 24.1 122, 25.4 141, 26.8 159.5 Q 27 162, 24.5 162 L 5.5 162 Q 3 162, 3.2 159.5 C 4.6 141, 5.9 122, 7.02 103 Z" fill="url(#${p}-wmBody)" />
+          <path d="M 12.96 96.5 A 5.4 5.4 0 1 1 17.04 96.5 C 17.6 113, 18.7 131, 19.6 148 Q 19.7 150, 17.7 150 L 12.3 150 Q 10.3 150, 10.4 148 C 11.3 131, 12.4 113, 12.96 96.5 Z" fill="url(#${p}-wmKey)" />
+        </g>
+        <g fill="none" stroke-linecap="round">
+          <path class="wm-wave wm-w1" d="M 381.57 80.94 A 20.5 20.5 0 0 1 381.57 102.06" stroke="${w1}" stroke-width="3.4" />
+          <path class="wm-wave wm-w2" d="M 388.17 76.40 A 28.5 28.5 0 0 1 388.17 106.60" stroke="${w2}" stroke-width="2.7" />
+          <path class="wm-wave wm-w3" d="M 396.52 74.93 A 36.5 36.5 0 0 1 396.52 108.07" stroke="${w3}" stroke-width="2.0" />
+        </g>
+        <g fill="url(#${p}-wmVpn)">
+          <path transform="translate(419, 0)" d="M 2.2 78 L 9.5 78 Q 11.3 78, 11.7 79.8 C 16.7 103, 23 125.5, 29 144 C 35 125.5, 41.3 103, 46.3 79.8 Q 46.7 78, 48.5 78 L 55.8 78 Q 58 78, 57.5 80.2 C 50.6 111, 41.8 138.5, 35.4 162 Q 34.8 164, 32.6 164 L 25.4 164 Q 23.2 164, 22.6 162 C 16.2 138.5, 7.4 111, 0.5 80.2 Q 0 78, 2.2 78 Z" />
+          <path fill-rule="evenodd" transform="translate(487, 0)"
+            d="M 2.2 78 L 27 78 C 43 78, 50 86, 50 101 C 50 116, 43 124, 27 124 L 12.2 124 Q 10.7 124, 10.6 125.5 C 10.2 138, 10.2 149, 10 159.8 Q 9.9 162, 7.8 162 L 2.2 162 Q 0 162, 0.1 159.8 C 1.2 133, 1.2 107, 0.1 80.2 Q 0 78, 2.2 78 Z
+               M 12 86.5 L 26 86.5 C 35.5 86.5, 39.5 91, 39.5 101 C 39.5 111, 35.5 115.5, 26 115.5 L 12 115.5 Q 10.5 115.5, 10.6 114 C 11.2 105.5, 11.2 96.5, 10.6 88 Q 10.5 86.5, 12 86.5 Z" />
+          <path transform="translate(548, 0)" d="M 2.2 78 L 8.5 78 Q 10.2 78, 11 79.5 L 44 140.5 L 44 80.2 Q 44 78, 46.2 78 L 51.8 78 Q 54 78, 53.9 80.2 C 53 107, 53 133, 53.9 159.8 Q 54 162, 51.8 162 L 45.5 162 Q 43.8 162, 43 160.5 L 10 99.5 L 10 159.8 Q 10 162, 7.8 162 L 2.2 162 Q 0 162, 0.1 159.8 C 1 133, 1 107, 0.1 80.2 Q 0 78, 2.2 78 Z" />
+        </g>
+      </svg>`;
+    }
+
+    const COPY = {
+      fa: {
+        tagline: 'دروازه‌ای به آزادی دیجیتال',
+        stepsAn: ['آماده‌سازی هسته امن...', 'بارگذاری مسیرهای هوشمند...', 'آماده اتصال'],
+        stepsWn: ['راه‌اندازی سرویس هسته شبکه...', 'بررسی رابط TUN ویندوز...', 'آماده اتصال امن'],
+        handoffPill: 'گذار روان به صفحه اصلی انجام شد',
+        handoffTitle: 'برای اتصال روی برج آزادی کلیک کنید',
+        handoffSrv: 'آلمان — فرانکفورت #04'
+      },
+      en: {
+        tagline: 'Azadi Means Digital Freedom',
+        stepsAn: ['Initializing secure core...', 'Loading smart routing rules...', 'Ready to connect'],
+        stepsWn: ['Starting network core service...', 'Verifying Windows TUN interface...', 'Ready to connect'],
+        handoffPill: 'Seamless Handoff to Home Screen',
+        handoffTitle: 'Tap Azadi Tower to Connect',
+        handoffSrv: 'Germany — Frankfurt #04'
+      }
+    };
+
+    let isLight = false;
+    let isEnglish = false;
+    let winMode = 'inwindow'; // LOCKED DEFAULT: In-Window Seamless Boot
+    let timers = [];
+
+    function clearTimers() { timers.forEach(t => clearTimeout(t)); timers = []; }
+
+    function renderBrandAssets() {
+      document.getElementById('androidIconSlot').innerHTML = buildLogoSvg('an', true);
+      document.getElementById('winIconSlot').innerHTML = buildLogoSvg('wn', true);
+      document.getElementById('anHandoffIcon').innerHTML = buildLogoSvg('anh', false);
+      document.getElementById('wnHandoffIcon').innerHTML = buildLogoSvg('wnh', false);
+      document.getElementById('taskbarIconSlot').innerHTML = buildLogoSvg('tb', false);
+
+      document.getElementById('androidWordmarkSlot').innerHTML = buildWordmarkSvg('anwm', isLight);
+      document.getElementById('winWordmarkSlot').innerHTML = buildWordmarkSvg('wnwm', isLight);
+
+      const c = isEnglish ? COPY.en : COPY.fa;
+      document.getElementById('androidTagline').textContent = c.tagline;
+      document.getElementById('winTagline').textContent = c.tagline;
+      document.getElementById('anHandoffPill').textContent = c.handoffPill;
+      document.getElementById('wnHandoffPill').textContent = c.handoffPill;
+      document.getElementById('anHandoffTitle').textContent = c.handoffTitle;
+      document.getElementById('wnHandoffTitle').textContent = c.handoffTitle;
+      document.getElementById('anHandoffSrv').textContent = c.handoffSrv;
+      document.getElementById('wnHandoffSrv').textContent = c.handoffSrv;
+    }
+
+    function replayAll(withHandoff = false) {
+      clearTimers();
+      const an = document.getElementById('androidSplash');
+      const wn = document.getElementById('winSplash');
+      const c = isEnglish ? COPY.en : COPY.fa;
+
+      an.classList.remove('playing', 'handoff-active');
+      wn.classList.remove('playing', 'handoff-active');
+      document.getElementById('androidDot').classList.remove('ready');
+      document.getElementById('winDot').classList.remove('ready');
+
+      document.getElementById('androidBootText').textContent = c.stepsAn[0];
+      document.getElementById('winBootText').textContent = c.stepsWn[0];
+
+      void an.offsetWidth;
+      void wn.offsetWidth;
+
+      an.classList.add('playing');
+      wn.classList.add('playing');
+
+      timers.push(setTimeout(() => {
+        document.getElementById('androidBootText').textContent = c.stepsAn[1];
+        document.getElementById('winBootText').textContent = c.stepsWn[1];
+      }, 780));
+
+      timers.push(setTimeout(() => {
+        document.getElementById('androidBootText').textContent = c.stepsAn[2];
+        document.getElementById('winBootText').textContent = c.stepsWn[2];
+        document.getElementById('androidDot').classList.add('ready');
+        document.getElementById('winDot').classList.add('ready');
+      }, 1580));
+
+      if (withHandoff) {
+        timers.push(setTimeout(() => {
+          an.classList.add('handoff-active');
+          wn.classList.add('handoff-active');
+        }, 1900));
+      }
+    }
+
+    function setWinMode(mode) {
+      winMode = mode;
+      const ws = document.getElementById('winSplash');
+      ws.classList.toggle('mode-floating', mode === 'floating');
+      ws.classList.toggle('mode-inwindow', mode === 'inwindow');
+      document.getElementById('win-inwindow').classList.toggle('active', mode === 'inwindow');
+      document.getElementById('win-floating').classList.toggle('active', mode === 'floating');
+      document.getElementById('winModeLabel').textContent = mode === 'inwindow'
+        ? 'Default: In-Window Seamless (960×640)'
+        : 'Settings Option: Floating Card (460×312)';
+      replayAll(false);
+    }
+
+    function toggleTheme() {
+      isLight = !isLight;
+      const an = document.getElementById('androidSplash');
+      const wn = document.getElementById('winSplash');
+      const dk = document.getElementById('winDesktopStage');
+      [an, wn].forEach(el => {
+        el.classList.toggle('is-dark', !isLight);
+        el.classList.toggle('is-light', isLight);
+      });
+      dk.classList.toggle('light-desk', isLight);
+      document.getElementById('btnTheme').textContent = isLight ? '☾ تم تیره شب' : '☀ تم روشن مرمر';
+      renderBrandAssets();
+      replayAll(false);
+    }
+
+    function toggleLang() {
+      isEnglish = !isEnglish;
+      const dir = isEnglish ? 'ltr' : 'rtl';
+      document.getElementById('androidSplash').dir = dir;
+      document.getElementById('winSplash').dir = dir;
+      document.getElementById('btnLang').textContent = isEnglish
+        ? '⇄ English — Inter (LTR)'
+        : '⇄ فارسی — IRANYekan (RTL)';
+      renderBrandAssets();
+      replayAll(false);
+    }
+
+    function toggleA12Guide() {
+      const on = document.getElementById('androidBezel').classList.toggle('show-a12-guide');
+      document.getElementById('btnA12').classList.toggle('active', on);
+    }
+
+    /* =========================================================================
+       FINAL LOCKED IMPLEMENTATION SPECS (VIBECODING / AI-AGENT READY)
+       ========================================================================= */
+    const EXPORTS = {
+      android: `<!-- Android 12+ Official SplashScreen API (res/values/themes.xml & values-night/themes.xml) -->
+<!-- Locked Rhythm: 1.7s (Portal Awakening) | Slogans: FA "دروازه‌ای به آزادی دیجیتال" / EN "Azadi Means Digital Freedom" -->
+<!-- Typography: FA IRANYekan | EN Inter | Telemetry JetBrains Mono -->
+
+<!-- Dark Theme (Default — Midnight Lapis Navy from azadi-color-studio.html) -->
+<style name="Theme.AzadiVPN.Starting" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">#090E1C</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_azadi_splash_animated</item>
+    <item name="windowSplashScreenBrandingImage">@drawable/ic_azadi_wordmark_dark</item>
+    <item name="windowSplashScreenAnimationDuration">1700</item>
+    <item name="postSplashScreenTheme">@style/Theme.AzadiVPN</item>
+</style>
+
+<!-- Light Theme (Joshaghan Marble — Light Mode) -->
+<style name="Theme.AzadiVPN.Starting.Light" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">#FCF9F4</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_azadi_splash_animated</item>
+    <item name="windowSplashScreenBrandingImage">@drawable/ic_azadi_wordmark_light</item>
+    <item name="windowSplashScreenAnimationDuration">1700</item>
+    <item name="postSplashScreenTheme">@style/Theme.AzadiVPN.Light</item>
+</style>`,
+
+      windows: `{
+  "brand": "Azadi VPN",
+  "version": "1.0.0",
+  "platform": "Windows 11 (Fluent Design 2)",
+  "splashConfig": {
+    "defaultMode": "in-window-seamless",
+    "userSettingKey": "appearance.windowsSplashMode",
+    "availableModes": [
+      { "id": "in-window-seamless", "labelFa": "بوت داخل پنجره کامل (پیش‌فرض)", "labelEn": "In-Window Seamless (Default)", "size": { "width": 960, "height": 640, "radiusPx": 16 } },
+      { "id": "floating-card",      "labelFa": "کارت شناور فشرده",               "labelEn": "Floating Splash Card",          "size": { "width": 460, "height": 312, "radiusPx": 22 } }
+    ],
+    "durationMs": 1700,
+    "reducedMotionFallback": "static-fade-150ms"
+  },
+  "typography": {
+    "fa": "IRANYekan",
+    "en": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "copy": {
+    "sloganFa": "دروازه‌ای به آزادی دیجیتال",
+    "sloganEn": "Azadi Means Digital Freedom",
+    "trustFooter": "v1.0.0 • NO-LOGS • ENCRYPTED"
+  },
+  "paletteRef": "azadi-color-studio.html",
+  "dark": {
+    "background": "linear-gradient(142deg, #090E1C 0%, #111C35 50%, #1A294B 100%)",
+    "ambientGlow": "radial-gradient(circle at 50% 68%, rgba(15,118,110,0.42) 0%, rgba(30,58,138,0.16) 55%, rgba(9,14,28,0) 100%)",
+    "borderRim": "rgba(94, 234, 212, 0.24)",
+    "wordmarkAsset": "azadi-wordmark-dark.svg",
+    "textSub": "#94A3B8",
+    "textMuted": "#64748B",
+    "progressTrack": "rgba(38, 59, 102, 0.55)",
+    "progressFillLtr": "linear-gradient(90deg, #0D9488 0%, #14B8A6 45%, #2DD4BF 80%, #5EEAD4 100%)",
+    "progressFillRtl": "linear-gradient(270deg, #0D9488 0%, #14B8A6 45%, #2DD4BF 80%, #5EEAD4 100%)",
+    "readyDot": "#10B981"
+  },
+  "light": {
+    "background": "linear-gradient(142deg, #FCF9F4 0%, #F2EAE0 100%)",
+    "borderRim": "#E6DDD0",
+    "wordmarkAsset": "azadi-wordmark-light.svg",
+    "textSub": "#475569",
+    "textMuted": "#64748B",
+    "progressTrack": "#E6DDD0",
+    "progressFillLtr": "linear-gradient(90deg, #0B5F66 0%, #0F766E 50%, #0D9488 100%)",
+    "progressFillRtl": "linear-gradient(270deg, #0B5F66 0%, #0F766E 50%, #0D9488 100%)",
+    "readyDot": "#10B981"
+  },
+  "choreography": {
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "steps": [
+      { "name": "ambientGlowAndHorizon", "startMs": 0,   "durationMs": 650 },
+      { "name": "iconSquircleSpringIn",  "startMs": 80,  "durationMs": 720 },
+      { "name": "tunnel6StepIgnition",   "startMs": 220, "staggerMs": 80 },
+      { "name": "legRibsClimbAndCrown",  "startMs": 300, "durationMs": 720 },
+      { "name": "wordmarkRise",          "startMs": 450, "durationMs": 620 },
+      { "name": "threeSignalWavesPulse", "startMs": 760, "staggerMs": 120 },
+      { "name": "handoffCrossfade",      "startMs": 1700,"durationMs": 450 }
+    ]
+  }
+}`,
+
+      tokens: `/* Azadi VPN — Official Splash Screen Tokens v1.0 Final (Synced with azadi-color-studio.html) */
+:root {
+  --az-font-fa:   'IRANYekan', 'Inter', system-ui, sans-serif;
+  --az-font-en:   'Inter', 'IRANYekan', system-ui, sans-serif;
+  --az-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --az-splash-duration: 1700ms;
+  --az-splash-easing:   cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Dark First Splash */
+  --az-splash-dark-bg:     linear-gradient(142deg, #090E1C 0%, #111C35 50%, #1A294B 100%);
+  --az-splash-dark-solid:  #090E1C;
+  --az-splash-dark-glow:   radial-gradient(circle at 50% 68%, rgba(15,118,110,0.42) 0%, rgba(30,58,138,0.16) 55%, rgba(9,14,28,0) 100%);
+  --az-splash-dark-rim:    rgba(94, 234, 212, 0.24);
+  --az-splash-dark-bar:    linear-gradient(90deg, #0D9488 0%, #14B8A6 45%, #2DD4BF 80%, #5EEAD4 100%);
+
+  /* Light Marble Splash */
+  --az-splash-light-bg:    linear-gradient(142deg, #FCF9F4 0%, #F2EAE0 100%);
+  --az-splash-light-solid: #FCF9F4;
+  --az-splash-light-rim:   #E6DDD0;
+  --az-splash-light-bar:   linear-gradient(90deg, #0B5F66 0%, #0F766E 50%, #0D9488 100%);
+
+  /* 6-Step Tunnel Scale */
+  --az-tunnel-1: #07444E; --az-tunnel-2: #0A616A; --az-tunnel-3: #0D7B7D;
+  --az-tunnel-4: #129A94; --az-tunnel-5: #34D3C2; --az-tunnel-6: #ECFEFF;
+}`
+    };
+
+    let currentExp = 'android';
+    function switchExport(k) {
+      currentExp = k;
+      ['android', 'windows', 'tokens'].forEach(t => document.getElementById('exp-' + t).classList.toggle('active', t === k));
+      document.getElementById('exportCode').textContent = EXPORTS[k];
+    }
+
+    function copyExport() {
+      const txt = EXPORTS[currentExp];
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).then(() => showToast(currentExp.toUpperCase()));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        showToast(currentExp.toUpperCase());
+      }
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = 'کپی شد: ' + msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    // Init
+    renderBrandAssets();
+    switchExport('android');
+    setTimeout(() => replayAll(false), 120);
+  </script>
+</body>
+</html>

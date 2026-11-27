@@ -1,0 +1,322 @@
+import 'package:azadi_vpn/app.dart';
+import 'package:azadi_vpn/config/settings/app_settings.dart';
+import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/config/settings/settings_repository.dart';
+import 'package:azadi_vpn/core/audio/audio_service.dart';
+import 'package:azadi_vpn/core/audio/sound_effect.dart';
+import 'package:azadi_vpn/core/constants/brand_constants.dart';
+import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icons.dart';
+import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
+import 'dart:async';
+
+import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _MissingFontAssetBundle extends AssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    throw FlutterError('Simulated public build: asset not present ($key)');
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    throw FlutterError('Simulated public build: string asset not present ($key)');
+  }
+
+  @override
+  Future<T> loadStructuredData<T>(
+    String key,
+    Future<T> Function(String value) parser,
+  ) async {
+    throw FlutterError('Simulated public build: manifest not present ($key)');
+  }
+
+  @override
+  Future<T> loadStructuredBinaryData<T>(
+    String key,
+    FutureOr<T> Function(ByteData data) parser,
+  ) async {
+    throw FlutterError(
+      'Simulated public build: binary manifest not present ($key)',
+    );
+  }
+}
+
+class _SingleFontAssetBundle extends AssetBundle {
+  static const String _mockKey = 'assets/fonts/iranyekan/IRANYekanRegular.ttf';
+
+  @override
+  Future<ByteData> load(String key) async {
+    if (key == 'AssetManifest.bin') {
+      final encoded = const StandardMessageCodec().encodeMessage(
+        <Object?, Object?>{
+          _mockKey: <Object?>[
+            <String, Object?>{'asset': _mockKey},
+          ],
+        },
+      );
+      return encoded!;
+    }
+    if (key == _mockKey) {
+      // Reuse the open-source bundled Vazirmatn TTF bytes for deterministic test loading.
+      return rootBundle.load('assets/fonts/vazirmatn/Vazirmatn-Regular.ttf');
+    }
+    throw FlutterError('Unexpected test asset lookup: $key');
+  }
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) =>
+      rootBundle.loadString(key, cache: cache);
+
+  @override
+  Future<T> loadStructuredData<T>(
+    String key,
+    Future<T> Function(String value) parser,
+  ) =>
+      rootBundle.loadStructuredData(key, parser);
+
+  @override
+  Future<T> loadStructuredBinaryData<T>(
+    String key,
+    FutureOr<T> Function(ByteData data) parser,
+  ) async {
+    final data = await load(key);
+    return parser(data);
+  }
+}
+
+class _FakePlatformAudioBridge extends PlatformAudioBridge {
+  final List<AzadiSoundEffect> playedEffects = [];
+
+  @override
+  Future<bool> play(AzadiSoundEffect effect) async {
+    playedEffects.add(effect);
+    return true;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Brand & Assets Integrity', () {
+    test('locked brand constants match specification', () {
+      expect(BrandConstants.appName, 'Azadi VPN');
+      expect(BrandConstants.appDomain, 'azadivpn.me');
+      expect(BrandConstants.applicationId, 'me.azadivpn.app');
+      expect(BrandConstants.uriScheme, 'azadivpn://');
+      expect(BrandConstants.approvedSlogans.length, 13);
+    });
+
+    test('color palette tokens match azadi-color-studio.html', () {
+      expect(AzadiColors.primary300, const Color(0xFF2DD4BF));
+      expect(AzadiColors.primary400, const Color(0xFF14B8A6));
+      expect(AzadiColors.primary600, const Color(0xFF0F766E));
+      expect(AzadiColors.navy950, const Color(0xFF060A15));
+      expect(AzadiColors.navy900, const Color(0xFF090E1C));
+      expect(AzadiColors.navy800, const Color(0xFF111C35));
+      expect(AzadiColors.marble100, const Color(0xFFFCF9F4));
+      expect(AzadiPaletteExtension.dark.onCta, AzadiColors.navy950);
+      expect(AzadiPaletteExtension.light.onCta, AzadiColors.marble50);
+    });
+  });
+
+  group('48-Icon Pure Technical Monoline Kit', () {
+    test('contains exactly 48 unique icons across 5 categories', () {
+      expect(AzadiIcons.all.length, 48);
+      final slugs = AzadiIcons.all.map((e) => e.slug).toSet();
+      expect(slugs.length, 48);
+
+      final counts = <AzadiIconCategory, int>{};
+      for (final icon in AzadiIcons.all) {
+        counts[icon.category] = (counts[icon.category] ?? 0) + 1;
+      }
+      expect(counts[AzadiIconCategory.brand], 8);
+      expect(counts[AzadiIconCategory.network], 8);
+      expect(counts[AzadiIconCategory.ui], 15);
+      expect(counts[AzadiIconCategory.settings], 10);
+      expect(counts[AzadiIconCategory.growth], 7);
+    });
+
+    test('optical stroke width matrix matches locked spec', () {
+      expect(AzadiIcon.opticalStrokeWidth(16, isBoosted: false), 2.0);
+      expect(AzadiIcon.opticalStrokeWidth(16, isBoosted: true), 2.0);
+      expect(AzadiIcon.opticalStrokeWidth(20, isBoosted: false), 1.75);
+      expect(AzadiIcon.opticalStrokeWidth(20, isBoosted: true), 2.0);
+      expect(AzadiIcon.opticalStrokeWidth(24, isBoosted: false), 1.75);
+      expect(AzadiIcon.opticalStrokeWidth(24, isBoosted: true), 2.0);
+      expect(AzadiIcon.opticalStrokeWidth(32, isBoosted: false), 1.5);
+      expect(AzadiIcon.opticalStrokeWidth(32, isBoosted: true), 1.75);
+    });
+
+    test('exactly 8 directional icons are marked for RTL mirroring', () {
+      final rtlSlugs = AzadiIcons.all
+          .where((icon) => icon.rtlMirror)
+          .map((icon) => icon.slug)
+          .toSet();
+      expect(rtlSlugs, {
+        'smart-route',
+        'split-tunnel',
+        'chevron-forward',
+        'arrow-back',
+        'external-link',
+        'logout',
+        'support-chat',
+        'share-referral',
+      });
+    });
+
+    testWidgets('mirrors directional icon in RTL and not in LTR',
+        (tester) async {
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.rtl,
+          child: AzadiIcon(AzadiIconId.arrowBack),
+        ),
+      );
+      expect(find.byType(Transform), findsOneWidget);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: AzadiIcon(AzadiIconId.arrowBack),
+        ),
+      );
+      expect(find.byType(Transform), findsNothing);
+    });
+  });
+
+  group('Audio Toggles & Settings Persistence', () {
+    test('defaults match docs/02 Section 10.1', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+      final defaults = repo.load();
+
+      expect(defaults.themeMode, ThemeMode.dark);
+      expect(defaults.localeCode, 'fa');
+      expect(defaults.audioConnectionAndAlerts, true);
+      expect(defaults.audioSplashChime, false);
+      expect(defaults.audioTactileClicks, true);
+    });
+
+    test('AzadiAudioService gates all 6 effects by the 3 user toggles',
+        () async {
+      final bridge = _FakePlatformAudioBridge();
+      final service = AzadiAudioService(bridge);
+
+      const defaultSettings = AppSettings();
+      expect(
+        await service.play(AzadiSoundEffect.splash, settings: defaultSettings),
+        false,
+      );
+      expect(
+        await service.play(
+          AzadiSoundEffect.connected,
+          settings: defaultSettings,
+        ),
+        true,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.tap, settings: defaultSettings),
+        true,
+      );
+
+      final splashEnabled = defaultSettings.copyWith(
+        audioSplashChime: true,
+        audioConnectionAndAlerts: false,
+        audioTactileClicks: false,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.splash, settings: splashEnabled),
+        true,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.error, settings: splashEnabled),
+        false,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.tap, settings: splashEnabled),
+        false,
+      );
+      expect(
+        bridge.playedEffects,
+        [
+          AzadiSoundEffect.connected,
+          AzadiSoundEffect.tap,
+          AzadiSoundEffect.splash,
+        ],
+      );
+    });
+  });
+
+  group('AzadiFontLoader & Bilingual/Theme App Shell', () {
+    test('gracefully falls back when IRANYekan TTF assets are absent',
+        () async {
+      AzadiFontLoader.resetForTesting();
+      await AzadiFontLoader.loadIfPresent(bundle: _MissingFontAssetBundle());
+      expect(AzadiFontLoader.hasIranYekan, isFalse);
+      expect(AzadiFontLoader.loadedWeightsCount, 0);
+    });
+
+    test('loads IRANYekan TTF assets when declared in AssetManifest', () async {
+      AzadiFontLoader.resetForTesting();
+      await AzadiFontLoader.loadIfPresent(bundle: _SingleFontAssetBundle());
+      expect(AzadiFontLoader.hasIranYekan, isTrue);
+      expect(AzadiFontLoader.loadedWeightsCount, 1);
+      AzadiFontLoader.resetForTesting();
+    });
+
+    testWidgets('toggles Dark/Light and FA (RTL) / EN (LTR) with zero Icons.*',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeBridge = _FakePlatformAudioBridge();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider
+                .overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(fakeBridge),
+          ],
+          child: const AzadiApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default locale is FA (RTL) and Dark mode.
+      expect(find.byType(Icon), findsNothing);
+      final rtlDir = Directionality.of(
+        tester.element(find.text('دروازه‌ای به آزادی دیجیتال')),
+      );
+      expect(rtlDir, TextDirection.rtl);
+
+      // Toggle language to English (LTR) via top-bar button.
+      await tester.tap(find.byTooltip('زبان برنامه'));
+      await tester.pumpAndSettle();
+      expect(find.text('Azadi Means Digital Freedom'), findsOneWidget);
+      final ltrDir = Directionality.of(
+        tester.element(find.text('Azadi Means Digital Freedom')),
+      );
+      expect(ltrDir, TextDirection.ltr);
+
+      // Toggle theme to Light Marble.
+      await tester.tap(find.byTooltip('Color Theme'));
+      await tester.pumpAndSettle();
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(
+        Theme.of(tester.element(find.byWidget(scaffold))).brightness,
+        Brightness.light,
+      );
+    });
+  });
+}

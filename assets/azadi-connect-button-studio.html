@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azadi VPN — Final Connect Button Studio (Circle vs Squircle)</title>
+  <style>
+    :root {
+      --bg-root: #060A15;
+      --bg-surface: #090E1C;
+      --bg-card: #111C35;
+      --border: rgba(94, 234, 212, 0.14);
+      --text-main: #FCF9F4;
+      --text-sub: #94A3B8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Vazirmatn', 'IRANSansX', 'Segoe UI', Tahoma, system-ui, sans-serif;
+      background: var(--bg-root);
+      color: var(--text-main);
+      line-height: 1.7;
+      padding-bottom: 80px;
+    }
+
+    .mono {
+      font-family: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(18px);
+      background: rgba(6, 10, 21, 0.88);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 15px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand-head h1 { font-size: 1.12rem; font-weight: 800; }
+    .brand-head p { font-size: 0.78rem; color: var(--text-sub); }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #111C35;
+      color: #CBD5E1;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-btn:hover { border-color: rgba(255, 255, 255, 0.3); color: #FFFFFF; }
+    .ctrl-btn .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    .ctrl-btn.on-idle { background: rgba(148, 163, 184, 0.2); border-color: #94A3B8; color: #FFFFFF; }
+    .ctrl-btn.on-connecting { background: rgba(245, 158, 11, 0.2); border-color: #F59E0B; color: #FEF08A; }
+    .ctrl-btn.on-connected { background: rgba(20, 184, 166, 0.22); border-color: #2DD4BF; color: #ECFEFF; }
+    .ctrl-btn.on-error { background: rgba(239, 68, 68, 0.22); border-color: #EF4444; color: #FEE2E2; }
+
+    .sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.14); margin: 0 3px; }
+
+    .sim-btn {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: none;
+      transition: all 0.15s;
+    }
+    .sim-btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
+    .sim-btn.ok { background: linear-gradient(135deg, #2DD4BF, #0D9488); color: #060A15; }
+    .sim-btn.err { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.45); }
+
+    /* Main Comparison */
+    main {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 32px 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 28px;
+    }
+    @media (max-width: 900px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Realistic App Mockup Frame */
+    .app-frame {
+      border-radius: 32px;
+      padding: 26px 26px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+    }
+
+    .app-frame.dark-app {
+      background: linear-gradient(165deg, #0A1020 0%, #090E1C 58%, #0E1830 100%);
+      border: 1px solid rgba(94, 234, 212, 0.15);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+      color: #FCF9F4;
+    }
+    .app-frame.light-app {
+      background: linear-gradient(165deg, #FFFFFF 0%, #FCF9F4 62%, #F2EAE0 100%);
+      border: 1px solid #E6DDD0;
+      box-shadow: 0 24px 55px rgba(9, 14, 28, 0.12);
+      color: #090E1C;
+    }
+
+    .app-top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.84rem;
+    }
+    .shape-tag {
+      font-weight: 800;
+      font-size: 0.86rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .shape-pill {
+      font-size: 0.7rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.14);
+      color: #2DD4BF;
+      border: 1px solid rgba(45, 212, 191, 0.3);
+    }
+    .light-app .shape-pill {
+      color: #0F766E;
+      background: rgba(13, 148, 136, 0.1);
+    }
+
+    .status-chip {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.3s ease;
+    }
+    .status-chip i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* =====================================================================
+       CONNECT BUTTON STAGE (EXTERIOR AURA + RINGS + TACTILE BUTTON)
+       ===================================================================== */
+    .btn-stage {
+      width: 310px;
+      height: 310px;
+      position: relative;
+      display: grid;
+      place-items: center;
+      margin: 8px 0;
+    }
+
+    /* هاله اتمسفریک خارج دکمه */
+    .ext-aura {
+      position: absolute;
+      inset: 14px;
+      border-radius: 50%;
+      filter: blur(28px);
+      opacity: 0.35;
+      pointer-events: none;
+      transition: background 0.55s ease, opacity 0.55s ease, transform 0.55s ease;
+    }
+    .btn-stage.is-squircle .ext-aura { border-radius: 34%; }
+
+    .btn-stage[data-state="idle"] .ext-aura {
+      background: radial-gradient(circle, rgba(51, 78, 130, 0.42), transparent 72%);
+      opacity: 0.45;
+      animation: auraBreatheSlow 5.5s ease-in-out infinite;
+    }
+    .btn-stage[data-state="connecting"] .ext-aura {
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.52), rgba(180, 83, 9, 0.18) 55%, transparent 74%);
+      opacity: 0.78;
+      animation: auraPulseActive 1.8s ease-in-out infinite;
+    }
+    .btn-stage[data-state="connected"] .ext-aura {
+      background: radial-gradient(circle, rgba(45, 212, 191, 0.48), rgba(13, 148, 136, 0.22) 55%, transparent 74%);
+      opacity: 0.72;
+      animation: auraBreatheSlow 4.2s ease-in-out infinite;
+    }
+    .btn-stage[data-state="error"] .ext-aura {
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.52), rgba(153, 27, 27, 0.18) 55%, transparent 74%);
+      opacity: 0.75;
+      animation: auraPulseError 1.8s ease-in-out infinite;
+    }
+
+    .light-app .btn-stage[data-state="idle"] .ext-aura { opacity: 0.18; }
+    .light-app .btn-stage[data-state="connecting"] .ext-aura { opacity: 0.45; }
+    .light-app .btn-stage[data-state="connected"] .ext-aura { opacity: 0.42; }
+    .light-app .btn-stage[data-state="error"] .ext-aura { opacity: 0.42; }
+
+    /* لایه SVG رینگ‌ها و امواج خارج دکمه */
+    .ext-rings-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .ext-rings-svg .ext-wave,
+    .ext-rings-svg .ext-confirm,
+    .ext-rings-svg .ext-err-wave,
+    .ext-rings-svg .ext-orbit-outer {
+      transform-box: fill-box;
+      transform-origin: center;
+      fill: none;
+      opacity: 0;
+      transition: stroke 0.4s ease, opacity 0.4s ease;
+    }
+
+    /* Idle exterior subtle static halo ring */
+    .btn-stage[data-state="idle"] .ext-orbit-outer {
+      opacity: 0.26;
+      stroke: #64748B;
+      stroke-width: 1.5;
+      stroke-dasharray: 2 5;
+    }
+    .btn-stage:hover[data-state="idle"] .ext-orbit-outer {
+      opacity: 0.55;
+      stroke: #2DD4BF;
+    }
+
+    /* Connecting exterior expanding waves */
+    .btn-stage[data-state="connecting"] .ext-wave {
+      stroke: #F59E0B;
+      animation: extRipple 2.0s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+    .btn-stage[data-state="connecting"] .ext-w2 {
+      animation-delay: 1.0s;
+    }
+    .btn-stage[data-state="connecting"] .ext-orbit-outer {
+      opacity: 0.32;
+      stroke: #FBBF24;
+      stroke-width: 1.5;
+      stroke-dasharray: 1 0;
+    }
+
+    /* Connected exterior confirmation ripple + calm steady protective ring */
+    .btn-stage[data-state="connected"] .ext-confirm {
+      stroke: #2DD4BF;
+      animation: extConfirmShock 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1;
+    }
+    .btn-stage[data-state="connected"] .ext-orbit-outer {
+      opacity: 0.36;
+      stroke: #2DD4BF;
+      stroke-width: 1.8;
+      animation: softRingBreathe 4.2s ease-in-out infinite;
+    }
+    .light-app .btn-stage[data-state="connected"] .ext-orbit-outer {
+      stroke: #0D9488;
+      opacity: 0.42;
+    }
+
+    /* Error exterior dashed alert ring + shockwave */
+    .btn-stage[data-state="error"] .ext-err-wave {
+      stroke: #EF4444;
+      animation: extErrorShock 0.75s ease-out 1;
+    }
+    .btn-stage[data-state="error"] .ext-orbit-outer {
+      opacity: 0.65;
+      stroke: #EF4444;
+      stroke-width: 2;
+      stroke-dasharray: 6 5;
+      animation: errorHeartbeat 1.8s ease-in-out infinite;
+    }
+
+    /* دکمه اصلی تعاملی */
+    .connect-btn {
+      position: relative;
+      z-index: 2;
+      width: 214px;
+      height: 214px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .connect-btn:hover {
+      transform: scale(1.03);
+    }
+    .connect-btn:active {
+      transform: scale(0.965);
+      transition-duration: 0.09s;
+    }
+    .connect-btn:focus-visible {
+      filter: drop-shadow(0 0 0 4px rgba(45, 212, 191, 0.6));
+    }
+    .connect-btn svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+      filter: drop-shadow(0 16px 32px rgba(2, 6, 23, 0.52));
+    }
+    .light-app .connect-btn svg {
+      filter: drop-shadow(0 14px 28px rgba(9, 14, 28, 0.22));
+    }
+
+    /* =====================================================================
+       INNER AZADI SVG STATE TOKENS + HYBRID CONCEPT 1 + 2 CHOREOGRAPHY
+       ===================================================================== */
+    .az-btn-svg {
+      /* Connected (Default) */
+      --glow-1: #0F766E; --glow-2: #1E3A8A;
+      --rim: #5EEAD4; --rim-op: 0.36;
+      --t1-top: #07444E; --t1-bot: #09525C;
+      --t2: #0A616A; --t3: #0D7B7D; --t4: #129A94; --t5: #34D3C2; --t6: #ECFEFF;
+      --floor-1: #FFFFFF; --floor-2: #34D3C2; --floor-3: #0D7B7D;
+      --rail: #99F6E4;
+      --refl: #5EEAD4;
+      --marble-1: #FFFFFF; --marble-2: #FCF9F4; --marble-3: #F2EAE0;
+      --side-1: #E6DDD0; --side-2: #C8BAA6;
+      --vault-1: #084C49; --vault-2: #0F766E; --vault-3: #0A5E63;
+      --vault-rib: #F7F1E8;
+      --crown-1: #14B8A6; --crown-2: #0D9488; --crown-3: #0B5F66;
+      --side-acc: #0D9488;
+      --rib-1: #2DD4BF; --rib-2: #14B8A6; --rib-3: #0D9488;
+      --pulse-color: #5EEAD4;
+    }
+
+    .az-btn-svg[data-state="idle"] {
+      --glow-1: #334E82; --glow-2: #1A294B;
+      --rim: #94A3B8; --rim-op: 0.22;
+      --t1-top: #1E293B; --t1-bot: #273549;
+      --t2: #334155; --t3: #475569; --t4: #64748B; --t5: #94A3B8; --t6: #CBD5E1;
+      --floor-1: #E2E8F0; --floor-2: #94A3B8; --floor-3: #475569;
+      --rail: #CBD5E1; --refl: #CBD5E1;
+      --marble-1: #F8FAFC; --marble-2: #F1EFEA; --marble-3: #E2DDD6;
+      --side-1: #D6D2CA; --side-2: #B8B2A8;
+      --vault-1: #1E293B; --vault-2: #334155; --vault-3: #283548;
+      --vault-rib: #E2E8F0;
+      --crown-1: #64748B; --crown-2: #475569; --crown-3: #334155;
+      --side-acc: #475569;
+      --rib-1: #94A3B8; --rib-2: #64748B; --rib-3: #475569;
+      --pulse-color: #94A3B8;
+    }
+
+    .az-btn-svg[data-state="connecting"] {
+      --glow-1: #B45309; --glow-2: #78350F;
+      --rim: #FDE047; --rim-op: 0.28;
+      --t1-top: #5C2409; --t1-bot: #6E2D0C;
+      --t2: #7C340E; --t3: #A1460B; --t4: #D97706; --t5: #FBBF24; --t6: #FFFBEB;
+      --floor-1: #FFFFFF; --floor-2: #FBBF24; --floor-3: #B45309;
+      --rail: #FDE68A; --refl: #FDE047;
+      --marble-1: #FFFFFF; --marble-2: #FCF9F4; --marble-3: #F2EAE0;
+      --side-1: #E6DDD0; --side-2: #C8BAA6;
+      --vault-1: #5A240A; --vault-2: #92400E; --vault-3: #78350F;
+      --vault-rib: #FEF3C7;
+      --crown-1: #D97706; --crown-2: #B45309; --crown-3: #92400E;
+      --side-acc: #B45309;
+      --rib-1: #FBBF24; --rib-2: #D97706; --rib-3: #B45309;
+      --pulse-color: #FEF08A;
+    }
+
+    .az-btn-svg[data-state="error"] {
+      --glow-1: #991B1B; --glow-2: #7F1D1D;
+      --rim: #FCA5A5; --rim-op: 0.42;
+      --t1-top: #4C0E18; --t1-bot: #5E121E;
+      --t2: #741623; --t3: #991B1B; --t4: #DC2626; --t5: #F87171; --t6: #FEE2E2;
+      --floor-1: #FEE2E2; --floor-2: #EF4444; --floor-3: #991B1B;
+      --rail: #FCA5A5; --refl: #FCA5A5;
+      --marble-1: #FFFFFF; --marble-2: #FAF7F5; --marble-3: #EDE6E1;
+      --side-1: #E4DCD6; --side-2: #C4B7B0;
+      --vault-1: #54101A; --vault-2: #991B1B; --vault-3: #7F1D1D;
+      --vault-rib: #FEE2E2;
+      --crown-1: #DC2626; --crown-2: #B91C1C; --crown-3: #991B1B;
+      --side-acc: #B91C1C;
+      --rib-1: #F87171; --rib-2: #DC2626; --rib-3: #B91C1C;
+      --pulse-color: #FCA5A5;
+    }
+
+    .az-btn-svg stop,
+    .az-btn-svg path,
+    .az-btn-svg rect,
+    .az-btn-svg circle,
+    .az-btn-svg line {
+      transition: fill 0.45s ease, stroke 0.45s ease, stop-color 0.45s ease, opacity 0.4s ease;
+    }
+
+    .az-btn-svg .monument-wrap,
+    .az-btn-svg .t-ring,
+    .az-btn-svg .cw,
+    .az-btn-svg .ambient-rect,
+    .az-btn-svg .horizon-line {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .az-btn-svg .rib-pulse,
+    .az-btn-svg .wing-pulse,
+    .az-btn-svg .border-comet,
+    .az-btn-svg .border-comet-2,
+    .az-btn-svg .border-seal {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* --- ۱. حالت خنثی (دقیقاً کانسپت ۱) --- */
+    .az-btn-svg[data-state="idle"] .ambient-rect {
+      animation: softBreathe 5.5s ease-in-out infinite;
+    }
+    .connect-btn:hover .az-btn-svg[data-state="idle"] .base-rim {
+      stroke: #5EEAD4;
+      stroke-opacity: 0.55;
+    }
+
+    /* --- ۲. حالت در حال اتصال (تونل و تاج کانسپت ۱ + صعود پاها و بال‌های کانسپت ۲ + شهاب حاشیه) --- */
+    .az-btn-svg[data-state="connecting"] .t-ring {
+      animation: tunnelCascade 1.35s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connecting"] .t-1 { animation-delay: 0s; }
+    .az-btn-svg[data-state="connecting"] .t-2 { animation-delay: 0.12s; }
+    .az-btn-svg[data-state="connecting"] .t-3 { animation-delay: 0.24s; }
+    .az-btn-svg[data-state="connecting"] .t-4 { animation-delay: 0.36s; }
+    .az-btn-svg[data-state="connecting"] .t-5 { animation-delay: 0.48s; }
+    .az-btn-svg[data-state="connecting"] .t-6 { animation-delay: 0.60s; }
+
+    /* تاج کانسپت ۱ (بازشدن از وسط به طرفین) */
+    .az-btn-svg[data-state="connecting"] .cw {
+      animation: crownPulse 1.35s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connecting"] .cw-3 { animation-delay: 0s; }
+    .az-btn-svg[data-state="connecting"] .cw-2,
+    .az-btn-svg[data-state="connecting"] .cw-4 { animation-delay: 0.18s; }
+    .az-btn-svg[data-state="connecting"] .cw-1,
+    .az-btn-svg[data-state="connecting"] .cw-5 { animation-delay: 0.36s; }
+
+    /* صعود انرژی از پاها و بال‌ها (دقیقاً کانسپت ۲) */
+    .az-btn-svg[data-state="connecting"] .horizon-line {
+      animation: horizonPulse 1.35s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connecting"] .rib-pulse {
+      opacity: 1;
+      stroke-dasharray: 38 95;
+      animation: ribClimb 1.2s ease-out infinite;
+    }
+    .az-btn-svg[data-state="connecting"] .wing-pulse {
+      opacity: 1;
+      stroke-dasharray: 35 100;
+      animation: ribClimb 1.2s ease-out 0.25s infinite;
+    }
+
+    /* شهاب نوری دوگانه روی حاشیه دکمه */
+    .az-btn-svg[data-state="connecting"] .border-comet {
+      opacity: 1;
+      stroke: #FEF08A;
+      stroke-width: 5.5;
+      stroke-dasharray: 22 78;
+      animation: orbitComet 1.6s linear infinite;
+    }
+    .az-btn-svg[data-state="connecting"] .border-comet-2 {
+      opacity: 0.55;
+      stroke: #F59E0B;
+      stroke-width: 4.5;
+      stroke-dasharray: 14 86;
+      animation: orbitCometOpp 1.6s linear infinite;
+    }
+
+    /* --- ۳. حالت متصل شد (جریان نوری زنده هم‌خون با Splash روی دروازه، خطوط و تاج + قفل حاشیه) --- */
+    .az-btn-svg[data-state="connected"] .ambient-rect {
+      animation: softBreathe 3.8s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connected"] .t-ring {
+      animation: connectedTunnelWave 3.8s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connected"] .t-1 { animation-delay: 0s; }
+    .az-btn-svg[data-state="connected"] .t-2 { animation-delay: 0.17s; }
+    .az-btn-svg[data-state="connected"] .t-3 { animation-delay: 0.34s; }
+    .az-btn-svg[data-state="connected"] .t-4 { animation-delay: 0.51s; }
+    .az-btn-svg[data-state="connected"] .t-5 { animation-delay: 0.68s; }
+    .az-btn-svg[data-state="connected"] .t-6 {
+      animation: tunnelBloom 0.85s ease-out 1, connectedTunnelWave 3.8s ease-in-out 0.85s infinite;
+    }
+    .az-btn-svg[data-state="connected"] .rib-pulse {
+      stroke-dasharray: 26 110;
+      animation: connectedRibGlide 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.25s infinite both;
+    }
+    .az-btn-svg[data-state="connected"] .wing-pulse {
+      stroke-dasharray: 24 112;
+      animation: connectedRibGlide 3.8s cubic-bezier(0.22, 1, 0.36, 1) 0.55s infinite both;
+    }
+    .az-btn-svg[data-state="connected"] .cw {
+      animation: connectedCrownWave 3.8s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connected"] .cw-3 { animation-delay: 1.05s; }
+    .az-btn-svg[data-state="connected"] .cw-2,
+    .az-btn-svg[data-state="connected"] .cw-4 { animation-delay: 1.23s; }
+    .az-btn-svg[data-state="connected"] .cw-1,
+    .az-btn-svg[data-state="connected"] .cw-5 { animation-delay: 1.41s; }
+    .az-btn-svg[data-state="connected"] .horizon-line {
+      animation: horizonPulse 3.8s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="connected"] .monument-wrap {
+      animation: springLock 0.6s cubic-bezier(0.22, 1, 0.36, 1) 1;
+    }
+    .az-btn-svg[data-state="connected"] .border-seal {
+      stroke: #2DD4BF;
+      stroke-width: 4.5;
+      animation: borderLockIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* --- ۴. حالت خطا در اتصال (کانسپت ۱ + حاشیه هشدار) --- */
+    .az-btn-svg[data-state="error"] .monument-wrap {
+      animation: appleShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+    }
+    .az-btn-svg[data-state="error"] .t-5,
+    .az-btn-svg[data-state="error"] .t-6,
+    .az-btn-svg[data-state="error"] .cw {
+      animation: errorHeartbeat 1.8s ease-in-out infinite;
+    }
+    .az-btn-svg[data-state="error"] .border-seal {
+      opacity: 0.85;
+      stroke: #EF4444;
+      stroke-width: 4.5;
+      animation: errorHeartbeat 1.8s ease-in-out infinite;
+    }
+
+    /* App Caption & Info inside Mockup */
+    .app-status-readout {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .app-status-readout strong { font-size: 1.02rem; font-weight: 800; }
+    .app-status-readout span { font-size: 0.78rem; opacity: 0.7; }
+
+    .mock-server-row {
+      width: 100%;
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+    .dark-app .mock-server-row {
+      background: rgba(17, 28, 53, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .light-app .mock-server-row {
+      background: #FFFFFF;
+      border: 1px solid #E6DDD0;
+    }
+
+    /* UX Decision Guide Card */
+    .ux-guide {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px 26px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+    }
+    @media (max-width: 760px) { .ux-guide { grid-template-columns: 1fr; } }
+    .ux-col h3 { font-size: 0.96rem; font-weight: 800; margin-bottom: 8px; color: #5EEAD4; }
+    .ux-col ul { padding-right: 18px; font-size: 0.83rem; color: #CBD5E1; display: flex; flex-direction: column; gap: 6px; }
+
+    /* =====================================================================
+       KEYFRAMES
+       ===================================================================== */
+    @keyframes softBreathe {
+      0%, 100% { opacity: 0.74; }
+      50% { opacity: 1; }
+    }
+    @keyframes auraBreatheSlow {
+      0%, 100% { transform: scale(0.96); opacity: 0.48; }
+      50% { transform: scale(1.06); opacity: 0.78; }
+    }
+    @keyframes auraPulseActive {
+      0%, 100% { transform: scale(0.95); opacity: 0.52; }
+      50% { transform: scale(1.12); opacity: 0.90; }
+    }
+    @keyframes auraPulseError {
+      0%, 100% { transform: scale(0.96); opacity: 0.45; }
+      35% { transform: scale(1.08); opacity: 0.82; }
+    }
+    @keyframes softRingBreathe {
+      0%, 100% { opacity: 0.24; transform: scale(1); }
+      50% { opacity: 0.48; transform: scale(1.02); }
+    }
+    @keyframes extRipple {
+      0% { transform: scale(0.98); opacity: 0.70; stroke-width: 3; }
+      100% { transform: scale(1.26); opacity: 0; stroke-width: 1; }
+    }
+    @keyframes extConfirmShock {
+      0% { transform: scale(0.98); opacity: 0.92; stroke-width: 4.5; }
+      100% { transform: scale(1.28); opacity: 0; stroke-width: 1; }
+    }
+    @keyframes extErrorShock {
+      0% { transform: scale(0.98); opacity: 0.88; stroke-width: 4; }
+      100% { transform: scale(1.20); opacity: 0; stroke-width: 1; }
+    }
+    @keyframes orbitComet {
+      0% { stroke-dashoffset: 100; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes orbitCometOpp {
+      0% { stroke-dashoffset: 150; }
+      100% { stroke-dashoffset: 50; }
+    }
+    @keyframes borderLockIn {
+      0% { stroke-dasharray: 22 78; stroke-dashoffset: 45; opacity: 1; }
+      100% { stroke-dasharray: 100 0; stroke-dashoffset: 0; opacity: 0.68; }
+    }
+    @keyframes tunnelCascade {
+      0%, 100% { filter: brightness(0.90); transform: scale(1); }
+      40% { filter: brightness(1.38); transform: scale(1.028); }
+      75% { filter: brightness(0.95); transform: scale(1); }
+    }
+    @keyframes tunnelBloom {
+      0% { filter: brightness(1); }
+      40% { filter: brightness(1.45); }
+      100% { filter: brightness(1); }
+    }
+    @keyframes connectedTunnelWave {
+      0%, 100% { filter: brightness(0.96); transform: scale(1); }
+      22% { filter: brightness(1.32); transform: scale(1.014); }
+      46% { filter: brightness(0.98); transform: scale(1); }
+    }
+    @keyframes connectedRibGlide {
+      0% { stroke-dashoffset: 26; opacity: 0; }
+      10% { opacity: 0.85; }
+      44% { opacity: 0.88; }
+      58% { stroke-dashoffset: -102; opacity: 0; }
+      100% { stroke-dashoffset: -102; opacity: 0; }
+    }
+    @keyframes connectedCrownWave {
+      0%, 100% { opacity: 0.82; filter: brightness(0.96); }
+      20% { opacity: 1; filter: brightness(1.52); }
+      44% { opacity: 0.86; filter: brightness(1); }
+    }
+    @keyframes crownPulse {
+      0%, 100% { opacity: 0.45; filter: brightness(0.9); }
+      45% { opacity: 1; filter: brightness(1.6); }
+    }
+    @keyframes ribClimb {
+      0% { stroke-dashoffset: 125; opacity: 0; }
+      18% { opacity: 1; }
+      82% { opacity: 1; }
+      100% { stroke-dashoffset: -30; opacity: 0; }
+    }
+    @keyframes horizonPulse {
+      0%, 100% { transform: scaleX(0.88); opacity: 0.42; }
+      50% { transform: scaleX(1.08); opacity: 0.92; }
+    }
+    @keyframes springLock {
+      0% { transform: scale(0.975); }
+      45% { transform: scale(1.032); }
+      75% { transform: scale(0.992); }
+      100% { transform: scale(1); }
+    }
+    @keyframes appleShake {
+      0%, 100% { transform: translateX(0); }
+      14% { transform: translateX(-11px); }
+      30% { transform: translateX(10px); }
+      46% { transform: translateX(-7px); }
+      62% { transform: translateX(6px); }
+      78% { transform: translateX(-3px); }
+      90% { transform: translateX(2px); }
+    }
+    @keyframes errorHeartbeat {
+      0%, 100% { opacity: 0.65; filter: brightness(0.95); }
+      25% { opacity: 1; filter: brightness(1.42); }
+      45% { opacity: 0.75; }
+      65% { opacity: 1; filter: brightness(1.32); }
+    }
+
+    /* استاندارد دسترس‌پذیری: احترام به تنظیمات کاهش حرکت سیستم‌عامل */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.15s !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand-head">
+        <h1>استودیو نهایی دکمه اتصال Azadi VPN</h1>
+        <p>کانسپت ۱ ارتقایافته (تونل و تاج کانسپت ۱ + صعود رگه و بال‌های کانسپت ۲) • مقایسه دایره و مربع گوشه‌گرد</p>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="b-idle" onclick="setState('idle')"><span class="dot" style="background:#94A3B8"></span>خنثی</button>
+        <button class="ctrl-btn" id="b-connecting" onclick="setState('connecting')"><span class="dot" style="background:#F59E0B"></span>در حال اتصال</button>
+        <button class="ctrl-btn" id="b-connected" onclick="setState('connected')"><span class="dot" style="background:#10B981"></span>متصل شد</button>
+        <button class="ctrl-btn" id="b-error" onclick="setState('error')"><span class="dot" style="background:#EF4444"></span>خطا</button>
+
+        <span class="sep"></span>
+
+        <button class="sim-btn ok" onclick="runSim('connected')">▶ شبیه‌سازی اتصال</button>
+        <button class="sim-btn err" onclick="runSim('error')">⚠ شبیه‌سازی خطا</button>
+        <button class="ctrl-btn" id="themeSwitchBtn" onclick="toggleAppTheme()">☀ تم روشن اپ</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="compare-grid" id="compareGrid"></div>
+
+    <!-- راهنمای تخصصی UX برای انتخاب بین دایره و مربع گوشه‌گرد -->
+    <section class="ux-guide">
+      <div class="ux-col">
+        <h3>مزایای دکمه کاملاً گِرد (Circle) در UX نرم‌افزار</h3>
+        <ul>
+          <li><strong>الگوی ذهنی جهانی دکمه Power/Connect:</strong> کاربران در تمام اپلیکیشن‌های VPN عادت به دکمه مرکزی گِرد دارند و فوراً آن را به‌عنوان دکمه کلیک‌پذیر می‌شناسند.</li>
+          <li><strong>جریان کاملاً همگن در چرخش شهاب و امواج بیرونی:</strong> در دایره، سرعت زاویه‌ای شهاب نوری و پخش امواج راداری در تمام ۳۶۰ درجه کاملاً یکنواخت است.</li>
+          <li><strong>تراز نوری اختصاصی اعمال‌شده:</strong> برج داخل دایره `۱۲.۵٪` جمع‌تر و `۴px` بالاتر تنظیم شده تا پاهای کشیده برج حاشیه تنفس کاملاً متعادلی با قوس پایین دایره داشته باشند.</li>
+        </ul>
+      </div>
+      <div class="ux-col">
+        <h3>مزایای دکمه مربع گوشه‌گرد (Squircle) در UX نرم‌افزار</h3>
+        <ul>
+          <li><strong>پیوستگی ۱۰۰٪ با آیکون اپلیکیشن (Brand Continuity):</strong> وقتی کاربر روی آیکون اپ در گوشی/دسکتاپ کلیک می‌کند و وارد صفحه اصلی می‌شود، همان کادر آشنا زنده شده و نقش دکمه اتصال را بازی می‌کند.</li>
+          <li><strong>بیشترین عظمت و اندازه واقعی برج آزادی:</strong> به دلیل فضای بیشتر در گوشه‌های پایین مربع گوشه‌گرد، برج بدون نیاز به کوچک‌شدن با مقیاس ۱۰۰٪ نمایش داده می‌شود.</li>
+          <li><strong>تمایز بصری منحصربه‌فرد:</strong> در میان ده‌ها VPN با دایره ساده، دکمه Squircle با شهاب نورانی که گوشه‌های نرم آن را دور می‌زند حس اختصاصی و مدرن‌تری (شبیه اکوسیستم Apple) دارد.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SHAPES = [
+      {
+        key: 'circle',
+        prefix: 'ci',
+        isCircle: true,
+        title: 'دکمه کاملاً گِرد (Circle)',
+        pill: 'تراز نوری اختصاصی',
+        stageCls: 'is-circle'
+      },
+      {
+        key: 'squircle',
+        prefix: 'sq',
+        isCircle: false,
+        title: 'دکمه مربع گوشه‌گرد (Squircle)',
+        pill: 'هم‌فرم با آیکون اپ',
+        stageCls: 'is-squircle'
+      }
+    ];
+
+    const STATUS_COPY = {
+      idle: {
+        chip: 'آماده اتصال', chipColor: '#94A3B8', chipBg: 'rgba(148,163,184,0.16)',
+        heading: 'برای اتصال روی برج آزادی کلیک کنید',
+        sub: 'اتصال شما هنوز رمزنگاری نشده است',
+        ping: '-- ms', pingColor: '#64748B'
+      },
+      connecting: {
+        chip: 'در حال اتصال...', chipColor: '#F59E0B', chipBg: 'rgba(245,158,11,0.18)',
+        heading: 'در حال ایجاد تونل امن...',
+        sub: 'TLS 1.3 Handshake • فرانکفورت #04',
+        ping: '118 ms', pingColor: '#F59E0B'
+      },
+      connected: {
+        chip: 'متصل و امن', chipColor: '#10B981', chipBg: 'rgba(16,185,129,0.18)',
+        heading: 'اتصال امن برقرار است',
+        sub: '00:14:32 • VLESS Reality • محافظت کامل',
+        ping: '46 ms', pingColor: '#10B981'
+      },
+      error: {
+        chip: 'خطا در اتصال', chipColor: '#EF4444', chipBg: 'rgba(239,68,68,0.18)',
+        heading: 'اتصال برقرار نشد',
+        sub: 'سرور پاسخ نداد — برای تلاش مجدد کلیک کنید',
+        ping: 'Timeout', pingColor: '#EF4444'
+      }
+    };
+
+    function buildExteriorRings(isCircle) {
+      if (isCircle) {
+        return `
+          <svg class="ext-rings-svg" viewBox="0 0 310 310">
+            <circle class="ext-orbit-outer" cx="155" cy="155" r="122" />
+            <circle class="ext-wave ext-w1" cx="155" cy="155" r="108" />
+            <circle class="ext-wave ext-w2" cx="155" cy="155" r="108" />
+            <circle class="ext-confirm" cx="155" cy="155" r="108" />
+            <circle class="ext-err-wave" cx="155" cy="155" r="108" />
+          </svg>`;
+      }
+      return `
+        <svg class="ext-rings-svg" viewBox="0 0 310 310">
+          <rect class="ext-orbit-outer" x="33" y="33" width="244" height="244" rx="60" ry="60" />
+          <rect class="ext-wave ext-w1" x="47" y="47" width="216" height="216" rx="49" ry="49" />
+          <rect class="ext-wave ext-w2" x="47" y="47" width="216" height="216" rx="49" ry="49" />
+          <rect class="ext-confirm" x="47" y="47" width="216" height="216" rx="49" ry="49" />
+          <rect class="ext-err-wave" x="47" y="47" width="216" height="216" rx="49" ry="49" />
+        </svg>`;
+    }
+
+    function buildCoreSvg(p, isCircle, state) {
+      const outerShape = isCircle
+        ? `<circle cx="256" cy="256" r="256" />`
+        : `<rect width="512" height="512" rx="112" ry="112" />`;
+
+      const bgFill = isCircle
+        ? `<circle cx="256" cy="256" r="256" fill="url(#${p}-sky)" />
+           <circle class="ambient-rect" cx="256" cy="256" r="256" fill="url(#${p}-glow)" />`
+        : `<rect width="512" height="512" rx="112" ry="112" fill="url(#${p}-sky)" />
+           <rect class="ambient-rect" width="512" height="512" rx="112" ry="112" fill="url(#${p}-glow)" />`;
+
+      const rims = isCircle
+        ? `<circle class="base-rim" cx="256" cy="256" r="253" fill="none" style="stroke: var(--rim); stroke-opacity: var(--rim-op);" stroke-width="2.5" />
+           <circle class="border-comet" cx="256" cy="256" r="252" fill="none" pathLength="100" stroke-linecap="round" transform="rotate(-90 256 256)" />
+           <circle class="border-comet-2" cx="256" cy="256" r="252" fill="none" pathLength="100" stroke-linecap="round" transform="rotate(-90 256 256)" />
+           <circle class="border-seal" cx="256" cy="256" r="252" fill="none" pathLength="100" stroke-linecap="round" transform="rotate(-90 256 256)" />`
+        : `<rect class="base-rim" x="2.5" y="2.5" width="507" height="507" rx="109.5" fill="none" style="stroke: var(--rim); stroke-opacity: var(--rim-op);" stroke-width="2.5" />
+           <rect class="border-comet" x="3.5" y="3.5" width="505" height="505" rx="108.5" fill="none" pathLength="100" stroke-linecap="round" />
+           <rect class="border-comet-2" x="3.5" y="3.5" width="505" height="505" rx="108.5" fill="none" pathLength="100" stroke-linecap="round" />
+           <rect class="border-seal" x="3.5" y="3.5" width="505" height="505" rx="108.5" fill="none" pathLength="100" stroke-linecap="round" />`;
+
+      /* تراز نوری دقیق برای دایره (scale 0.875 + translateY -4) تا پاهای برج فاصله تنفس استاندارد با لبه دایره داشته باشند */
+      const innerTransform = isCircle
+        ? `transform="translate(256, 252) scale(0.875) translate(-256, -256)"`
+        : ``;
+
+      return `
+      <svg class="az-btn-svg" id="svg-${p}" data-state="${state}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <defs>
+          <linearGradient id="${p}-sky" x1="12%" y1="0%" x2="88%" y2="100%">
+            <stop offset="0%" stop-color="#090E1C" />
+            <stop offset="50%" stop-color="#111C35" />
+            <stop offset="100%" stop-color="#1A294B" />
+          </linearGradient>
+          <radialGradient id="${p}-glow" cx="50%" cy="68%" r="52%">
+            <stop offset="0%" style="stop-color: var(--glow-1)" stop-opacity="0.42" />
+            <stop offset="55%" style="stop-color: var(--glow-2)" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#090E1C" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="${p}-mouth" gradientUnits="userSpaceOnUse" x1="256" y1="276" x2="256" y2="408">
+            <stop offset="0%" style="stop-color: var(--t1-top)" />
+            <stop offset="100%" style="stop-color: var(--t1-bot)" />
+          </linearGradient>
+          <linearGradient id="${p}-floor" gradientUnits="userSpaceOnUse" x1="256" y1="381.5" x2="256" y2="408">
+            <stop offset="0%" style="stop-color: var(--floor-1)" stop-opacity="0.82" />
+            <stop offset="48%" style="stop-color: var(--floor-2)" stop-opacity="0.46" />
+            <stop offset="100%" style="stop-color: var(--floor-3)" stop-opacity="0.30" />
+          </linearGradient>
+          <linearGradient id="${p}-refl" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color: var(--refl)" stop-opacity="0" />
+            <stop offset="50%" style="stop-color: var(--refl)" stop-opacity="0.64" />
+            <stop offset="100%" style="stop-color: var(--refl)" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="${p}-marble" gradientUnits="userSpaceOnUse" x1="256" y1="84" x2="256" y2="408">
+            <stop offset="0%" style="stop-color: var(--marble-1)" />
+            <stop offset="52%" style="stop-color: var(--marble-2)" />
+            <stop offset="100%" style="stop-color: var(--marble-3)" />
+          </linearGradient>
+          <linearGradient id="${p}-side" gradientUnits="userSpaceOnUse" x1="185" y1="84" x2="185" y2="284">
+            <stop offset="0%" style="stop-color: var(--side-1)" />
+            <stop offset="100%" style="stop-color: var(--side-2)" />
+          </linearGradient>
+          <linearGradient id="${p}-vault" gradientUnits="userSpaceOnUse" x1="256" y1="186" x2="256" y2="340">
+            <stop offset="0%" style="stop-color: var(--vault-1)" />
+            <stop offset="55%" style="stop-color: var(--vault-2)" />
+            <stop offset="100%" style="stop-color: var(--vault-3)" />
+          </linearGradient>
+          <linearGradient id="${p}-crown" gradientUnits="userSpaceOnUse" x1="256" y1="95" x2="256" y2="120">
+            <stop offset="0%" style="stop-color: var(--crown-1)" />
+            <stop offset="55%" style="stop-color: var(--crown-2)" />
+            <stop offset="100%" style="stop-color: var(--crown-3)" />
+          </linearGradient>
+          <linearGradient id="${p}-rib" gradientUnits="userSpaceOnUse" x1="256" y1="192" x2="256" y2="408">
+            <stop offset="0%" style="stop-color: var(--rib-1)" stop-opacity="0" />
+            <stop offset="18%" style="stop-color: var(--rib-1)" stop-opacity="0.45" />
+            <stop offset="48%" style="stop-color: var(--rib-2)" stop-opacity="0.88" />
+            <stop offset="100%" style="stop-color: var(--rib-3)" stop-opacity="1" />
+          </linearGradient>
+
+          <clipPath id="${p}-outerClip">${outerShape}</clipPath>
+          <clipPath id="${p}-tclip"><path d="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" /></clipPath>
+          <clipPath id="${p}-vclip"><path d="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" /></clipPath>
+          <clipPath id="${p}-bclip"><path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" /></clipPath>
+        </defs>
+
+        ${bgFill}
+
+        <!-- محتوای برج آزادی و تونل (برش‌خورده داخل کادر دایره یا مربع گوشه‌گرد) -->
+        <g clip-path="url(#${p}-outerClip)">
+          <g ${innerTransform}>
+            <!-- تونل ۶پله‌ای -->
+            <g clip-path="url(#${p}-tclip)">
+              <rect class="t-ring t-1" x="170" y="274" width="172" height="136" fill="url(#${p}-mouth)" />
+              <path class="t-ring t-2" d="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" style="fill: var(--t2)" />
+              <path class="t-ring t-3" d="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" style="fill: var(--t3)" />
+              <path class="t-ring t-4" d="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" style="fill: var(--t4)" />
+              <path class="t-ring t-5" d="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" style="fill: var(--t5)" />
+              <path class="t-ring t-6" d="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" style="fill: var(--t6)" />
+              <path d="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" fill="url(#${p}-floor)" />
+              <line x1="174" y1="408" x2="242.1" y2="381.5" style="stroke: var(--rail)" stroke-opacity="0.50" stroke-width="1.5" />
+              <line x1="338" y1="408" x2="269.9" y2="381.5" style="stroke: var(--rail)" stroke-opacity="0.50" stroke-width="1.5" />
+            </g>
+
+            <rect class="horizon-line" x="116" y="417" width="280" height="3" rx="1.5" fill="url(#${p}-refl)" />
+
+            <g class="monument-wrap">
+              <!-- بال چپ + پالس صعودی -->
+              <path d="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" fill="url(#${p}-side)" />
+              <rect x="171" y="116.5" width="6" height="22" rx="3" style="fill: var(--side-acc)" />
+              <rect x="187" y="112" width="6" height="22" rx="3" style="fill: var(--side-acc)" />
+              <rect x="172.5" y="144.5" width="3" height="145" rx="1.5" style="fill: var(--side-acc)" />
+              <rect x="188.5" y="140" width="3" height="149.5" rx="1.5" style="fill: var(--side-acc)" />
+              <path class="wing-pulse" d="M174,288 L174,145" pathLength="100" fill="none" style="stroke: var(--pulse-color)" stroke-width="3.4" stroke-linecap="round" />
+              <path class="wing-pulse" d="M190,288 L190,141" pathLength="100" fill="none" style="stroke: var(--pulse-color)" stroke-width="3.4" stroke-linecap="round" />
+
+              <!-- بال راست + پالس صعودی -->
+              <path d="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" fill="url(#${p}-side)" />
+              <rect x="335" y="116.5" width="6" height="22" rx="3" style="fill: var(--side-acc)" />
+              <rect x="319" y="112" width="6" height="22" rx="3" style="fill: var(--side-acc)" />
+              <rect x="336.5" y="144.5" width="3" height="145" rx="1.5" style="fill: var(--side-acc)" />
+              <rect x="320.5" y="140" width="3" height="149.5" rx="1.5" style="fill: var(--side-acc)" />
+              <path class="wing-pulse" d="M338,288 L338,145" pathLength="100" fill="none" style="stroke: var(--pulse-color)" stroke-width="3.4" stroke-linecap="round" />
+              <path class="wing-pulse" d="M322,288 L322,141" pathLength="100" fill="none" style="stroke: var(--pulse-color)" stroke-width="3.4" stroke-linecap="round" />
+
+              <!-- سقف مقرنس -->
+              <g clip-path="url(#${p}-vclip)">
+                <rect x="150" y="180" width="212" height="235" fill="url(#${p}-vault)" fill-opacity="0.94" />
+                <g fill="none" style="stroke: var(--vault-rib)" stroke-opacity="0.90" stroke-width="2.6" stroke-linecap="round">
+                  <path d="M246,195 Q257,205 268,220" /><path d="M233,210 Q255,228 282,260" /><path d="M215,232 Q250,258 296,300" /><path d="M196,264 Q242,294 314,346" />
+                  <path d="M266,195 Q255,205 244,220" /><path d="M279,210 Q257,228 230,260" /><path d="M297,232 Q262,258 216,300" /><path d="M316,264 Q270,294 198,346" />
+                </g>
+              </g>
+
+              <!-- بدنه مرمر -->
+              <path d="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" fill="url(#${p}-marble)" />
+
+              <!-- ۵ پنجره تاج (موج از مرکز به بیرون کانسپت ۱) -->
+              <g fill="url(#${p}-crown)">
+                <path class="cw cw-1" d="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+                <path class="cw cw-2" d="M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+                <path class="cw cw-3" d="M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+                <path class="cw cw-4" d="M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+                <path class="cw cw-5" d="M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+              </g>
+
+              <!-- رگه‌های پاها + صعود انرژی کانسپت ۲ -->
+              <g clip-path="url(#${p}-bclip)" fill="none" stroke-linecap="round">
+                <g stroke="url(#${p}-rib)" stroke-width="4">
+                  <path d="M224,193 C196,236 146,318 98,408" /><path d="M235,196 C199,244 159,322 128,408" />
+                  <path d="M288,193 C316,236 366,318 414,408" /><path d="M277,196 C313,244 353,322 384,408" />
+                </g>
+                <g style="stroke: var(--pulse-color)" stroke-width="4.4">
+                  <path class="rib-pulse" pathLength="100" d="M98,408 C146,318 196,236 224,193" />
+                  <path class="rib-pulse" pathLength="100" d="M128,408 C159,322 199,244 235,196" />
+                  <path class="rib-pulse" pathLength="100" d="M414,408 C366,318 316,236 288,193" />
+                  <path class="rib-pulse" pathLength="100" d="M384,408 C353,322 313,244 277,196" />
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- حاشیه‌های متحرک روی لبه دقیق دکمه -->
+        ${rims}
+      </svg>`;
+    }
+
+    // رندر دو کارت مقایسه (دایره و مربع گوشه‌گرد)
+    const grid = document.getElementById('compareGrid');
+    SHAPES.forEach(s => {
+      const el = document.createElement('div');
+      el.className = 'app-frame dark-app';
+      el.id = 'frame-' + s.prefix;
+      el.innerHTML = `
+        <div class="app-top-bar">
+          <div class="shape-tag">${s.title} <span class="shape-pill">${s.pill}</span></div>
+          <span class="status-chip" id="chip-${s.prefix}"><i></i><span></span></span>
+        </div>
+
+        <div class="btn-stage ${s.stageCls}" id="stage-${s.prefix}" data-state="connecting">
+          <div class="ext-aura"></div>
+          ${buildExteriorRings(s.isCircle)}
+          <button class="connect-btn" aria-label="اتصال به Azadi VPN" onclick="handleDirectClick()">
+            ${buildCoreSvg(s.prefix, s.isCircle, 'connecting')}
+          </button>
+        </div>
+
+        <div class="app-status-readout">
+          <strong id="head-${s.prefix}"></strong>
+          <span id="sub-${s.prefix}" class="mono"></span>
+        </div>
+
+        <div class="mock-server-row">
+          <div>
+            <div style="font-weight:700;">آلمان — فرانکفورت #04</div>
+            <div class="mono" style="font-size:0.72rem; opacity:0.65;">Smart Route • Kill Switch Active</div>
+          </div>
+          <span class="mono" id="ping-${s.prefix}" style="font-weight:800; font-size:0.78rem;"></span>
+        </div>`;
+      grid.appendChild(el);
+    });
+
+    let currentState = 'connecting';
+    let isLightApp = false;
+    let simTimers = [];
+
+    function clearSim() {
+      simTimers.forEach(t => clearTimeout(t));
+      simTimers = [];
+    }
+
+    function setState(st, keepSim) {
+      if (!keepSim) clearSim();
+      currentState = st;
+      const meta = STATUS_COPY[st];
+
+      ['idle', 'connecting', 'connected', 'error'].forEach(k => {
+        const b = document.getElementById('b-' + k);
+        b.className = 'ctrl-btn' + (k === st ? ' on-' + k : '');
+      });
+
+      SHAPES.forEach(s => {
+        const stage = document.getElementById('stage-' + s.prefix);
+        const svg = document.getElementById('svg-' + s.prefix);
+
+        // بازنشانی انیمیشن‌های لحظه‌ای (موج تایید، لرزش خطا، قفل حاشیه)
+        stage.setAttribute('data-state', 'none');
+        svg.setAttribute('data-state', 'none');
+        void svg.getBoundingClientRect();
+        stage.setAttribute('data-state', st);
+        svg.setAttribute('data-state', st);
+
+        const chip = document.getElementById('chip-' + s.prefix);
+        chip.style.background = meta.chipBg;
+        chip.style.color = meta.chipColor;
+        chip.querySelector('i').style.background = meta.chipColor;
+        chip.querySelector('span').textContent = meta.chip;
+
+        document.getElementById('head-' + s.prefix).textContent = meta.heading;
+        document.getElementById('sub-' + s.prefix).textContent = meta.sub;
+        const ping = document.getElementById('ping-' + s.prefix);
+        ping.textContent = meta.ping;
+        ping.style.color = meta.pingColor;
+      });
+    }
+
+    function runSim(finalState) {
+      clearSim();
+      setState('idle', true);
+      simTimers.push(setTimeout(() => setState('connecting', true), 600));
+      simTimers.push(setTimeout(() => setState(finalState, true), 3100));
+    }
+
+    function handleDirectClick() {
+      if (currentState === 'idle' || currentState === 'error') {
+        clearSim();
+        setState('connecting', true);
+        simTimers.push(setTimeout(() => setState('connected', true), 2500));
+      } else if (currentState === 'connected' || currentState === 'connecting') {
+        setState('idle');
+      }
+    }
+
+    function toggleAppTheme() {
+      isLightApp = !isLightApp;
+      SHAPES.forEach(s => {
+        const f = document.getElementById('frame-' + s.prefix);
+        f.classList.toggle('dark-app', !isLightApp);
+        f.classList.toggle('light-app', isLightApp);
+      });
+      document.getElementById('themeSwitchBtn').textContent = isLightApp ? '☾ تم تیره اپ' : '☀ تم روشن اپ';
+    }
+
+    // مقداردهی اولیه
+    setState('connecting');
+  </script>
+</body>
+</html>

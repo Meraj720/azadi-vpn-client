@@ -1,0 +1,356 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_fa.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('fa'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Azadi VPN'**
+  String get appTitle;
+
+  /// No description provided for @primaryTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Azadi Means Digital Freedom'**
+  String get primaryTagline;
+
+  /// No description provided for @statusBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'No-Logs • Open Source'**
+  String get statusBadge;
+
+  /// No description provided for @milestoneBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Milestone 1 Foundation'**
+  String get milestoneBadge;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
+
+  /// No description provided for @connectLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get connectLabel;
+
+  /// No description provided for @disconnectedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get disconnectedStatus;
+
+  /// No description provided for @unifiedExperienceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Single unified connection experience (core engine arrives in M3/M4)'**
+  String get unifiedExperienceHint;
+
+  /// No description provided for @themeSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & Theme'**
+  String get themeSectionTitle;
+
+  /// No description provided for @themeModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Color Theme'**
+  String get themeModeLabel;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark (Midnight Lapis)'**
+  String get themeDark;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light (Joshaghan Marble)'**
+  String get themeLight;
+
+  /// No description provided for @languageSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Language & Typography'**
+  String get languageSectionTitle;
+
+  /// No description provided for @languageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface Language'**
+  String get languageLabel;
+
+  /// No description provided for @languageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English (Inter • LTR)'**
+  String get languageEnglish;
+
+  /// No description provided for @languagePersian.
+  ///
+  /// In en, this message translates to:
+  /// **'فارسی (IRANYekan • RTL)'**
+  String get languagePersian;
+
+  /// No description provided for @audioSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sonic Identity & Sound Effects'**
+  String get audioSectionTitle;
+
+  /// No description provided for @audioConnectionAlertsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection & alert sounds'**
+  String get audioConnectionAlertsTitle;
+
+  /// No description provided for @audioConnectionAlertsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Play crystal cues on connect, disconnect, errors, and alerts'**
+  String get audioConnectionAlertsSubtitle;
+
+  /// No description provided for @audioSplashChimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Splash screen startup chime'**
+  String get audioSplashChimeTitle;
+
+  /// No description provided for @audioSplashChimeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Portal Awakening sound on cold launch (off by default)'**
+  String get audioSplashChimeSubtitle;
+
+  /// No description provided for @audioTactileClicksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtle UI toggle clicks'**
+  String get audioTactileClicksTitle;
+
+  /// No description provided for @audioTactileClicksSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Soft tactile tick when toggling settings'**
+  String get audioTactileClicksSubtitle;
+
+  /// No description provided for @audioPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview 6 Sound Effects'**
+  String get audioPreviewTitle;
+
+  /// No description provided for @soundSplash.
+  ///
+  /// In en, this message translates to:
+  /// **'Splash'**
+  String get soundSplash;
+
+  /// No description provided for @soundConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get soundConnected;
+
+  /// No description provided for @soundDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get soundDisconnected;
+
+  /// No description provided for @soundError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get soundError;
+
+  /// No description provided for @soundNotification.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification'**
+  String get soundNotification;
+
+  /// No description provided for @soundTap.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap'**
+  String get soundTap;
+
+  /// No description provided for @iconKitPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'48-Icon Kit (Pure Technical Monoline)'**
+  String get iconKitPreviewTitle;
+
+  /// No description provided for @iconKitCountSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'48 custom vector icons • zero third-party icon packs'**
+  String get iconKitCountSubtitle;
+
+  /// No description provided for @typographyCheckTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Typography Weight Verification'**
+  String get typographyCheckTitle;
+
+  /// No description provided for @typographyRegularSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Regular (400): Azadi Means Digital Freedom'**
+  String get typographyRegularSample;
+
+  /// No description provided for @typographyBoldSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Bold (700): Azadi Means Digital Freedom'**
+  String get typographyBoldSample;
+
+  /// No description provided for @typographyTimerSample.
+  ///
+  /// In en, this message translates to:
+  /// **'01:42:18 • 48 ms'**
+  String get typographyTimerSample;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'fa'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'fa':
+      return AppLocalizationsFa();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}
