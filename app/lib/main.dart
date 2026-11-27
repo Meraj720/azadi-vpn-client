@@ -3,20 +3,32 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'config/settings/app_settings.dart';
 import 'config/settings/settings_provider.dart';
 import 'config/settings/settings_repository.dart';
+import 'platform/window/window_bridge.dart';
 import 'ui/theme/azadi_typography.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final prefs = await SharedPreferences.getInstance();
+  final repository = SettingsRepository(prefs);
+  final initialSettings = repository.load();
+  final windowBridge = PlatformWindowBridge();
+
+  if (!initialSettings.skipSplashScreen &&
+      initialSettings.windowsSplashMode == WindowsSplashMode.floatingCard) {
+    await windowBridge.enterSplashFloatingCard();
+  }
+
   await AzadiFontLoader.loadIfPresent();
 
   runApp(
     ProviderScope(
       overrides: [
-        settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+        settingsRepositoryProvider.overrideWithValue(repository),
+        windowBridgeProvider.overrideWithValue(windowBridge),
       ],
       child: const AzadiApp(),
     ),

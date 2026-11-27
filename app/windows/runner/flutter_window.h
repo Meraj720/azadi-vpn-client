@@ -24,10 +24,14 @@ class FlutterWindow : public Win32Window {
 
  private:
   void SetupAudioChannel();
+  void SetupWindowChannel();
+  void ApplyWindowMode(bool floating_card);
 
   flutter::DartProject project_;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  bool is_floating_card_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

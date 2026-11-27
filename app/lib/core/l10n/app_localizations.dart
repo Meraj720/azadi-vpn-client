@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @milestoneBadge.
   ///
   /// In en, this message translates to:
-  /// **'Milestone 1 Foundation'**
+  /// **'Milestone 2 Motion & State'**
   String get milestoneBadge;
 
   /// No description provided for @navHome.
@@ -151,6 +151,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Single unified connection experience (core engine arrives in M3/M4)'**
   String get unifiedExperienceHint;
+
+  /// No description provided for @vpnIdleChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to Connect'**
+  String get vpnIdleChip;
+
+  /// No description provided for @vpnIdleHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Azadi Tower to Connect'**
+  String get vpnIdleHeading;
+
+  /// No description provided for @vpnIdleSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Your traffic is not encrypted yet'**
+  String get vpnIdleSub;
+
+  /// No description provided for @vpnConnectingChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get vpnConnectingChip;
+
+  /// No description provided for @vpnConnectingHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating secure tunnel...'**
+  String get vpnConnectingHeading;
+
+  /// No description provided for @vpnConnectingSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Aether MASQUE Handshake • Tap to cancel'**
+  String get vpnConnectingSub;
+
+  /// No description provided for @vpnConnectedChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected & Protected'**
+  String get vpnConnectedChip;
+
+  /// No description provided for @vpnConnectedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure tunnel active'**
+  String get vpnConnectedHeading;
+
+  /// No description provided for @vpnErrorChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Failed'**
+  String get vpnErrorChip;
+
+  /// No description provided for @vpnErrorHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not establish tunnel'**
+  String get vpnErrorHeading;
+
+  /// No description provided for @vpnErrorHandshakeTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint did not respond — tap to retry'**
+  String get vpnErrorHandshakeTimeout;
+
+  /// No description provided for @vpnErrorCoreUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Native core engine activates in Milestone 3/4'**
+  String get vpnErrorCoreUnavailable;
+
+  /// No description provided for @vpnErrorNetworkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Network unavailable — check connectivity and retry'**
+  String get vpnErrorNetworkUnavailable;
+
+  /// No description provided for @connectButtonConnectSemantic.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Azadi VPN'**
+  String get connectButtonConnectSemantic;
+
+  /// No description provided for @connectButtonCancelSemantic.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel VPN connection'**
+  String get connectButtonCancelSemantic;
+
+  /// No description provided for @connectButtonDisconnectSemantic.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect Azadi VPN'**
+  String get connectButtonDisconnectSemantic;
+
+  /// No description provided for @splashBootAnd0.
+  ///
+  /// In en, this message translates to:
+  /// **'Initializing secure core...'**
+  String get splashBootAnd0;
+
+  /// No description provided for @splashBootAnd1.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading smart routing rules...'**
+  String get splashBootAnd1;
+
+  /// No description provided for @splashBootAnd2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to connect'**
+  String get splashBootAnd2;
+
+  /// No description provided for @splashBootWin0.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting network core service...'**
+  String get splashBootWin0;
+
+  /// No description provided for @splashBootWin1.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying Windows TUN interface...'**
+  String get splashBootWin1;
+
+  /// No description provided for @splashBootWin2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to connect'**
+  String get splashBootWin2;
+
+  /// No description provided for @splashSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Splash Screen & Startup'**
+  String get splashSectionTitle;
+
+  /// No description provided for @skipSplashTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Splash Screen'**
+  String get skipSplashTitle;
+
+  /// No description provided for @skipSplashSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch directly into Home without the 1.7s Portal Awakening'**
+  String get skipSplashSubtitle;
+
+  /// No description provided for @windowsSplashModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows Splash Style'**
+  String get windowsSplashModeTitle;
+
+  /// No description provided for @windowsSplashInWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'In-Window Seamless (960×640)'**
+  String get windowsSplashInWindow;
+
+  /// No description provided for @windowsSplashFloatingCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Floating Card (460×312)'**
+  String get windowsSplashFloatingCard;
+
+  /// No description provided for @debugControlsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'M2 Debug State & Splash Simulator'**
+  String get debugControlsTitle;
+
+  /// No description provided for @debugStateIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'IDLE'**
+  String get debugStateIdle;
+
+  /// No description provided for @debugStateConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTING'**
+  String get debugStateConnecting;
+
+  /// No description provided for @debugStateConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTED'**
+  String get debugStateConnected;
+
+  /// No description provided for @debugStateError.
+  ///
+  /// In en, this message translates to:
+  /// **'ERROR'**
+  String get debugStateError;
+
+  /// No description provided for @debugSimulateConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate Connect'**
+  String get debugSimulateConnect;
+
+  /// No description provided for @debugSimulateError.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate Error'**
+  String get debugSimulateError;
+
+  /// No description provided for @debugReplaySplash.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay Splash (1.7s)'**
+  String get debugReplaySplash;
 
   /// No description provided for @themeSectionTitle.
   ///

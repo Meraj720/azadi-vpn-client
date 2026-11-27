@@ -1,15 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'config/settings/app_settings.dart';
 import 'config/settings/settings_provider.dart';
 import 'core/audio/audio_service.dart';
 import 'core/audio/sound_effect.dart';
 import 'core/constants/brand_constants.dart';
 import 'core/l10n/app_localizations.dart';
+import 'platform/window/window_bridge.dart';
 import 'ui/icons/azadi_icon.dart';
 import 'ui/icons/azadi_icons.dart';
 import 'ui/screens/m1_home_shell.dart';
 import 'ui/screens/m1_settings_shell.dart';
+import 'ui/screens/splash_screen.dart';
 import 'ui/theme/azadi_colors.dart';
 import 'ui/theme/azadi_theme.dart';
 
@@ -22,18 +25,32 @@ class AzadiApp extends ConsumerStatefulWidget {
 
 class _AzadiAppState extends ConsumerState<AzadiApp> {
   int _selectedTab = 0;
+  late bool _showSplash;
+  int _splashRunKey = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final settings = ref.read(settingsProvider);
-      ref.read(audioServiceProvider).playFireAndForget(
-            AzadiSoundEffect.splash,
-            settings: settings,
-          );
+    _showSplash = !ref.read(settingsProvider).skipSplashScreen;
+  }
+
+  Future<void> _replaySplash() async {
+    final settings = ref.read(settingsProvider);
+    if (settings.windowsSplashMode == WindowsSplashMode.floatingCard) {
+      await ref.read(windowBridgeProvider).enterSplashFloatingCard();
+    }
+    if (!mounted) return;
+    setState(() {
+      _splashRunKey++;
+      _showSplash = true;
     });
+  }
+
+  Future<void> _handleBeforeSplashHandoff() async {
+    final settings = ref.read(settingsProvider);
+    if (settings.windowsSplashMode == WindowsSplashMode.floatingCard) {
+      await ref.read(windowBridgeProvider).enterMainWindow();
+    }
   }
 
   @override
@@ -53,15 +70,32 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      home: _M1ScaffoldShell(
-        selectedIndex: _selectedTab,
-        onSelectIndex: (index) {
-          ref.read(audioServiceProvider).playFireAndForget(
-                AzadiSoundEffect.tap,
-                settings: settings,
-              );
-          setState(() => _selectedTab = index);
-        },
+      home: Stack(
+        fit: StackFit.expand,
+        children: [
+          _M1ScaffoldShell(
+            selectedIndex: _selectedTab,
+            onSelectIndex: (index) {
+              ref.read(audioServiceProvider).playFireAndForget(
+                    AzadiSoundEffect.tap,
+                    settings: settings,
+                  );
+              setState(() => _selectedTab = index);
+            },
+            onReplaySplash: _replaySplash,
+          ),
+          if (_showSplash)
+            Positioned.fill(
+              child: AzadiSplashOverlay(
+                key: ValueKey<int>(_splashRunKey),
+                onBeforeHandoff: _handleBeforeSplashHandoff,
+                onCompleted: () {
+                  if (!mounted) return;
+                  setState(() => _showSplash = false);
+                },
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -71,10 +105,12 @@ class _M1ScaffoldShell extends ConsumerWidget {
   const _M1ScaffoldShell({
     required this.selectedIndex,
     required this.onSelectIndex,
+    required this.onReplaySplash,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelectIndex;
+  final VoidCallback onReplaySplash;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,9 +154,9 @@ class _M1ScaffoldShell extends ConsumerWidget {
       ),
       body: IndexedStack(
         index: selectedIndex,
-        children: const [
-          M1HomeShell(),
-          M1SettingsShell(),
+        children: [
+          M1HomeShell(onReplaySplash: onReplaySplash),
+          const M1SettingsShell(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

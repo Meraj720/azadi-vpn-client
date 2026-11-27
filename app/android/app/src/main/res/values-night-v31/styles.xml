@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#090E1C</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_azadi_splash_icon</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_azadi_wordmark_dark</item>
+        <item name="android:windowSplashScreenAnimationDuration">1700</item>
+        <item name="postSplashScreenTheme">@style/NormalTheme</item>
+    </style>
+</resources>

@@ -1,21 +1,29 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/settings/settings_provider.dart';
-import '../../core/audio/audio_service.dart';
-import '../../core/audio/sound_effect.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/vpn/vpn_controller.dart';
+import '../../core/vpn/vpn_state.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
+import '../widgets/connect_button/azadi_connect_button.dart';
+import '../widgets/debug/m2_debug_controller_bar.dart';
 
-/// Minimal M1 structural verification view for theme tokens, brand vectors,
-/// bilingual typography, and the 48-icon Pure Technical Monoline kit.
+/// M1/M2 Home shell showcasing the live 4-state Squircle Connect Button,
+/// Riverpod state machine, bilingual typography, and the 48-icon Monoline kit.
 class M1HomeShell extends ConsumerWidget {
-  const M1HomeShell({super.key});
+  const M1HomeShell({
+    super.key,
+    required this.onReplaySplash,
+  });
+
+  final VoidCallback onReplaySplash;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,17 +42,11 @@ class M1HomeShell extends ConsumerWidget {
           milestoneBadge: l10n.milestoneBadge,
         ),
         const SizedBox(height: 16),
-        _ConnectionPlaceholderCard(
-          connectLabel: l10n.connectLabel,
-          disconnectedStatus: l10n.disconnectedStatus,
-          hint: l10n.unifiedExperienceHint,
-          onTapTest: () {
-            ref.read(audioServiceProvider).playFireAndForget(
-                  AzadiSoundEffect.tap,
-                  settings: settings,
-                );
-          },
-        ),
+        const _SquircleConnectStageCard(),
+        if (kDebugMode) ...[
+          const SizedBox(height: 16),
+          M2DebugControllerBar(onReplaySplash: onReplaySplash),
+        ],
         const SizedBox(height: 16),
         _TypographyVerificationCard(
           locale: locale,
@@ -148,59 +150,149 @@ class _BrandHeaderCard extends StatelessWidget {
   }
 }
 
-class _ConnectionPlaceholderCard extends StatelessWidget {
-  const _ConnectionPlaceholderCard({
-    required this.connectLabel,
-    required this.disconnectedStatus,
-    required this.hint,
-    required this.onTapTest,
-  });
-
-  final String connectLabel;
-  final String disconnectedStatus;
-  final String hint;
-  final VoidCallback onTapTest;
+class _SquircleConnectStageCard extends ConsumerWidget {
+  const _SquircleConnectStageCard();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final palette = context.azadiColors;
     final textTheme = Theme.of(context).textTheme;
+    final vpn = ref.watch(vpnControllerProvider);
+    final controller = ref.read(vpnControllerProvider.notifier);
+
+    final (chipText, chipColor, heading, subtitle, semanticLabel) =
+        switch (vpn.status) {
+      VpnConnectionStatus.idle => (
+          l10n.vpnIdleChip,
+          AzadiColors.textLightSub,
+          l10n.vpnIdleHeading,
+          l10n.vpnIdleSub,
+          l10n.connectButtonConnectSemantic,
+        ),
+      VpnConnectionStatus.connecting => (
+          l10n.vpnConnectingChip,
+          AzadiColors.statusConnecting,
+          l10n.vpnConnectingHeading,
+          l10n.vpnConnectingSub,
+          l10n.connectButtonCancelSemantic,
+        ),
+      VpnConnectionStatus.connected => (
+          l10n.vpnConnectedChip,
+          AzadiColors.statusConnected,
+          l10n.vpnConnectedHeading,
+          vpn.activeTransport ?? 'Aether MASQUE',
+          l10n.connectButtonDisconnectSemantic,
+        ),
+      VpnConnectionStatus.error => (
+          l10n.vpnErrorChip,
+          AzadiColors.statusError,
+          l10n.vpnErrorHeading,
+          _errorSubtitle(l10n, vpn.errorCode),
+          l10n.connectButtonConnectSemantic,
+        ),
+    };
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
         child: Column(
           children: [
-            SvgPicture.asset(
-              AssetPaths.iconIdle,
-              width: 72,
-              height: 72,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: chipColor.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: chipColor.withValues(alpha: 0.36)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: chipColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    chipText,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: chipColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(disconnectedStatus, style: textTheme.titleMedium),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
+            AzadiConnectButton(
+              status: vpn.status,
+              transitionSeq: vpn.transitionSeq,
+              semanticLabel: semanticLabel,
+              onPressed: () => controller.handlePrimaryTap(),
+              stageSize: 270,
+            ),
+            const SizedBox(height: 8),
             Text(
-              hint,
+              heading,
               textAlign: TextAlign.center,
-              style: textTheme.bodySmall,
+              style: textTheme.titleMedium,
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onTapTest,
-              icon: const AzadiIcon(
-                AzadiIconId.smartConnect,
-                size: 20,
-                state: AzadiIconState.onCta,
+            const SizedBox(height: 4),
+            if (vpn.isConnected)
+              _ConnectedSessionMetricsRow(
+                transportLabel: subtitle,
+                latencyMs: vpn.latencyMs,
+              )
+            else
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: textTheme.bodySmall?.copyWith(color: palette.textSub),
               ),
-              label: Text(
-                connectLabel,
-                style: TextStyle(
-                  color: palette.onCta,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  static String _errorSubtitle(AppLocalizations l10n, VpnErrorCode code) {
+    return switch (code) {
+      VpnErrorCode.handshakeTimeout => l10n.vpnErrorHandshakeTimeout,
+      VpnErrorCode.coreEngineNotConnected => l10n.vpnErrorCoreUnavailable,
+      VpnErrorCode.networkUnavailable => l10n.vpnErrorNetworkUnavailable,
+      VpnErrorCode.none => l10n.vpnErrorHandshakeTimeout,
+    };
+  }
+}
+
+class _ConnectedSessionMetricsRow extends ConsumerWidget {
+  const _ConnectedSessionMetricsRow({
+    required this.transportLabel,
+    required this.latencyMs,
+  });
+
+  final String transportLabel;
+  final int? latencyMs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final elapsedSec = ref.watch(sessionElapsedSecondsProvider).value ?? 0;
+    final formatted = formatSessionDuration(elapsedSec);
+    final pingText = latencyMs != null ? ' • $latencyMs ms' : '';
+
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        '$formatted • $transportLabel$pingText',
+        textAlign: TextAlign.center,
+        style: AzadiTypography.tabularMetricsStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AzadiColors.statusConnected,
         ),
       ),
     );

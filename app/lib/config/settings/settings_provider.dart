@@ -54,6 +54,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(audioTactileClicks: enabled);
     await ref.read(settingsRepositoryProvider).saveAudioTactileClicks(enabled);
   }
+
+  Future<void> setWindowsSplashMode(WindowsSplashMode mode) async {
+    state = state.copyWith(windowsSplashMode: mode);
+    await ref.read(settingsRepositoryProvider).saveWindowsSplashMode(mode);
+  }
+
+  Future<void> setSkipSplashScreen(bool skip) async {
+    state = state.copyWith(skipSplashScreen: skip);
+    await ref.read(settingsRepositoryProvider).saveSkipSplashScreen(skip);
+  }
 }
 
 final settingsProvider =

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
@@ -214,6 +216,71 @@ class M1SettingsShell extends ConsumerWidget {
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
+          icon: AzadiIconId.homePortal,
+          title: l10n.splashSectionTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settings.skipSplashScreen,
+                title: Text(
+                  l10n.skipSplashTitle,
+                  style: textTheme.titleSmall,
+                ),
+                subtitle: Text(
+                  l10n.skipSplashSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                onChanged: (value) {
+                  notifier.setSkipSplashScreen(value);
+                  playTapIfAllowed();
+                },
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
+                Divider(color: palette.borderStrong),
+                const SizedBox(height: 6),
+                Text(l10n.windowsSplashModeTitle, style: textTheme.titleSmall),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ChoiceChipButton(
+                        label: l10n.windowsSplashInWindow,
+                        selected: settings.windowsSplashMode ==
+                            WindowsSplashMode.inWindowSeamless,
+                        icon: AzadiIconId.homePortal,
+                        onTap: () {
+                          playTapIfAllowed();
+                          notifier.setWindowsSplashMode(
+                            WindowsSplashMode.inWindowSeamless,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ChoiceChipButton(
+                        label: l10n.windowsSplashFloatingCard,
+                        selected: settings.windowsSplashMode ==
+                            WindowsSplashMode.floatingCard,
+                        icon: AzadiIconId.settings,
+                        onTap: () {
+                          playTapIfAllowed();
+                          notifier.setWindowsSplashMode(
+                            WindowsSplashMode.floatingCard,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

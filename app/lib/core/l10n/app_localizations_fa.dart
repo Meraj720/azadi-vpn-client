@@ -19,7 +19,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get statusBadge => 'بدون ثبت لاگ • متن‌باز';
 
   @override
-  String get milestoneBadge => 'زیرساخت فاز ۱ (M1)';
+  String get milestoneBadge => 'فاز ۲ — دکمه اتصال و اسپلش';
 
   @override
   String get navHome => 'خانه';
@@ -36,6 +36,118 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get unifiedExperienceHint =>
       'تجربه اتصال یکپارچه و ساده (هسته VPN در M3 و M4 اضافه می‌شود)';
+
+  @override
+  String get vpnIdleChip => 'آماده اتصال';
+
+  @override
+  String get vpnIdleHeading => 'برای اتصال روی برج آزادی کلیک کنید';
+
+  @override
+  String get vpnIdleSub => 'اتصال شما هنوز رمزنگاری نشده است';
+
+  @override
+  String get vpnConnectingChip => 'در حال اتصال...';
+
+  @override
+  String get vpnConnectingHeading => 'در حال ایجاد تونل امن...';
+
+  @override
+  String get vpnConnectingSub => 'دست‌دهی Aether MASQUE • برای لغو کلیک کنید';
+
+  @override
+  String get vpnConnectedChip => 'متصل و امن';
+
+  @override
+  String get vpnConnectedHeading => 'اتصال امن برقرار است';
+
+  @override
+  String get vpnErrorChip => 'خطا در اتصال';
+
+  @override
+  String get vpnErrorHeading => 'اتصال برقرار نشد';
+
+  @override
+  String get vpnErrorHandshakeTimeout =>
+      'سرور پاسخ نداد — برای تلاش مجدد کلیک کنید';
+
+  @override
+  String get vpnErrorCoreUnavailable =>
+      'هسته بومی VPN در Milestone 3/4 متصل می‌شود';
+
+  @override
+  String get vpnErrorNetworkUnavailable =>
+      'دسترسی شبکه برقرار نیست — دوباره تلاش کنید';
+
+  @override
+  String get connectButtonConnectSemantic => 'اتصال به Azadi VPN';
+
+  @override
+  String get connectButtonCancelSemantic => 'لغو فرایند اتصال VPN';
+
+  @override
+  String get connectButtonDisconnectSemantic => 'قطع اتصال Azadi VPN';
+
+  @override
+  String get splashBootAnd0 => 'آماده‌سازی هسته امن...';
+
+  @override
+  String get splashBootAnd1 => 'بارگذاری مسیرهای هوشمند...';
+
+  @override
+  String get splashBootAnd2 => 'آماده اتصال';
+
+  @override
+  String get splashBootWin0 => 'راه‌اندازی سرویس هسته شبکه...';
+
+  @override
+  String get splashBootWin1 => 'بررسی رابط TUN ویندوز...';
+
+  @override
+  String get splashBootWin2 => 'آماده اتصال امن';
+
+  @override
+  String get splashSectionTitle => 'صفحه شروع (Splash Screen)';
+
+  @override
+  String get skipSplashTitle => 'رد کردن صفحه شروع (Skip Splash)';
+
+  @override
+  String get skipSplashSubtitle =>
+      'ورود مستقیم به صفحه خانه بدون نمایش انیمیشن ۱.۷ ثانیه‌ای';
+
+  @override
+  String get windowsSplashModeTitle => 'حالت نمایش Splash در ویندوز';
+
+  @override
+  String get windowsSplashInWindow => 'بوت داخل پنجره کامل (960×640)';
+
+  @override
+  String get windowsSplashFloatingCard => 'کارت شناور فشرده (460×312)';
+
+  @override
+  String get debugControlsTitle => 'کنترلر دیباگ M2 (تست ۴ حالت و Splash)';
+
+  @override
+  String get debugStateIdle => 'خنثی';
+
+  @override
+  String get debugStateConnecting => 'در حال اتصال';
+
+  @override
+  String get debugStateConnected => 'متصل شد';
+
+  @override
+  String get debugStateError => 'خطا';
+
+  @override
+  String get debugSimulateConnect => 'شبیه‌سازی اتصال';
+
+  @override
+  String get debugSimulateError => 'شبیه‌سازی خطا';
+
+  @override
+  String get debugReplaySplash => 'پخش مجدد Splash (1.7s)';
 
   @override
   String get themeSectionTitle => 'ظاهر و تم رنگ';

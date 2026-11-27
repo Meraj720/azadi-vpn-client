@@ -15,6 +15,8 @@ class SettingsRepository {
       'audio.connectionAndAlerts';
   static const String _keyAudioSplashChime = 'audio.splashChime';
   static const String _keyAudioTactileClicks = 'audio.tactileClicks';
+  static const String _keyWindowsSplashMode = 'appearance.windowsSplashMode';
+  static const String _keySkipSplashScreen = 'appearance.skipSplashScreen';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -27,6 +29,11 @@ class SettingsRepository {
     final localeCode = _prefs.getString(_keyLocaleCode);
     final normalizedLocale = localeCode == 'en' ? 'en' : 'fa';
 
+    final splashModeString = _prefs.getString(_keyWindowsSplashMode);
+    final windowsSplashMode = splashModeString == 'floating-card'
+        ? WindowsSplashMode.floatingCard
+        : WindowsSplashMode.inWindowSeamless;
+
     return AppSettings(
       themeMode: themeMode,
       localeCode: normalizedLocale,
@@ -34,6 +41,8 @@ class SettingsRepository {
           _prefs.getBool(_keyAudioConnectionAndAlerts) ?? true,
       audioSplashChime: _prefs.getBool(_keyAudioSplashChime) ?? false,
       audioTactileClicks: _prefs.getBool(_keyAudioTactileClicks) ?? true,
+      windowsSplashMode: windowsSplashMode,
+      skipSplashScreen: _prefs.getBool(_keySkipSplashScreen) ?? false,
     );
   }
 
@@ -60,5 +69,17 @@ class SettingsRepository {
 
   Future<void> saveAudioTactileClicks(bool enabled) async {
     await _prefs.setBool(_keyAudioTactileClicks, enabled);
+  }
+
+  Future<void> saveWindowsSplashMode(WindowsSplashMode mode) async {
+    final value = switch (mode) {
+      WindowsSplashMode.inWindowSeamless => 'in-window-seamless',
+      WindowsSplashMode.floatingCard => 'floating-card',
+    };
+    await _prefs.setString(_keyWindowsSplashMode, value);
+  }
+
+  Future<void> saveSkipSplashScreen(bool skip) async {
+    await _prefs.setBool(_keySkipSplashScreen, skip);
   }
 }

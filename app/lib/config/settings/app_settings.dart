@@ -1,5 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Selectable Windows desktop splash presentation modes from
+/// `docs/02-visual-identity.md` Section 9 and `assets/azadi-splash-studio.html`.
+enum WindowsSplashMode {
+  inWindowSeamless,
+  floatingCard,
+}
+
 /// Local-only persisted user settings for Azadi VPN.
 ///
 /// Strictly device-local (per `docs/05-security-privacy-threat-model.md`).
@@ -11,6 +18,8 @@ class AppSettings {
     this.audioConnectionAndAlerts = true,
     this.audioSplashChime = false,
     this.audioTactileClicks = true,
+    this.windowsSplashMode = WindowsSplashMode.inWindowSeamless,
+    this.skipSplashScreen = false,
   });
 
   final ThemeMode themeMode;
@@ -25,6 +34,12 @@ class AppSettings {
   /// Subtle UI toggle & server switch clicks (default: true).
   final bool audioTactileClicks;
 
+  /// Windows splash window style (default: inWindowSeamless 960x640).
+  final WindowsSplashMode windowsSplashMode;
+
+  /// When true, bypasses the 1.7s Flutter Portal Awakening overlay on startup.
+  final bool skipSplashScreen;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
@@ -35,6 +50,8 @@ class AppSettings {
     bool? audioConnectionAndAlerts,
     bool? audioSplashChime,
     bool? audioTactileClicks,
+    WindowsSplashMode? windowsSplashMode,
+    bool? skipSplashScreen,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -43,6 +60,8 @@ class AppSettings {
           audioConnectionAndAlerts ?? this.audioConnectionAndAlerts,
       audioSplashChime: audioSplashChime ?? this.audioSplashChime,
       audioTactileClicks: audioTactileClicks ?? this.audioTactileClicks,
+      windowsSplashMode: windowsSplashMode ?? this.windowsSplashMode,
+      skipSplashScreen: skipSplashScreen ?? this.skipSplashScreen,
     );
   }
 
@@ -54,7 +73,9 @@ class AppSettings {
             other.localeCode == localeCode &&
             other.audioConnectionAndAlerts == audioConnectionAndAlerts &&
             other.audioSplashChime == audioSplashChime &&
-            other.audioTactileClicks == audioTactileClicks);
+            other.audioTactileClicks == audioTactileClicks &&
+            other.windowsSplashMode == windowsSplashMode &&
+            other.skipSplashScreen == skipSplashScreen);
   }
 
   @override
@@ -64,5 +85,7 @@ class AppSettings {
         audioConnectionAndAlerts,
         audioSplashChime,
         audioTactileClicks,
+        windowsSplashMode,
+        skipSplashScreen,
       );
 }

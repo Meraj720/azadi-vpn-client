@@ -277,7 +277,9 @@ void main() {
 
     testWidgets('toggles Dark/Light and FA (RTL) / EN (LTR) with zero Icons.*',
         (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'appearance.skipSplashScreen': true,
+      });
       final prefs = await SharedPreferences.getInstance();
       final fakeBridge = _FakePlatformAudioBridge();
 
@@ -291,7 +293,7 @@ void main() {
           child: const AzadiApp(),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // Default locale is FA (RTL) and Dark mode.
       expect(find.byType(Icon), findsNothing);
@@ -302,7 +304,8 @@ void main() {
 
       // Toggle language to English (LTR) via top-bar button.
       await tester.tap(find.byTooltip('زبان برنامه'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Azadi Means Digital Freedom'), findsOneWidget);
       final ltrDir = Directionality.of(
         tester.element(find.text('Azadi Means Digital Freedom')),
@@ -311,7 +314,8 @@ void main() {
 
       // Toggle theme to Light Marble.
       await tester.tap(find.byTooltip('Color Theme'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
       expect(
         Theme.of(tester.element(find.byWidget(scaffold))).brightness,

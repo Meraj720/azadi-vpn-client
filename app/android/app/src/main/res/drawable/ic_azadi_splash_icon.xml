@@ -1,0 +1,61 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:translateX="92"
+        android:translateY="92"
+        android:scaleX="0.64"
+        android:scaleY="0.64">
+        <path
+            android:fillColor="#090E1C"
+            android:pathData="M112,0 L400,0 A112,112 0 0 1 512,112 L512,400 A112,112 0 0 1 400,512 L112,512 A112,112 0 0 1 0,400 L0,112 A112,112 0 0 1 112,0 Z" />
+        <path
+            android:strokeColor="#5EEAD4"
+            android:strokeAlpha="0.28"
+            android:strokeWidth="2.5"
+            android:pathData="M112,2 L400,2 A110,110 0 0 1 510,112 L510,400 A110,110 0 0 1 400,510 L112,510 A110,110 0 0 1 2,400 L2,112 A110,110 0 0 1 112,2 Z" />
+
+        <!-- Tunnel 6-step perspective -->
+        <path android:fillColor="#07444E" android:pathData="M174,408c6-82,38-124,82-132,44,8,76,50,82,132h-164Z" />
+        <path android:fillColor="#0A616A" android:pathData="M189,402c5-67,31-101,67-108,36,7,62,41,67,108h-134Z" />
+        <path android:fillColor="#0D7B7D" android:pathData="M203.5,396.5c3.9-52.5,24.3-79.4,52.5-84.5,28.2,5.1,48.6,32,52.5,84.5h-105Z" />
+        <path android:fillColor="#129A94" android:pathData="M217.5,391c2.8-38.5,17.8-58.2,38.5-62,20.7,3.8,35.7,23.5,38.5,62h-77Z" />
+        <path android:fillColor="#34D3C2" android:pathData="M230.6,386c1.8-25.5,11.8-38.5,25.4-41,13.6,2.5,23.6,15.5,25.4,41h-50.8Z" />
+        <path android:fillColor="#ECFEFF" android:pathData="M242.1,381.5c1-14,6.4-21.1,13.9-22.5,7.5,1.4,12.9,8.5,13.9,22.5h-27.8Z" />
+        <path android:fillColor="#34D3C2" android:fillAlpha="0.48" android:pathData="M174,408l68.1-26.5h27.8l68.1,26.5h-164Z" />
+        <path android:fillColor="#5EEAD4" android:fillAlpha="0.58" android:pathData="M116,417h280v3h-280z" />
+
+        <!-- Side Wings -->
+        <path android:fillColor="#D7CCC0" android:pathData="M209,83l-3.47,4.68c-6.15,8.28-15.26,13.86-25.43,15.58h0c-12.76,2.16-22.1,13.22-22.1,26.16v154.58l30-28,36-80,3-87-18-6Z" />
+        <path android:fillColor="#D7CCC0" android:pathData="M303,83l3.47,4.68c6.15,8.28,15.26,13.86,25.43,15.58h0c12.76,2.16,22.1,13.22,22.1,26.16v154.58l-30-28-36-80-3-87,18-6Z" />
+        <path android:fillColor="#0D9488" android:pathData="M171,116.5h6v22h-6z M187,112h6v22h-6z M172.5,144.5h3v145h-3z M188.5,140h3v149.5h-3z M335,116.5h6v22h-6z M319,112h6v22h-6z M336.5,144.5h3v145h-3z M320.5,140h3v149.5h-3z" />
+
+        <!-- Vault Ceiling -->
+        <path android:fillColor="#0F766E" android:pathData="M158,408c22-94,56-180,98-222,42,42,76,128,98,222h-16c-6-82-38-124-82-132-44,8-76,50-82,132h-16Z" />
+        <path
+            android:strokeColor="#F7F1E8"
+            android:strokeAlpha="0.9"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:pathData="M246,195 Q257,205 268,220 M233,210 Q255,228 282,260 M215,232 Q250,258 296,300 M196,264 Q242,294 314,346 M266,195 Q255,205 244,220 M279,210 Q257,228 230,260 M297,232 Q262,258 216,300 M316,264 Q270,294 198,346" />
+
+        <!-- Front Marble Body -->
+        <path
+            android:fillColor="#FCF9F4"
+            android:pathData="M439.92,408h-85.92c-22-94-56-180-98-222-42,42-76,128-98,222h-85.92c-4.14,0-6.48-4.74-3.98-8.03,41.87-55.06,79.13-103.85,106.27-145,31.46-47.7,42.19-106.11,29.95-161.92-.08-.37-.16-.73-.24-1.1-1.34-6.1,4.52-11.32,10.42-9.28h.04c21.15,7.31,61.81,7.31,82.96,0h0c5.91-2.04,11.77,3.17,10.42,9.28-.08.37-.16.73-.24,1.1-12.24,55.81-1.51,114.22,29.95,161.92,27.14,41.15,64.41,89.94,106.27,145,2.5,3.29.16,8.03-3.98,8.03Z" />
+
+        <!-- 5 Crown Windows -->
+        <path
+            android:fillColor="#0D9488"
+            android:pathData="M221.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z M238.52,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z M255.77,98.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z M273.02,97.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z M290.27,95.03h.47c2.91,0,5.27,2.36,5.27,5.27v16.73h-11v-16.73c0-2.91,2.36-5.27,5.27-5.27Z" />
+
+        <!-- 4 Leg Ribs -->
+        <path
+            android:strokeColor="#14B8A6"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:pathData="M98,408 C146,318 196,236 224,193 M128,408 C159,322 199,244 235,196 M414,408 C366,318 316,236 288,193 M384,408 C353,322 313,244 277,196" />
+    </group>
+</vector>

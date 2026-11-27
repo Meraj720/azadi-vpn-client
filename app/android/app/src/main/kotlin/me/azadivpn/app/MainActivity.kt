@@ -1,5 +1,7 @@
 package me.azadivpn.app
 
+import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +12,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private var soundEffectManager: SoundEffectManager? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        // Hand off immediately when Flutter renders frame 1 (no redundant OS hold).
+        splashScreen.setKeepOnScreenCondition { false }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

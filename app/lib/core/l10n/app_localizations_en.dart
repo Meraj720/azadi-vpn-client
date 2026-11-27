@@ -19,7 +19,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusBadge => 'No-Logs • Open Source';
 
   @override
-  String get milestoneBadge => 'Milestone 1 Foundation';
+  String get milestoneBadge => 'Milestone 2 Motion & State';
 
   @override
   String get navHome => 'Home';
@@ -36,6 +36,118 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get unifiedExperienceHint =>
       'Single unified connection experience (core engine arrives in M3/M4)';
+
+  @override
+  String get vpnIdleChip => 'Ready to Connect';
+
+  @override
+  String get vpnIdleHeading => 'Tap Azadi Tower to Connect';
+
+  @override
+  String get vpnIdleSub => 'Your traffic is not encrypted yet';
+
+  @override
+  String get vpnConnectingChip => 'Connecting...';
+
+  @override
+  String get vpnConnectingHeading => 'Creating secure tunnel...';
+
+  @override
+  String get vpnConnectingSub => 'Aether MASQUE Handshake • Tap to cancel';
+
+  @override
+  String get vpnConnectedChip => 'Connected & Protected';
+
+  @override
+  String get vpnConnectedHeading => 'Secure tunnel active';
+
+  @override
+  String get vpnErrorChip => 'Connection Failed';
+
+  @override
+  String get vpnErrorHeading => 'Could not establish tunnel';
+
+  @override
+  String get vpnErrorHandshakeTimeout =>
+      'Endpoint did not respond — tap to retry';
+
+  @override
+  String get vpnErrorCoreUnavailable =>
+      'Native core engine activates in Milestone 3/4';
+
+  @override
+  String get vpnErrorNetworkUnavailable =>
+      'Network unavailable — check connectivity and retry';
+
+  @override
+  String get connectButtonConnectSemantic => 'Connect to Azadi VPN';
+
+  @override
+  String get connectButtonCancelSemantic => 'Cancel VPN connection';
+
+  @override
+  String get connectButtonDisconnectSemantic => 'Disconnect Azadi VPN';
+
+  @override
+  String get splashBootAnd0 => 'Initializing secure core...';
+
+  @override
+  String get splashBootAnd1 => 'Loading smart routing rules...';
+
+  @override
+  String get splashBootAnd2 => 'Ready to connect';
+
+  @override
+  String get splashBootWin0 => 'Starting network core service...';
+
+  @override
+  String get splashBootWin1 => 'Verifying Windows TUN interface...';
+
+  @override
+  String get splashBootWin2 => 'Ready to connect';
+
+  @override
+  String get splashSectionTitle => 'Splash Screen & Startup';
+
+  @override
+  String get skipSplashTitle => 'Skip Splash Screen';
+
+  @override
+  String get skipSplashSubtitle =>
+      'Launch directly into Home without the 1.7s Portal Awakening';
+
+  @override
+  String get windowsSplashModeTitle => 'Windows Splash Style';
+
+  @override
+  String get windowsSplashInWindow => 'In-Window Seamless (960×640)';
+
+  @override
+  String get windowsSplashFloatingCard => 'Floating Card (460×312)';
+
+  @override
+  String get debugControlsTitle => 'M2 Debug State & Splash Simulator';
+
+  @override
+  String get debugStateIdle => 'IDLE';
+
+  @override
+  String get debugStateConnecting => 'CONNECTING';
+
+  @override
+  String get debugStateConnected => 'CONNECTED';
+
+  @override
+  String get debugStateError => 'ERROR';
+
+  @override
+  String get debugSimulateConnect => 'Simulate Connect';
+
+  @override
+  String get debugSimulateError => 'Simulate Error';
+
+  @override
+  String get debugReplaySplash => 'Replay Splash (1.7s)';
 
   @override
   String get themeSectionTitle => 'Appearance & Theme';
