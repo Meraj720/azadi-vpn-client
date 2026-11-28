@@ -151,6 +151,13 @@ object VpnSessionCoordinator {
                 probeTimeoutMs = payload.probeTimeoutMs,
                 cleanWarpEndpoint = payload.cleanWarpEndpoint,
                 isCancelled = { cancelled.get() },
+                onStageUpdate = { stageLabel ->
+                    emitStatusEvent(
+                        status = "connecting",
+                        engineKey = payload.engineKey,
+                        transportLabel = stageLabel,
+                    )
+                },
             ) ?: if (cancelled.get()) {
                 throw IllegalStateException("CANCELLED")
             } else {
@@ -443,7 +450,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             server.startOrReloadService(configJson, OverrideOptions())
             startCoreWatchdogIfNeeded()
             VpnSessionCoordinator.completeServiceStart(success = true, usedHevFallback = false)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("AzadiVpnService", "libbox start failed: ${e.javaClass.simpleName}")
             // Clean up any partial libbox state before attempting hev-socks5-tunnel fallback.
             synchronized(lifecycleLock) {
                 try {

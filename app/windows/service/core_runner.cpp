@@ -440,21 +440,35 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       return false;
     }
     const std::wstring cfg = runtime_dir_ + L"\\aether-masque.toml";
-    const bool order[2] = {prefer_masque_h2_, !prefer_masque_h2_};
-    for (bool use_h2 : order) {
+    enum class MasqueVariant { kQuic, kH2, kH2Frag };
+    const MasqueVariant order[3] = {
+        prefer_masque_h2_ ? MasqueVariant::kH2 : MasqueVariant::kQuic,
+        prefer_masque_h2_ ? MasqueVariant::kH2Frag : MasqueVariant::kH2,
+        prefer_masque_h2_ ? MasqueVariant::kQuic : MasqueVariant::kH2Frag,
+    };
+    for (MasqueVariant variant : order) {
       StopProcessesLocked();
+      const bool use_h2 = variant != MasqueVariant::kQuic;
+      const bool use_fragment = variant == MasqueVariant::kH2Frag;
       const std::wstring mode_flags =
-          use_h2 ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 22"
-                 : L"--masque -4 --turbo --noize firewall --startup-secs 9";
+          use_fragment
+              ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 18"
+              : (use_h2
+                     ? L"--masque --h2 -4 --turbo --noize gfw --startup-secs 16"
+                     : L"--masque -4 --turbo --noize firewall --startup-secs 9");
       const std::wstring peer_flag =
           clean_ep_wide.empty()
               ? L""
               : (use_h2 ? L" --h2-peer \"" + clean_ep_wide + L"\""
                         : L" --peer \"" + clean_ep_wide + L"\"");
-      const int wait_budget = use_h2 ? 24000 : 13000;
+      const std::wstring reconnect_flag =
+          use_fragment ? L" --no-quick-reconnect --validate-secs 8"
+                       : (use_h2 ? L" --quick-reconnect --validate-secs 8"
+                                 : L" --quick-reconnect --validate-secs 7");
+      const int wait_budget = use_fragment ? 21000 : (use_h2 ? 19000 : 11000);
       cmd_line = L"\"" + exe_path + L"\" " + mode_flags + peer_flag +
                  L" --bind 127.0.0.1:" + std::to_wstring(socks_port) +
-                 L" --config \"" + cfg + L"\" --quick-reconnect --validate-secs 5";
+                 L" --config \"" + cfg + L"\"" + reconnect_flag;
       if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},
                                  job_object_, false, &upstream_proc_,
                                  &upstream_pid_)) {
@@ -486,7 +500,7 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
                L"\" --wg -4 --turbo --noize balanced" + peer_flag +
                L" --bind 127.0.0.1:" +
                std::to_wstring(socks_port) + L" --config \"" + cfg +
-               L"\" --quick-reconnect --validate-secs 5";
+               L"\" --quick-reconnect --validate-secs 8";
   } else if (engine_key == "tor") {
     exe_path = cores_dir_ + L"\\aether.exe";
     const std::wstring lyrebird = cores_dir_ + L"\\pt\\lyrebird.exe";
@@ -518,6 +532,8 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
     extra_env.push_back({L"AETHER_TOR_PT", pt_spec});
     extra_env.push_back({L"AETHER_TOR_PT_DIR", cores_dir_ + L"\\pt"});
     extra_env.push_back({L"AETHER_TOR_BRIDGES", L"auto"});
+    extra_env.push_back({L"AETHER_TOR_STALL_SECS", L"18"});
+    extra_env.push_back({L"AETHER_TOR_DIRECT_SECS", L"30"});
 
     cmd_line = L"\"" + exe_path + L"\" --tor-only --bind 127.0.0.1:" +
                std::to_wstring(socks_port) + L" --tor-dir \"" + tor_dir +

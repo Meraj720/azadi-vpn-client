@@ -3,6 +3,7 @@ package me.azadivpn.app.vpn
 import android.content.Context
 import android.os.Build
 import android.util.Base64
+import android.util.Log
 import me.azadivpn.app.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,11 +15,21 @@ import java.nio.charset.StandardCharsets
  * `libpsiphon.so`) unpacked into `applicationInfo.nativeLibraryDir`.
  */
 class LocalCoreProcessManager(private val context: Context) {
+    companion object {
+        private const val TAG = "AzadiCore"
+        private const val PREFS_NAME = "azadi_core_hints"
+        private const val KEY_PREFERRED_MASQUE_VARIANT = "preferred_masque_variant"
+    }
+
     private val processLock = Any()
     private var activeProcess: Process? = null
 
+    private val hintsPrefs by lazy {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     @Volatile
-    private var preferMasqueH2: Boolean = false
+    private var preferredMasqueVariant: String = loadPreferredMasqueVariant()
 
     private val workRoot: File
         get() = File(context.filesDir, "vpn_cores").apply { mkdirs() }
@@ -44,37 +55,101 @@ class LocalCoreProcessManager(private val context: Context) {
         probeTimeoutMs: Int,
         cleanWarpEndpoint: String? = null,
         isCancelled: () -> Boolean,
+        onStageUpdate: ((String) -> Unit)? = null,
     ): Int? {
         if (engineKey == "aether_masque") {
-            val order = if (preferMasqueH2) listOf("h2", "quic") else listOf("quic", "h2")
-            for (variant in order) {
+            val order = buildMasqueVariantOrder()
+            for ((index, variant) in order.withIndex()) {
                 if (isCancelled()) return null
+                val stageLabel = when (variant) {
+                    "h2" -> "Aether MASQUE (HTTP/2)"
+                    "h2_frag" -> "Aether MASQUE (HTTP/2+Frag)"
+                    else -> "Aether MASQUE"
+                }
+                onStageUpdate?.invoke(stageLabel)
+                val (subKey, waitBudgetMs) = when (variant) {
+                    "h2" -> "aether_masque_h2" to 19000
+                    "h2_frag" -> "aether_masque_h2_frag" to 21000
+                    else -> "aether_masque_quic" to 11000
+                }
+                Log.i(TAG, "attempt variant=$subKey index=$index/${order.size}")
                 val latency = startSingleAttempt(
-                    engineKey = if (variant == "h2") "aether_masque_h2" else "aether_masque_quic",
+                    engineKey = subKey,
                     socksPort = socksPort,
                     torBridges = torBridges,
-                    waitTimeoutMs = if (variant == "h2") 24000 else 13000,
+                    waitTimeoutMs = waitBudgetMs,
                     probeTimeoutMs = probeTimeoutMs,
                     cleanWarpEndpoint = cleanWarpEndpoint,
+                    allowQuickReconnect = variant != "h2_frag",
                     isCancelled = isCancelled,
                 )
                 if (latency != null) {
-                    preferMasqueH2 = (variant == "h2")
+                    savePreferredMasqueVariant(variant)
+                    Log.i(TAG, "ready variant=$subKey latency_ms=$latency")
                     return latency
                 }
+                Log.w(TAG, "failed variant=$subKey")
             }
             return null
         }
 
-        return startSingleAttempt(
+        val label = when (engineKey) {
+            "aether_wg" -> "Aether WireGuard"
+            "psiphon" -> "Psiphon"
+            "tor" -> "Tor (Lyrebird)"
+            else -> engineKey
+        }
+        onStageUpdate?.invoke(label)
+        Log.i(TAG, "attempt engine=$engineKey")
+        val waitBudgetMs = if (engineKey == "aether_wg") {
+            connectTimeoutMs.coerceIn(3000, 26000)
+        } else {
+            connectTimeoutMs.coerceIn(3000, 60000)
+        }
+        val latency = startSingleAttempt(
             engineKey = engineKey,
             socksPort = socksPort,
             torBridges = torBridges,
-            waitTimeoutMs = connectTimeoutMs.coerceIn(3000, 60000),
+            waitTimeoutMs = waitBudgetMs,
             probeTimeoutMs = probeTimeoutMs,
             cleanWarpEndpoint = cleanWarpEndpoint,
+            allowQuickReconnect = true,
             isCancelled = isCancelled,
         )
+        if (latency != null) {
+            Log.i(TAG, "ready engine=$engineKey latency_ms=$latency")
+        } else {
+            Log.w(TAG, "failed engine=$engineKey")
+        }
+        return latency
+    }
+
+    private fun buildMasqueVariantOrder(): List<String> {
+        val hasIdentity = File(workRoot, "aether-masque-masque.toml").isFile
+        return when (preferredMasqueVariant) {
+            // Only start directly with fragmented TLS after an identity file already exists,
+            // avoiding TLS fragmentation stalls against WARP registration APIs on cold start.
+            "h2_frag" -> if (hasIdentity) {
+                listOf("h2_frag", "h2", "quic")
+            } else {
+                listOf("h2", "h2_frag", "quic")
+            }
+            "h2" -> listOf("h2", "h2_frag", "quic")
+            else -> listOf("quic", "h2", "h2_frag")
+        }
+    }
+
+    private fun loadPreferredMasqueVariant(): String {
+        val saved = hintsPrefs.getString(KEY_PREFERRED_MASQUE_VARIANT, "quic") ?: "quic"
+        return when (saved) {
+            "h2", "h2_frag", "quic" -> saved
+            else -> "quic"
+        }
+    }
+
+    private fun savePreferredMasqueVariant(variant: String) {
+        preferredMasqueVariant = variant
+        hintsPrefs.edit().putString(KEY_PREFERRED_MASQUE_VARIANT, variant).apply()
     }
 
     private fun startSingleAttempt(
@@ -84,11 +159,18 @@ class LocalCoreProcessManager(private val context: Context) {
         waitTimeoutMs: Int,
         probeTimeoutMs: Int,
         cleanWarpEndpoint: String? = null,
+        allowQuickReconnect: Boolean = true,
         isCancelled: () -> Boolean,
     ): Int? {
         stopActiveProcess()
 
-        val cmdEnv = buildCommandAndEnv(engineKey, socksPort, torBridges, cleanWarpEndpoint) ?: return null
+        val cmdEnv = buildCommandAndEnv(
+            engineKey = engineKey,
+            socksPort = socksPort,
+            torBridges = torBridges,
+            cleanWarpEndpoint = cleanWarpEndpoint,
+            allowQuickReconnect = allowQuickReconnect,
+        ) ?: return null
         val (command, extraEnv) = cmdEnv
 
         val pb = ProcessBuilder(command).apply {
@@ -129,11 +211,19 @@ class LocalCoreProcessManager(private val context: Context) {
             host = "127.0.0.1",
             port = socksPort,
             timeoutMs = waitTimeoutMs,
-            perAttemptTimeoutMs = probeTimeoutMs.coerceIn(3500, 6000),
+            perAttemptTimeoutMs = probeTimeoutMs.coerceIn(3000, 5000),
             isProcessAlive = { isProcessAlive(proc) },
             isCancelled = isCancelled,
         )
         if (latencyMs == null || isCancelled() || !isProcessAlive(proc)) {
+            if (!isProcessAlive(proc)) {
+                val exit = try {
+                    proc.exitValue()
+                } catch (_: Exception) {
+                    -1
+                }
+                Log.w(TAG, "process exited early engine=$engineKey code=$exit")
+            }
             stopActiveProcess()
             return null
         }
@@ -147,6 +237,7 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     fun stopActiveProcess() {
+        HealthProber.cancelActiveProbe()
         val proc = synchronized(processLock) {
             val current = activeProcess
             activeProcess = null
@@ -178,23 +269,27 @@ class LocalCoreProcessManager(private val context: Context) {
         socksPort: Int,
         torBridges: List<String>,
         cleanWarpEndpoint: String? = null,
+        allowQuickReconnect: Boolean = true,
     ): Pair<List<String>, Map<String, String>>? {
         val cleanEp = cleanWarpEndpoint?.trim()?.takeIf {
             it.isNotEmpty() && !it.any(Char::isWhitespace) && it.contains(':')
         }
         return when (engineKey) {
-            "aether_masque_quic", "aether_masque_h2" -> {
+            "aether_masque_quic", "aether_masque_h2", "aether_masque_h2_frag" -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
                     return null
                 }
                 val configToml = File(workRoot, "aether-masque.toml")
-                val useH2 = engineKey == "aether_masque_h2"
+                val useH2 = engineKey != "aether_masque_quic"
+                val useFragment = engineKey == "aether_masque_h2_frag"
                 val cmd = buildList {
                     add(binaryFile("libaether.so").absolutePath)
                     add("--masque")
                     if (useH2) {
                         add("--h2")
-                        add("--fragment")
+                        if (useFragment) {
+                            add("--fragment")
+                        }
                     }
                     if (cleanEp != null) {
                         add(if (useH2) "--h2-peer" else "--peer")
@@ -205,14 +300,14 @@ class LocalCoreProcessManager(private val context: Context) {
                     add("--noize")
                     add(if (useH2) "gfw" else "firewall")
                     add("--startup-secs")
-                    add(if (useH2) "22" else "9")
+                    add(if (useH2) "17" else "9")
                     add("--bind")
                     add("127.0.0.1:$socksPort")
                     add("--config")
                     add(configToml.absolutePath)
-                    add("--quick-reconnect")
+                    add(if (allowQuickReconnect) "--quick-reconnect" else "--no-quick-reconnect")
                     add("--validate-secs")
-                    add("5")
+                    add(if (useH2) "8" else "7")
                 }
                 cmd to emptyMap()
             }
@@ -239,7 +334,7 @@ class LocalCoreProcessManager(private val context: Context) {
                     add(configToml.absolutePath)
                     add("--quick-reconnect")
                     add("--validate-secs")
-                    add("5")
+                    add("8")
                 }
                 cmd to emptyMap()
             }
@@ -251,7 +346,15 @@ class LocalCoreProcessManager(private val context: Context) {
                 ) {
                     return null
                 }
-                val torDir = File(workRoot, "tor-state").apply { mkdirs() }
+                val torDir = File(workRoot, "tor-state").apply {
+                    mkdirs()
+                    setReadable(false, false)
+                    setWritable(false, false)
+                    setExecutable(false, false)
+                    setReadable(true, true)
+                    setWritable(true, true)
+                    setExecutable(true, true)
+                }
                 val bridgeFile = File(workRoot, "tor-bridges.txt")
                 bridgeFile.writeText(torBridges.joinToString("\n"), StandardCharsets.UTF_8)
 
@@ -274,6 +377,8 @@ class LocalCoreProcessManager(private val context: Context) {
                     "AETHER_TOR_PT" to ptSpec,
                     "AETHER_TOR_PT_DIR" to context.applicationInfo.nativeLibraryDir,
                     "AETHER_TOR_BRIDGES" to "auto",
+                    "AETHER_TOR_STALL_SECS" to "18",
+                    "AETHER_TOR_DIRECT_SECS" to "30",
                 )
                 cmd to env
             }

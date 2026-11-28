@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Fixed**
+
+* **Live Android & Windows Multi-Core Connection Failover (`app/android/`, `app/windows/service/`, `app/lib/`):**
+  * **Android RFC 1928 `SOCKS5h` Health Probe (`HealthProber.kt`):** Replaced `java.net.URL.openConnection(Proxy.Type.SOCKS)` with direct raw RFC 1928 `ATYP=0x03` (`SOCKS5h`) + `SSLSocketFactory`/SNI/`HostnameVerifier` probing so health probes never leak DNS outside the tunnel or fail on filtered local DNS; added immediate socket cancellation via `cancelActiveProbe()`.
+  * **Cold-Start Aether `MASQUE HTTP/2` & Failover Tuning (`LocalCoreProcessManager.kt`, `AzadiVpnService.kt`, `windows_user_proxy_runner.dart`, `core_runner.cpp`):** Prioritized `QUIC` -> unfragmented `HTTP/2` -> `HTTP/2 + TLS ClientHello fragment` (preventing `--fragment` stalls against WARP registration APIs before an identity file exists), increased `--validate-secs` to `8`, persisted last working MASQUE variant hints locally (`azadi_core_hints`), emitted sanitized stage progress & `libbox` failure diagnostics with strict zero-Logs compliance, shortened `Tor` stall rotation (`AETHER_TOR_STALL_SECS=18`, `0700` state directory permissions), and cleaned up invalid `meek_lite` line in `EndpointConstants.defaultTorBridges`. Verified live on real Android hardware (`Xiaomi 2201116PG`, Android 13) over filtered Wi-Fi.
+
 ## **Added**
 
 * **Milestone 6 (M6) — Final Stitch UI/UX Implementation for Windows Desktop & Android Mobile (`app/lib/`, `app/windows/runner/`, `app/test/`):**

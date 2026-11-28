@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-11-28`  
-* **Current Phase:** **Milestone 6 (M6) Implemented & Verified Pre-Commit (Pending Owner Review & Commit)** — M1 (`ed8787b`), M2 (`e9b9b50`), M3 (`6817bf8`, **Pending Real Device Test**), M4 (`a15d551`), and M5 (`3e9a70a`) on `origin/main`; Complete Windows Desktop (`960×640` frameless + `372×560` System Tray Popover) & Android Mobile (`3-tab`) Stitch UI/UX Built & Verified Pre-Commit  
+* **Current Phase:** **M1–M6 Pushed (`9e09e76`) + Connection Hotfix Ready (`HealthProber` SOCKS5h + Aether HTTP/2 Failover Verified on Real Android Phone)** — Next: Complete Live Windows Desktop QA & Fixes, Then Android UI Fixes, Then Milestone 7 (M7) Release Packaging  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -24,21 +24,20 @@
 
 - [x] **M1 — Project Scaffold, Theme, Fonts, 48 Icons, Audio Engine & Localization** (`ed8787b`)  
 - [x] **M2 — Animated Squircle Connect Button, 1.7s Splash Screen & Riverpod State Machine** (`e9b9b50`)  
-- [x] **M3 — Android Multi-Core VPN Engine (`VpnService` \+ `libbox` \+ `Aether` \+ `Psiphon` \+ `Tor` \+ `hev-socks5-tunnel`)** (`6817bf8` — **Pending Real Device Test**)  
+- [x] **M3 — Android Multi-Core VPN Engine (`VpnService` \+ `libbox` \+ `Aether` \+ `Psiphon` \+ `Tor` \+ `hev-socks5-tunnel`)** (`6817bf8` \+ post-M6 real-device `SOCKS5h`/Aether H2 fix — **Live YouTube/Instagram Connect Verified on Xiaomi Android 13**)  
 - [x] **M4 — Windows Multi-Core VPN Engine (`AzadiVpnService.exe` \+ `Wintun` \+ System/Local Proxy \+ 8-Icon Tray)** (`a15d551`)  
 - [x] **M5 — Local Offline Admin Tool, Remote Control Plane & Zero-IP Telemetry Worker** (`3e9a70a`)  
-- [x] **M6 — Final UI/UX Screen Layouts & Visual Polish (`Desktop 960×640 + 372×560 Tray Popover` & `Android 3-Tab Mobile`)** *(Built & Verified Pre-Commit — Pending Owner Review)*  
+- [x] **M6 — Final UI/UX Screen Layouts & Visual Polish (`Desktop 960×640 + 372×560 Tray Popover` & `Android 3-Tab Mobile`)** (`9e09e76`)  
 - [ ] **M7 — Full QA, Leak Testing & Google Play / Windows Release**
 
 # **3\. Immediate Next Action (For AI Agent)**
 
-1. Await founder review of the **Milestone 6 (M6)** verification report and visual inspection results before committing and pushing public client changes (`app/`, `CURRENT_STATE.md`, `CHANGELOG.md`) to `origin/main` (strictly keeping git-ignored `admin-tool/`, `cloudflare-worker/`, binaries, offline keys, `IRANYekan*.ttf`, and `assets/ui-layouts/` out of the public repository).  
-2. **Founder Offline Backup & Ops Repo Deployment:** Keep offline Ed25519 private keys (`F:\AzadiVPN-Offline-Keys\ed25519_private.key` and `ed25519_backup_private.key`) backed up to encrypted USB storage, and push `admin-tool/` + `cloudflare-worker/` strictly to the private `azadi-vpn-ops` repository.  
-3. **Pending Real Device Test (Android):** Once a physical Android phone is connected via USB Debugging (`adb devices`), verify live M3 + M5 + M6 behavior (`Aether MASQUE`, `Aether WG`, `Psiphon`, `Tor (Lyrebird)`, DNS/IPv6 leak checks, Smart Route `.ir` bypass, Mobile 3-tab Stitch UI, OS Always-on VPN shortcut, and `play` vs `direct` update UX).  
-4. **Optional Owner-Approved Elevated Wintun Check (Windows):** Run live `TUN` mode via one-time UAC elevation (Settings -> **Install Service**) on desktop to observe `Wintun` interface traffic live alongside the `Local Proxy` / `System Proxy` Clash API speed chart (`127.0.0.1:18290`).  
-5. Begin **Milestone 7 (M7 — Full QA, Leak Testing & Google Play / Windows Release)** upon founder approval and M6 commit.
+1. **Windows Desktop Live QA & Bug Fixes (Active Focus):** Verify `azadi_vpn.exe` & `AzadiVpnService.exe` across `TUN` (`Wintun`), `System Proxy`, and `Local Proxy (:10808)`, Tray Popover (`372×560`), Dark/Light × FA/EN UI, and fix any desktop issues discovered.  
+2. **Android UI Polish & Leak Checks (After Desktop):** Apply founder-reported Android mobile UI fixes and complete live DNS/IPv6 leak checks (`dnsleaktest.com`, `ipleak.net`), `.ir` Smart Route bypass, and Wi-Fi <-> Cellular handoff checks (then delete temporary `/sdcard/Download/AzadiVPN-v1.0.0-arm64.apk`).  
+3. **Founder Offline Backup & Ops Repo Deployment:** Keep offline Ed25519 private keys (`F:\AzadiVPN-Offline-Keys\ed25519_private.key` and `ed25519_backup_private.key`) backed up to encrypted USB storage, and push `admin-tool/` + `cloudflare-worker/` strictly to the private `azadi-vpn-ops` repository.  
+4. **Milestone 7 (M7 — Full QA, Leak Testing & Google Play / Windows Release):** Obtain founder approval on the M7 plan (Inno Setup `AzadiVPN-Setup-1.0.0-x64.exe`, Portable `.zip`, Android `key.properties` signing & final QA matrix) and execute release packaging.
 
 # **4\. Known Deferred Items & Open Blockers**
 
-* **Zero Deferred Design Assets:** All visual, sonic, splash, Android mobile, and Windows desktop UI/UX specs are 100% implemented and visually verified across Dark/Light × EN/FA.  
-* **Pending Real Device Test & Ops Cloud Deploy (No Build Blockers):** M1 (`ed8787b`), M2 (`e9b9b50`), M3 (`6817bf8`), M4 (`a15d551`), and M5 (`3e9a70a`) are on `origin/main`. M6 passes `flutter analyze` (0 issues), `flutter test` (`48/48` tests across M1–M6), live Win32 `azadi_vpn.exe` window mode transition checks (`960×640` <-> `372×560`), high-DPI visual PNG inspection across Dark/Light × FA/EN Desktop & Mobile views, `flutter build windows --release`, `flutter build appbundle --flavor play --release` (`REQUEST_INSTALL_PACKAGES` verified `0`), and `flutter build apk --flavor direct --split-per-abi --release`. Live Android hardware testing, live Cloudflare Pages/Worker deployment (`azadi-vpn-ops`), and elevated Windows `Wintun` traffic capture remain tracked outside local unprivileged build verification.
+* **Live Hardware QA In Progress:** Real Android connection (`libbox` \+ `Aether MASQUE HTTP/2` on filtered Wi-Fi, opening YouTube & Instagram) is verified on physical hardware (`Xiaomi 2201116PG`, Android 13). Founder-observed mobile UI adjustments are queued right after Windows desktop QA and fixes.  
+* **Ops Cloud Deploy Pending:** Live Cloudflare Pages/Worker deployment belongs in private `azadi-vpn-ops`. Remaining release signing and installers belong to Milestone 7 (M7).

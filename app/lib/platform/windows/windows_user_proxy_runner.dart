@@ -23,8 +23,8 @@ class WindowsUserProxyRunner {
   Process? _upstreamProcess;
   Process? _singboxProcess;
   bool _stopping = false;
+  String _preferMasqueVariant = 'quic';
   bool _systemProxyApplied = false;
-  bool _preferMasqueH2 = false;
 
   static String? resolveCoresDirPath() {
     final exeDir = File(Platform.resolvedExecutable).parent;
@@ -102,11 +102,21 @@ class WindowsUserProxyRunner {
     int? verifiedLatencyMs;
 
     if (engine != VpnCoreEngine.emergencyNodes) {
-      final variants = engine == VpnCoreEngine.aetherMasque
-          ? (_preferMasqueH2
-              ? const <String>['h2', 'quic']
-              : const <String>['quic', 'h2'])
-          : const <String>['default'];
+      final hasMasqueIdentity = File(
+        '${workDir.path}${Platform.pathSeparator}aether-masque-masque.toml',
+      ).existsSync();
+      final List<String> variants;
+      if (engine == VpnCoreEngine.aetherMasque) {
+        variants = switch (_preferMasqueVariant) {
+          'h2' => const <String>['h2', 'h2_frag', 'quic'],
+          'h2_frag' when hasMasqueIdentity =>
+            const <String>['h2_frag', 'h2', 'quic'],
+          'h2_frag' => const <String>['h2', 'h2_frag', 'quic'],
+          _ => const <String>['quic', 'h2', 'h2_frag'],
+        };
+      } else {
+        variants = const <String>['default'];
+      }
 
       for (final variant in variants) {
         if (isCancelled()) {
@@ -129,8 +139,9 @@ class WindowsUserProxyRunner {
         }
 
         final variantWaitMs = switch (variant) {
-          'quic' => 13000,
-          'h2' => 24000,
+          'quic' => 11000,
+          'h2' => 19000,
+          'h2_frag' => 21000,
           _ => connectTimeoutMs.clamp(3000, 60000),
         };
 
@@ -157,13 +168,13 @@ class WindowsUserProxyRunner {
         verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
           socksPort: socksPort,
           timeoutMs: variantWaitMs,
-          perAttemptTimeoutMs: probeTimeoutMs.clamp(3500, 6000),
+          perAttemptTimeoutMs: probeTimeoutMs.clamp(3000, 5000),
           isProcessAlive: () => !upstreamExited,
           isCancelled: isCancelled,
         );
         if (verifiedLatencyMs != null && !isCancelled()) {
           if (engine == VpnCoreEngine.aetherMasque) {
-            _preferMasqueH2 = variant == 'h2';
+            _preferMasqueVariant = variant;
           }
           break;
         }
@@ -299,12 +310,16 @@ class WindowsUserProxyRunner {
     switch (engine) {
       case VpnCoreEngine.aetherMasque:
         if (!File(aetherExe).existsSync()) return null;
-        final useH2 = masqueVariant == 'h2';
+        final useH2 = masqueVariant != 'quic';
+        final useFragment = masqueVariant == 'h2_frag';
         return (
           exePath: aetherExe,
           args: <String>[
             '--masque',
-            if (useH2) ...<String>['--h2', '--fragment'],
+            if (useH2) ...<String>[
+              '--h2',
+              if (useFragment) '--fragment',
+            ],
             if (safeCleanEp != null) ...<String>[
               useH2 ? '--h2-peer' : '--peer',
               safeCleanEp,
@@ -314,14 +329,14 @@ class WindowsUserProxyRunner {
             '--noize',
             useH2 ? 'gfw' : 'firewall',
             '--startup-secs',
-            useH2 ? '22' : '9',
+            useH2 ? '17' : '9',
             '--bind',
             '127.0.0.1:$socksPort',
             '--config',
             '${workDir.path}${Platform.pathSeparator}aether-masque.toml',
-            '--quick-reconnect',
+            useFragment ? '--no-quick-reconnect' : '--quick-reconnect',
             '--validate-secs',
-            '5',
+            useH2 ? '8' : '7',
           ],
           env: const <String, String>{},
         );
@@ -343,7 +358,7 @@ class WindowsUserProxyRunner {
             '${workDir.path}${Platform.pathSeparator}aether-wg.toml',
             '--quick-reconnect',
             '--validate-secs',
-            '5',
+            '8',
           ],
           env: const <String, String>{},
         );
@@ -379,6 +394,8 @@ class WindowsUserProxyRunner {
             'AETHER_TOR_PT': ptSpec,
             'AETHER_TOR_PT_DIR': ptDir,
             'AETHER_TOR_BRIDGES': 'auto',
+            'AETHER_TOR_STALL_SECS': '18',
+            'AETHER_TOR_DIRECT_SECS': '30',
           },
         );
 
