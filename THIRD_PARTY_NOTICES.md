@@ -20,9 +20,21 @@ integrated into the **Azadi VPN** client (`AGPL-3.0`).
 * `flutter_svg` (`^2.5.1`) — MIT
 * `audioplayers` (`^6.8.1`) — MIT
 * `intl` (`^0.20.3`) — MIT
+* `tray_manager` (`^0.9.1`) — MIT
+* `win32` (`^6.4.0`) — BSD-3-Clause
+* `ffi` (`^2.2.0`) — BSD-3-Clause
+* `path_provider` (`^2.1.6`) — BSD-3-Clause
 * `flutter_lints` (`^6.0.0`, dev) — MIT
 
 *(VPN core upstream notices — `sing-box`, `Aether`, `psiphon-tunnel-core`, `Tor` / `Lyrebird`, `Wintun`, `hev-socks5-tunnel` — are maintained below as integrated.)*
+
+## Windows Multi-Core VPN Engines (Milestone 4)
+
+* **sing-box (`sing-box.exe`, `v1.14.5`)** — `github.com/SagerNet/sing-box` — GNU General Public License v3.0 (`GPL-3.0`)
+* **Aether (`v2.4.0`, `aether.exe`)** — `github.com/CluvexStudio/Aether` — GNU Affero General Public License v3.0 (`AGPL-3.0`), integrating Cloudflare `Quiche` (`BSD-2-Clause`) and `Arti` Tor client (`MIT`/`Apache-2.0`)
+* **Lyrebird (`pt/lyrebird.exe`, bundled via Aether `v2.4.0`)** — `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird` — `BSD-3-Clause` / `GPL-3.0`
+* **Psiphon (`pt/psiphon-tunnel-core.exe`, bundled via Aether `v2.4.0`)** — `github.com/Psiphon-Labs/psiphon-tunnel-core` — GNU General Public License v3.0 (`GPL-3.0`)
+* **Wintun (`0.14.1`, `wintun.dll`)** — `wintun.net` (WireGuard) — GNU General Public License v2.0 (`GPL-2.0`, WHQL-signed driver)
 
 ## Android Multi-Core VPN Engines (Milestone 3)
 

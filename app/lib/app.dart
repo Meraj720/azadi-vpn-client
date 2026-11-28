@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,7 +10,10 @@ import 'core/audio/audio_service.dart';
 import 'core/audio/sound_effect.dart';
 import 'core/constants/brand_constants.dart';
 import 'core/l10n/app_localizations.dart';
+import 'core/vpn/vpn_controller.dart';
+import 'core/vpn/vpn_state.dart';
 import 'platform/window/window_bridge.dart';
+import 'platform/windows/windows_tray_service.dart';
 import 'ui/icons/azadi_icon.dart';
 import 'ui/icons/azadi_icons.dart';
 import 'ui/screens/m1_home_shell.dart';
@@ -17,7 +23,12 @@ import 'ui/theme/azadi_colors.dart';
 import 'ui/theme/azadi_theme.dart';
 
 class AzadiApp extends ConsumerStatefulWidget {
-  const AzadiApp({super.key});
+  const AzadiApp({
+    super.key,
+    this.startedMinimized = false,
+  });
+
+  final bool startedMinimized;
 
   @override
   ConsumerState<AzadiApp> createState() => _AzadiAppState();
@@ -27,11 +38,89 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   int _selectedTab = 0;
   late bool _showSplash;
   int _splashRunKey = 0;
+  WindowsTrayService? _trayService;
+  ProviderSubscription<VpnSessionState>? _vpnSub;
+  ProviderSubscription<AppSettings>? _settingsSub;
 
   @override
   void initState() {
     super.initState();
-    _showSplash = !ref.read(settingsProvider).skipSplashScreen;
+    final initialSettings = ref.read(settingsProvider);
+    _showSplash =
+        !widget.startedMinimized && !initialSettings.skipSplashScreen;
+
+    _initDesktopAndAutoConnect(initialSettings);
+  }
+
+  void _initDesktopAndAutoConnect(AppSettings initialSettings) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      final windowBridge = ref.read(windowBridgeProvider);
+      final tray = WindowsTrayService(
+        windowBridge: windowBridge,
+        onPrimaryAction: () =>
+            ref.read(vpnControllerProvider.notifier).handlePrimaryTap(),
+        onSelectMode: (mode) =>
+            ref.read(settingsProvider.notifier).setWindowsConnectionMode(mode),
+        onQuitRequested: _handleQuitFromTray,
+      );
+      _trayService = tray;
+
+      unawaited(
+        tray.initialize(
+          initialVpnState: ref.read(vpnControllerProvider),
+          initialSettings: initialSettings,
+        ),
+      );
+
+      _vpnSub = ref.listenManual<VpnSessionState>(
+        vpnControllerProvider,
+        (prev, next) {
+          unawaited(
+            tray.updateState(
+              vpnState: next,
+              settings: ref.read(settingsProvider),
+            ),
+          );
+        },
+      );
+
+      _settingsSub = ref.listenManual<AppSettings>(
+        settingsProvider,
+        (prev, next) {
+          unawaited(
+            tray.updateState(
+              vpnState: ref.read(vpnControllerProvider),
+              settings: next,
+            ),
+          );
+        },
+      );
+    }
+
+    if (initialSettings.autoConnectOnLaunch &&
+        ref.read(vpnEngineAdapterProvider).isConfigured &&
+        (defaultTargetPlatform != TargetPlatform.android ||
+            initialSettings.vpnDisclosureAccepted)) {
+      Future<void>.microtask(() {
+        if (!mounted) return;
+        unawaited(ref.read(vpnControllerProvider.notifier).handlePrimaryTap());
+      });
+    }
+  }
+
+  Future<void> _handleQuitFromTray() async {
+    await ref.read(vpnControllerProvider.notifier).disconnect();
+    await _trayService?.dispose();
+    _trayService = null;
+    await ref.read(windowBridgeProvider).quitApp();
+  }
+
+  @override
+  void dispose() {
+    _vpnSub?.close();
+    _settingsSub?.close();
+    unawaited(_trayService?.dispose());
+    super.dispose();
   }
 
   Future<void> _replaySplash() async {

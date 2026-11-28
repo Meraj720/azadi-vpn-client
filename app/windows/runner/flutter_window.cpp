@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -23,6 +24,25 @@
 #endif
 
 namespace {
+
+constexpr const wchar_t kPersonalizeSubKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+constexpr const wchar_t kRunSubKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr const wchar_t kStartupValueName[] = L"AzadiVPN";
+constexpr const wchar_t kMainWindowProp[] = L"AzadiVpnMainWindow";
+
+bool ReadTaskbarLightThemeFromRegistry() {
+  DWORD value = 0;
+  DWORD size = sizeof(value);
+  const LSTATUS status = ::RegGetValueW(
+      HKEY_CURRENT_USER, kPersonalizeSubKey, L"SystemUsesLightTheme",
+      RRF_RT_REG_DWORD, nullptr, &value, &size);
+  if (status != ERROR_SUCCESS) {
+    return false;
+  }
+  return value != 0;
+}
 
 bool IsSystemAudioMuted() {
   IMMDeviceEnumerator* enumerator = nullptr;
@@ -86,8 +106,11 @@ bool ShouldAllowWindowsUiAudio() {
 
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool start_minimized, UINT restore_message_id)
+    : project_(project),
+      start_minimized_(start_minimized),
+      restore_message_id_(restore_message_id) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -96,8 +119,14 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
-  RECT frame = GetClientArea();
+  HWND hwnd = GetHandle();
+  if (hwnd != nullptr) {
+    ::SetPropW(hwnd, kMainWindowProp, reinterpret_cast<HANDLE>(1));
+  }
 
+  last_taskbar_light_ = ReadTaskbarLightThemeFromRegistry();
+
+  RECT frame = GetClientArea();
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
@@ -109,8 +138,10 @@ bool FlutterWindow::OnCreate() {
   ApplyWindowMode(false);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (!start_minimized_) {
+      this->Show();
+    }
   });
 
   flutter_controller_->ForceRedraw();
@@ -146,14 +177,64 @@ void FlutterWindow::SetupWindowChannel() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
-        if (call.method_name() == "setSplashFloatingCard") {
+        const auto& method = call.method_name();
+        if (method == "setSplashFloatingCard") {
           ApplyWindowMode(true);
           result->Success();
           return;
         }
-        if (call.method_name() == "setMainWindow") {
+        if (method == "setMainWindow") {
           ApplyWindowMode(false);
           result->Success();
+          return;
+        }
+        if (method == "showWindow") {
+          RestoreAndFocusWindow();
+          result->Success();
+          return;
+        }
+        if (method == "hideToTray") {
+          HideWindowToTray();
+          result->Success();
+          return;
+        }
+        if (method == "quitApp") {
+          allow_quit_ = true;
+          result->Success();
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+          }
+          return;
+        }
+        if (method == "isStartedMinimized") {
+          result->Success(flutter::EncodableValue(start_minimized_));
+          return;
+        }
+        if (method == "isTaskbarLightTheme") {
+          last_taskbar_light_ = ReadTaskbarLightThemeFromRegistry();
+          result->Success(flutter::EncodableValue(last_taskbar_light_));
+          return;
+        }
+        if (method == "getLaunchOnStartup") {
+          result->Success(flutter::EncodableValue(GetLaunchOnStartup()));
+          return;
+        }
+        if (method == "setLaunchOnStartup") {
+          bool enabled = false;
+          if (call.arguments() != nullptr) {
+            if (const auto* map =
+                    std::get_if<flutter::EncodableMap>(call.arguments())) {
+              const auto it = map->find(flutter::EncodableValue("enabled"));
+              if (it != map->end()) {
+                if (const auto* val = std::get_if<bool>(&it->second)) {
+                  enabled = *val;
+                }
+              }
+            }
+          }
+          const bool ok = SetLaunchOnStartup(enabled);
+          result->Success(flutter::EncodableValue(ok));
           return;
         }
         result->NotImplemented();
@@ -214,7 +295,90 @@ void FlutterWindow::ApplyWindowMode(bool floating_card) {
   }
 }
 
+void FlutterWindow::RestoreAndFocusWindow() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  if (is_floating_card_) {
+    ApplyWindowMode(false);
+  }
+  ::ShowWindow(hwnd, SW_SHOW);
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  }
+  ::SetForegroundWindow(hwnd);
+  ::SetActiveWindow(hwnd);
+  if (flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+}
+
+void FlutterWindow::HideWindowToTray() {
+  HWND hwnd = GetHandle();
+  if (hwnd != nullptr) {
+    ::ShowWindow(hwnd, SW_HIDE);
+  }
+}
+
+void FlutterWindow::NotifyTaskbarThemeIfChanged(bool force_emit) {
+  const bool light = ReadTaskbarLightThemeFromRegistry();
+  if (!force_emit && light == last_taskbar_light_) {
+    return;
+  }
+  last_taskbar_light_ = light;
+  if (window_channel_) {
+    window_channel_->InvokeMethod(
+        "onTaskbarThemeChanged",
+        std::make_unique<flutter::EncodableValue>(light));
+  }
+}
+
+bool FlutterWindow::GetLaunchOnStartup() const {
+  DWORD size = 0;
+  const LSTATUS status = ::RegGetValueW(
+      HKEY_CURRENT_USER, kRunSubKey, kStartupValueName, RRF_RT_REG_SZ, nullptr,
+      nullptr, &size);
+  return status == ERROR_SUCCESS && size > sizeof(wchar_t);
+}
+
+bool FlutterWindow::SetLaunchOnStartup(bool enabled) const {
+  HKEY key = nullptr;
+  const LSTATUS open_res = ::RegOpenKeyExW(HKEY_CURRENT_USER, kRunSubKey, 0,
+                                           KEY_SET_VALUE, &key);
+  if (open_res != ERROR_SUCCESS) {
+    return false;
+  }
+
+  LSTATUS op_res = ERROR_SUCCESS;
+  if (enabled) {
+    wchar_t exe_path[MAX_PATH] = {};
+    const DWORD len = ::GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    if (len == 0) {
+      ::RegCloseKey(key);
+      return false;
+    }
+    const std::wstring cmd =
+        L"\"" + std::wstring(exe_path, len) + L"\" --minimized";
+    const DWORD bytes =
+        static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t));
+    op_res = ::RegSetValueExW(key, kStartupValueName, 0, REG_SZ,
+                              reinterpret_cast<const BYTE*>(cmd.c_str()),
+                              bytes);
+  } else {
+    op_res = ::RegDeleteValueW(key, kStartupValueName);
+    if (op_res == ERROR_FILE_NOT_FOUND) {
+      op_res = ERROR_SUCCESS;
+    }
+  }
+
+  ::RegCloseKey(key);
+  return op_res == ERROR_SUCCESS;
+}
+
 void FlutterWindow::OnDestroy() {
+  HWND hwnd = GetHandle();
+  if (hwnd != nullptr) {
+    ::RemovePropW(hwnd, kMainWindowProp);
+  }
   window_channel_.reset();
   audio_channel_.reset();
   if (flutter_controller_) {
@@ -228,6 +392,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (restore_message_id_ != 0 && message == restore_message_id_) {
+    RestoreAndFocusWindow();
+    return 0;
+  }
+
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -238,8 +407,38 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_CLOSE:
+      if (!allow_quit_) {
+        HideWindowToTray();
+        return 0;
+      }
+      break;
+
+    case WM_ENDSESSION:
+      if (wparam == TRUE) {
+        allow_quit_ = true;
+      }
+      break;
+
+    case WM_SETTINGCHANGE:
+      if (lparam == 0 ||
+          (reinterpret_cast<ULONG_PTR>(reinterpret_cast<const void*>(lparam)) >
+               0xFFFF &&
+           ::wcscmp(reinterpret_cast<const wchar_t*>(lparam),
+                    L"ImmersiveColorSet") == 0)) {
+        NotifyTaskbarThemeIfChanged(false);
+      }
+      break;
+
+    case WM_THEMECHANGED:
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+      NotifyTaskbarThemeIfChanged(false);
+      break;
+
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

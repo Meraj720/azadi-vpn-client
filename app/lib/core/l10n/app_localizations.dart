@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @milestoneBadge.
   ///
   /// In en, this message translates to:
-  /// **'Milestone 2 Motion & State'**
+  /// **'Milestone 4 — Windows & Android VPN'**
   String get milestoneBadge;
 
   /// No description provided for @navHome.
@@ -307,6 +307,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open Android VPN Settings'**
   String get openSystemVpnSettings;
+
+  /// No description provided for @windowsConnectionModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows Connection Mode'**
+  String get windowsConnectionModeTitle;
+
+  /// No description provided for @windowsConnectionModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN captures all device apps; System & Local Proxy work without administrator privileges'**
+  String get windowsConnectionModeSubtitle;
+
+  /// No description provided for @windowsModeTun.
+  ///
+  /// In en, this message translates to:
+  /// **'TUN (All Traffic)'**
+  String get windowsModeTun;
+
+  /// No description provided for @windowsModeSystemProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'System Proxy'**
+  String get windowsModeSystemProxy;
+
+  /// No description provided for @windowsModeLocalProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Proxy (:10808)'**
+  String get windowsModeLocalProxy;
+
+  /// No description provided for @windowsServiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Background Tunnel Service'**
+  String get windowsServiceTitle;
+
+  /// No description provided for @windowsServiceInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed (Zero daily UAC prompts)'**
+  String get windowsServiceInstalled;
+
+  /// No description provided for @windowsServiceNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed (UAC needed once per TUN start or install permanently)'**
+  String get windowsServiceNotInstalled;
+
+  /// No description provided for @windowsServiceInstallBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Service'**
+  String get windowsServiceInstallBtn;
+
+  /// No description provided for @windowsServiceUninstallBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall Service'**
+  String get windowsServiceUninstallBtn;
+
+  /// No description provided for @launchOnStartupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch on Windows Startup'**
+  String get launchOnStartupTitle;
+
+  /// No description provided for @launchOnStartupSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Azadi VPN minimized in the System Tray when you sign in'**
+  String get launchOnStartupSubtitle;
+
+  /// No description provided for @autoConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Connect on Launch'**
+  String get autoConnectTitle;
+
+  /// No description provided for @autoConnectSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Establish the encrypted tunnel automatically when Azadi VPN opens'**
+  String get autoConnectSubtitle;
 
   /// No description provided for @connectButtonConnectSemantic.
   ///

@@ -29,6 +29,35 @@ abstract final class AssetPaths {
   static const String trayLightConnected = 'assets/tray/tray-light-connected.svg';
   static const String trayLightError = 'assets/tray/tray-light-error.svg';
 
+  // Rasterized PNG/ICO Windows Tray Icons rendered from assets/tray/*.svg
+  static const String trayPngDarkIdle = 'assets/tray/png/tray_idle.png';
+  static const String trayPngDarkConnecting =
+      'assets/tray/png/tray_connecting.png';
+  static const String trayPngDarkConnected =
+      'assets/tray/png/tray_connected.png';
+  static const String trayPngDarkError = 'assets/tray/png/tray_error.png';
+  static const String trayPngLightIdle = 'assets/tray/png/tray_light_idle.png';
+  static const String trayPngLightConnecting =
+      'assets/tray/png/tray_light_connecting.png';
+  static const String trayPngLightConnected =
+      'assets/tray/png/tray_light_connected.png';
+  static const String trayPngLightError =
+      'assets/tray/png/tray_light_error.png';
+  static const String trayIcoDarkIdle = 'assets/tray/ico/tray_idle.ico';
+  static const String trayIcoDarkConnecting =
+      'assets/tray/ico/tray_connecting.ico';
+  static const String trayIcoDarkConnected =
+      'assets/tray/ico/tray_connected.ico';
+  static const String trayIcoDarkError = 'assets/tray/ico/tray_error.ico';
+  static const String trayIcoLightIdle =
+      'assets/tray/ico/tray_light_idle.ico';
+  static const String trayIcoLightConnecting =
+      'assets/tray/ico/tray_light_connecting.ico';
+  static const String trayIcoLightConnected =
+      'assets/tray/ico/tray_light_connected.ico';
+  static const String trayIcoLightError =
+      'assets/tray/ico/tray_light_error.ico';
+
   // Fonts
   static const String interVariableFont =
       'assets/fonts/inter/Inter-VariableFont_opsz,wght.ttf';

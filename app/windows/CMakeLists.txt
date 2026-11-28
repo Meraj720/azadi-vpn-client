@@ -51,6 +51,7 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
+add_subdirectory("service")
 
 
 # Generated plugin build rules, which manage building the plugins and adding
@@ -74,6 +75,22 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
+install(TARGETS AzadiVpnService RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cores")
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/cores"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime
+    PATTERN "LICENSES" EXCLUDE)
+endif()
+
+set(AZADI_RULES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/assets/rules")
+if(EXISTS "${AZADI_RULES_DIR}")
+  install(DIRECTORY "${AZADI_RULES_DIR}"
+    DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+    COMPONENT Runtime)
+endif()
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)

@@ -17,6 +17,9 @@ class LocalCoreProcessManager(private val context: Context) {
     private val processLock = Any()
     private var activeProcess: Process? = null
 
+    @Volatile
+    private var preferMasqueH2: Boolean = false
+
     private val workRoot: File
         get() = File(context.filesDir, "vpn_cores").apply { mkdirs() }
 
@@ -38,6 +41,44 @@ class LocalCoreProcessManager(private val context: Context) {
         socksPort: Int,
         torBridges: List<String>,
         connectTimeoutMs: Int,
+        probeTimeoutMs: Int,
+        isCancelled: () -> Boolean,
+    ): Int? {
+        if (engineKey == "aether_masque") {
+            val order = if (preferMasqueH2) listOf("h2", "quic") else listOf("quic", "h2")
+            for (variant in order) {
+                if (isCancelled()) return null
+                val latency = startSingleAttempt(
+                    engineKey = if (variant == "h2") "aether_masque_h2" else "aether_masque_quic",
+                    socksPort = socksPort,
+                    torBridges = torBridges,
+                    waitTimeoutMs = if (variant == "h2") 24000 else 13000,
+                    probeTimeoutMs = probeTimeoutMs,
+                    isCancelled = isCancelled,
+                )
+                if (latency != null) {
+                    preferMasqueH2 = (variant == "h2")
+                    return latency
+                }
+            }
+            return null
+        }
+
+        return startSingleAttempt(
+            engineKey = engineKey,
+            socksPort = socksPort,
+            torBridges = torBridges,
+            waitTimeoutMs = connectTimeoutMs.coerceIn(3000, 60000),
+            probeTimeoutMs = probeTimeoutMs,
+            isCancelled = isCancelled,
+        )
+    }
+
+    private fun startSingleAttempt(
+        engineKey: String,
+        socksPort: Int,
+        torBridges: List<String>,
+        waitTimeoutMs: Int,
         probeTimeoutMs: Int,
         isCancelled: () -> Boolean,
     ): Int? {
@@ -80,22 +121,12 @@ class LocalCoreProcessManager(private val context: Context) {
             start()
         }
 
-        val portReady = HealthProber.waitForTcpPort(
+        val latencyMs = HealthProber.waitForSocks5Ready(
             host = "127.0.0.1",
             port = socksPort,
-            timeoutMs = connectTimeoutMs.coerceAtMost(6000),
+            timeoutMs = waitTimeoutMs,
+            perAttemptTimeoutMs = probeTimeoutMs.coerceIn(3500, 6000),
             isProcessAlive = { isProcessAlive(proc) },
-            isCancelled = isCancelled,
-        )
-        if (!portReady || isCancelled()) {
-            stopActiveProcess()
-            return null
-        }
-
-        val latencyMs = HealthProber.probeViaSocks5(
-            host = "127.0.0.1",
-            port = socksPort,
-            timeoutMs = probeTimeoutMs.coerceAtLeast(4000),
             isCancelled = isCancelled,
         )
         if (latencyMs == null || isCancelled() || !isProcessAlive(proc)) {
@@ -144,22 +175,33 @@ class LocalCoreProcessManager(private val context: Context) {
         torBridges: List<String>,
     ): Pair<List<String>, Map<String, String>>? {
         return when (engineKey) {
-            "aether_masque" -> {
+            "aether_masque_quic", "aether_masque_h2" -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
                     return null
                 }
                 val configToml = File(workRoot, "aether-masque.toml")
-                val cmd = listOf(
-                    binaryFile("libaether.so").absolutePath,
-                    "--masque",
-                    "-4",
-                    "--scan", "balanced",
-                    "--noize", "firewall",
-                    "--bind", "127.0.0.1:$socksPort",
-                    "--config", configToml.absolutePath,
-                    "--quick-reconnect",
-                    "--no-data-check",
-                )
+                val useH2 = engineKey == "aether_masque_h2"
+                val cmd = buildList {
+                    add(binaryFile("libaether.so").absolutePath)
+                    add("--masque")
+                    if (useH2) {
+                        add("--h2")
+                        add("--fragment")
+                    }
+                    add("-4")
+                    add("--turbo")
+                    add("--noize")
+                    add(if (useH2) "gfw" else "firewall")
+                    add("--startup-secs")
+                    add(if (useH2) "22" else "9")
+                    add("--bind")
+                    add("127.0.0.1:$socksPort")
+                    add("--config")
+                    add(configToml.absolutePath)
+                    add("--quick-reconnect")
+                    add("--validate-secs")
+                    add("5")
+                }
                 cmd to emptyMap()
             }
 
@@ -172,12 +214,12 @@ class LocalCoreProcessManager(private val context: Context) {
                     binaryFile("libaether.so").absolutePath,
                     "--wg",
                     "-4",
-                    "--scan", "balanced",
+                    "--turbo",
                     "--noize", "balanced",
                     "--bind", "127.0.0.1:$socksPort",
                     "--config", configToml.absolutePath,
                     "--quick-reconnect",
-                    "--no-data-check",
+                    "--validate-secs", "5",
                 )
                 cmd to emptyMap()
             }

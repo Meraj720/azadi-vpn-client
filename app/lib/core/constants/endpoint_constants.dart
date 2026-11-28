@@ -16,11 +16,11 @@ abstract final class EndpointConstants {
   ];
 
   /// Per-transport handshake + 204 probe budgets (ms).
-  static const int aetherConnectTimeoutMs = 15000;
-  static const int psiphonConnectTimeoutMs = 20000;
+  static const int aetherConnectTimeoutMs = 36000;
+  static const int psiphonConnectTimeoutMs = 25000;
   static const int torConnectTimeoutMs = 45000;
   static const int emergencyConnectTimeoutMs = 10000;
-  static const int healthProbeTimeoutMs = 7000;
+  static const int healthProbeTimeoutMs = 8000;
 
   /// Canonical Stage 1 fallback chain order matching docs/04 Section 2.1 & 5.
   static const List<String> defaultEnginePriority = <String>[
@@ -39,6 +39,9 @@ abstract final class EndpointConstants {
   static const int aetherSocksPort = 18190;
   static const int psiphonSocksPort = 18210;
   static const int torSocksPort = 18200;
+
+  /// Windows mixed (HTTP CONNECT + SOCKS5) inbound port for System/Local Proxy modes.
+  static const int windowsMixedProxyPort = 10808;
 
   /// Public open-source built-in Tor Project bridge lines (`obfs4`, `Snowflake`,
   /// `meek_lite`) verified against Tor Browser & Aether v2.4.0 built-in defaults.

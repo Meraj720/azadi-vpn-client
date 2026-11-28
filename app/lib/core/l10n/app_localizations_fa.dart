@@ -19,7 +19,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get statusBadge => 'بدون ثبت لاگ • متن‌باز';
 
   @override
-  String get milestoneBadge => 'فاز ۲ — دکمه اتصال و اسپلش';
+  String get milestoneBadge => 'فاز ۴ — موتور VPN ویندوز و اندروید';
 
   @override
   String get navHome => 'خانه';
@@ -122,6 +122,52 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get openSystemVpnSettings => 'باز کردن تنظیمات VPN اندروید';
+
+  @override
+  String get windowsConnectionModeTitle => 'حالت اتصال در ویندوز';
+
+  @override
+  String get windowsConnectionModeSubtitle =>
+      'حالت TUN کل ترافیک سیستم را هدایت می‌کند؛ حالت‌های Proxy بدون دسترسی ادمین کار می‌کنند';
+
+  @override
+  String get windowsModeTun => 'TUN (پیش‌فرض)';
+
+  @override
+  String get windowsModeSystemProxy => 'System Proxy';
+
+  @override
+  String get windowsModeLocalProxy => 'Local Proxy (:10808)';
+
+  @override
+  String get windowsServiceTitle => 'سرویس پس‌زمینه تونل';
+
+  @override
+  String get windowsServiceInstalled => 'نصب‌شده (بدون پنجره UAC روزانه)';
+
+  @override
+  String get windowsServiceNotInstalled =>
+      'نصب‌نشده (نیاز به تأیید ادمین هنگام شروع TUN یا نصب یک‌باره)';
+
+  @override
+  String get windowsServiceInstallBtn => 'نصب یک‌بار سرویس';
+
+  @override
+  String get windowsServiceUninstallBtn => 'حذف سرویس';
+
+  @override
+  String get launchOnStartupTitle => 'اجرا هنگام روشن شدن ویندوز';
+
+  @override
+  String get launchOnStartupSubtitle =>
+      'اجرای خودکار و بی‌صدا در System Tray هنگام ورود به ویندوز';
+
+  @override
+  String get autoConnectTitle => 'اتصال خودکار هنگام باز شدن برنامه';
+
+  @override
+  String get autoConnectSubtitle =>
+      'برقراری خودکار تونل رمزنگاری‌شده بلافاصله پس از اجرای Azadi VPN';
 
   @override
   String get connectButtonConnectSemantic => 'اتصال به Azadi VPN';

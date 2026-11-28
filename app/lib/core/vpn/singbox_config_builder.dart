@@ -73,6 +73,13 @@ class EmergencyRescueNode {
   }
 }
 
+/// Capture mode used by `sing-box` inbound on Windows / Android.
+enum SingBoxInboundMode {
+  tun,
+  systemProxy,
+  localProxy,
+}
+
 /// Parameters required to build a leak-free `sing-box` 1.14+ configuration.
 class SingBoxConfigInput {
   const SingBoxConfigInput({
@@ -85,6 +92,11 @@ class SingBoxConfigInput {
     this.allowIpv6 = false,
     this.mtu = 1280,
     this.debugLogging = false,
+    this.inboundMode = SingBoxInboundMode.tun,
+    this.localProxyPort = 10808,
+    this.tunInterfaceName,
+    this.strictRoute = false,
+    this.processNamesBypass = const <String>[],
   });
 
   final String socksHost;
@@ -96,6 +108,11 @@ class SingBoxConfigInput {
   final bool allowIpv6;
   final int mtu;
   final bool debugLogging;
+  final SingBoxInboundMode inboundMode;
+  final int localProxyPort;
+  final String? tunInterfaceName;
+  final bool strictRoute;
+  final List<String> processNamesBypass;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -154,6 +171,11 @@ abstract final class SingBoxConfigBuilder {
     final routeRules = <Map<String, Object?>>[
       <String, Object?>{'action': 'sniff'},
       <String, Object?>{'protocol': 'dns', 'action': 'hijack-dns'},
+      if (input.processNamesBypass.isNotEmpty)
+        <String, Object?>{
+          'process_name': input.processNamesBypass,
+          'outbound': 'direct',
+        },
       if (!input.allowIpv6)
         <String, Object?>{
           'ip_version': 6,
@@ -169,6 +191,35 @@ abstract final class SingBoxConfigBuilder {
           'outbound': 'direct',
         },
     ];
+
+    final Map<String, Object?> inboundConfig = switch (input.inboundMode) {
+      SingBoxInboundMode.tun => <String, Object?>{
+          'type': 'tun',
+          'tag': 'tun-in',
+          if (input.tunInterfaceName != null &&
+              input.tunInterfaceName!.isNotEmpty)
+            'interface_name': input.tunInterfaceName,
+          'address': tunAddresses,
+          'mtu': safeMtu,
+          'auto_route': true,
+          'strict_route': input.strictRoute,
+          'stack': 'gvisor',
+        },
+      SingBoxInboundMode.systemProxy => <String, Object?>{
+          'type': 'mixed',
+          'tag': 'mixed-in',
+          'listen': '127.0.0.1',
+          'listen_port': input.localProxyPort.clamp(1024, 65535),
+          'set_system_proxy': true,
+        },
+      SingBoxInboundMode.localProxy => <String, Object?>{
+          'type': 'mixed',
+          'tag': 'mixed-in',
+          'listen': '127.0.0.1',
+          'listen_port': input.localProxyPort.clamp(1024, 65535),
+          'set_system_proxy': false,
+        },
+    };
 
     final routeConfig = <String, Object?>{
       'auto_detect_interface': true,
@@ -205,15 +256,7 @@ abstract final class SingBoxConfigBuilder {
         'strategy': input.allowIpv6 ? 'prefer_ipv4' : 'ipv4_only',
       },
       'inbounds': <Map<String, Object?>>[
-        <String, Object?>{
-          'type': 'tun',
-          'tag': 'tun-in',
-          'address': tunAddresses,
-          'mtu': safeMtu,
-          'auto_route': true,
-          'strict_route': false,
-          'stack': 'gvisor',
-        },
+        inboundConfig,
       ],
       'outbounds': <Map<String, Object?>>[
         primaryOutbound,

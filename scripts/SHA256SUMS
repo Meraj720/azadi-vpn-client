@@ -17,3 +17,8 @@ ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9  app/android/ap
 719bf754d197ecb2b320e6251ace79109dc1972c6675206950bf8cb5a55f03ca  app/android/app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
 9792afeaeb01c929d0d8009f456b1b983fd84352ff4267ae5ac0991b4005ed3d  app/android/app/src/main/assets/rules/geoip-ir.srs
 59ad4f15d78b27017315da1de79ebb3250ad1ba7a870b2424319285f7864cbe0  app/android/app/src/main/assets/rules/geosite-ir.srs
+edff63565f767b921c5a07497a5793a9ed39f3837aef0db63f79eaed66ac32a4  app/windows/cores/sing-box.exe
+873c855b5ea9a4463ffc40f0e735c6e78ee3a87047ff5c4b4aa8004a223bf608  app/windows/cores/aether.exe
+7ccde802e4b9e9967255a63ae51cefb72418f99f15cdd7d50f8f4cb96e1105c7  app/windows/cores/pt/lyrebird.exe
+a6fc6094e169b61eed5fb51f7267a8ee2c648765c3e1c9a6cd88affe63ab4f29  app/windows/cores/pt/psiphon-tunnel-core.exe
+e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce  app/windows/cores/wintun.dll

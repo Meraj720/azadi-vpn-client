@@ -17,6 +17,10 @@ dependencies:
   flutter_svg: ^2.5.1
   audioplayers: ^6.8.1
   intl: ^0.20.3
+  tray_manager: ^0.9.1
+  win32: ^6.4.0
+  ffi: ^2.2.0
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -30,6 +34,8 @@ flutter:
   assets:
     - assets/icons/
     - assets/tray/
+    - assets/tray/png/
+    - assets/tray/ico/
     - assets/wordmarks/
     - assets/lockups/
     - assets/fonts/iranyekan/

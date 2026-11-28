@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_settings.dart';
 
-/// Persists non-sensitive UI and audio preferences locally on device.
+/// Persists non-sensitive UI, audio, and connection preferences locally on device.
 class SettingsRepository {
   SettingsRepository(this._prefs);
 
@@ -19,6 +19,9 @@ class SettingsRepository {
   static const String _keySkipSplashScreen = 'appearance.skipSplashScreen';
   static const String _keySmartRouteEnabled = 'vpn.smartRouteEnabled';
   static const String _keyVpnDisclosureAccepted = 'vpn.disclosureAccepted';
+  static const String _keyWindowsConnectionMode = 'windows.connectionMode';
+  static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
+  static const String _keyAutoConnectOnLaunch = 'vpn.autoConnectOnLaunch';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -36,6 +39,13 @@ class SettingsRepository {
         ? WindowsSplashMode.floatingCard
         : WindowsSplashMode.inWindowSeamless;
 
+    final connModeString = _prefs.getString(_keyWindowsConnectionMode);
+    final windowsConnectionMode = switch (connModeString) {
+      'system-proxy' => WindowsConnectionMode.systemProxy,
+      'local-proxy' => WindowsConnectionMode.localProxy,
+      _ => WindowsConnectionMode.tun,
+    };
+
     return AppSettings(
       themeMode: themeMode,
       localeCode: normalizedLocale,
@@ -47,6 +57,9 @@ class SettingsRepository {
       skipSplashScreen: _prefs.getBool(_keySkipSplashScreen) ?? false,
       smartRouteEnabled: _prefs.getBool(_keySmartRouteEnabled) ?? true,
       vpnDisclosureAccepted: _prefs.getBool(_keyVpnDisclosureAccepted) ?? false,
+      windowsConnectionMode: windowsConnectionMode,
+      launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
+      autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
     );
   }
 
@@ -93,5 +106,22 @@ class SettingsRepository {
 
   Future<void> saveVpnDisclosureAccepted(bool accepted) async {
     await _prefs.setBool(_keyVpnDisclosureAccepted, accepted);
+  }
+
+  Future<void> saveWindowsConnectionMode(WindowsConnectionMode mode) async {
+    final value = switch (mode) {
+      WindowsConnectionMode.tun => 'tun',
+      WindowsConnectionMode.systemProxy => 'system-proxy',
+      WindowsConnectionMode.localProxy => 'local-proxy',
+    };
+    await _prefs.setString(_keyWindowsConnectionMode, value);
+  }
+
+  Future<void> saveLaunchOnStartup(bool enabled) async {
+    await _prefs.setBool(_keyLaunchOnStartup, enabled);
+  }
+
+  Future<void> saveAutoConnectOnLaunch(bool enabled) async {
+    await _prefs.setBool(_keyAutoConnectOnLaunch, enabled);
   }
 }

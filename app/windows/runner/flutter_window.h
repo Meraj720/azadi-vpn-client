@@ -10,10 +10,12 @@
 
 #include "win32_window.h"
 
-// A window that hosts the Azadi VPN Flutter view and platform method channels.
+// Hosts the Azadi VPN Flutter view, splash sizing, tray hide/restore behavior,
+// taskbar theme change events, startup registry toggle, and audio cues.
 class FlutterWindow : public Win32Window {
  public:
-  explicit FlutterWindow(const flutter::DartProject& project);
+  FlutterWindow(const flutter::DartProject& project, bool start_minimized,
+                UINT restore_message_id);
   virtual ~FlutterWindow();
 
  protected:
@@ -26,12 +28,21 @@ class FlutterWindow : public Win32Window {
   void SetupAudioChannel();
   void SetupWindowChannel();
   void ApplyWindowMode(bool floating_card);
+  void RestoreAndFocusWindow();
+  void HideWindowToTray();
+  void NotifyTaskbarThemeIfChanged(bool force_emit);
+  bool GetLaunchOnStartup() const;
+  bool SetLaunchOnStartup(bool enabled) const;
 
   flutter::DartProject project_;
+  bool start_minimized_ = false;
+  UINT restore_message_id_ = 0;
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   bool is_floating_card_ = false;
+  bool allow_quit_ = false;
+  bool last_taskbar_light_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

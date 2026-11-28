@@ -97,6 +97,11 @@ class CoreOrchestrator {
     required CoreTransportStarter startTransport,
     void Function(VpnCoreEngine engine)? onAttemptingEngine,
     List<String>? customPriorityKeys,
+    SingBoxInboundMode inboundMode = SingBoxInboundMode.tun,
+    int localProxyPort = EndpointConstants.windowsMixedProxyPort,
+    String? tunInterfaceName,
+    bool strictRoute = false,
+    List<String> processNamesBypass = const <String>[],
   }) async {
     _cancelled = false;
 
@@ -157,6 +162,11 @@ class CoreOrchestrator {
           geositeIrRulePath: geositeIrRulePath,
           allowIpv6: false,
           mtu: engine.defaultMtu,
+          inboundMode: inboundMode,
+          localProxyPort: localProxyPort,
+          tunInterfaceName: tunInterfaceName,
+          strictRoute: strictRoute,
+          processNamesBypass: processNamesBypass,
         ),
       );
 

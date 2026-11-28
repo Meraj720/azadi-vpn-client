@@ -19,7 +19,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusBadge => 'No-Logs • Open Source';
 
   @override
-  String get milestoneBadge => 'Milestone 2 Motion & State';
+  String get milestoneBadge => 'Milestone 4 — Windows & Android VPN';
 
   @override
   String get navHome => 'Home';
@@ -122,6 +122,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openSystemVpnSettings => 'Open Android VPN Settings';
+
+  @override
+  String get windowsConnectionModeTitle => 'Windows Connection Mode';
+
+  @override
+  String get windowsConnectionModeSubtitle =>
+      'TUN captures all device apps; System & Local Proxy work without administrator privileges';
+
+  @override
+  String get windowsModeTun => 'TUN (All Traffic)';
+
+  @override
+  String get windowsModeSystemProxy => 'System Proxy';
+
+  @override
+  String get windowsModeLocalProxy => 'Local Proxy (:10808)';
+
+  @override
+  String get windowsServiceTitle => 'Background Tunnel Service';
+
+  @override
+  String get windowsServiceInstalled => 'Installed (Zero daily UAC prompts)';
+
+  @override
+  String get windowsServiceNotInstalled =>
+      'Not installed (UAC needed once per TUN start or install permanently)';
+
+  @override
+  String get windowsServiceInstallBtn => 'Install Service';
+
+  @override
+  String get windowsServiceUninstallBtn => 'Uninstall Service';
+
+  @override
+  String get launchOnStartupTitle => 'Launch on Windows Startup';
+
+  @override
+  String get launchOnStartupSubtitle =>
+      'Start Azadi VPN minimized in the System Tray when you sign in';
+
+  @override
+  String get autoConnectTitle => 'Auto-Connect on Launch';
+
+  @override
+  String get autoConnectSubtitle =>
+      'Establish the encrypted tunnel automatically when Azadi VPN opens';
 
   @override
   String get connectButtonConnectSemantic => 'Connect to Azadi VPN';

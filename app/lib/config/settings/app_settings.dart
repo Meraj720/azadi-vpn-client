@@ -7,6 +7,13 @@ enum WindowsSplashMode {
   floatingCard,
 }
 
+/// Windows connection modes supported via `sing-box` (`docs/02` §12.1 & `docs/04`).
+enum WindowsConnectionMode {
+  tun,
+  systemProxy,
+  localProxy,
+}
+
 /// Local-only persisted user settings for Azadi VPN.
 ///
 /// Strictly device-local (per `docs/05-security-privacy-threat-model.md`).
@@ -22,6 +29,9 @@ class AppSettings {
     this.skipSplashScreen = false,
     this.smartRouteEnabled = true,
     this.vpnDisclosureAccepted = false,
+    this.windowsConnectionMode = WindowsConnectionMode.tun,
+    this.launchOnStartup = false,
+    this.autoConnectOnLaunch = false,
   });
 
   final ThemeMode themeMode;
@@ -48,6 +58,15 @@ class AppSettings {
   /// Tracks explicit acceptance of the Google Play prominent VPN disclosure.
   final bool vpnDisclosureAccepted;
 
+  /// Windows traffic capture mode: TUN (default), System Proxy, or Local Proxy.
+  final WindowsConnectionMode windowsConnectionMode;
+
+  /// Registers `AzadiVPN --minimized` under `HKCU\...\Run` on Windows.
+  final bool launchOnStartup;
+
+  /// Automatically initiates VPN connection when the app starts.
+  final bool autoConnectOnLaunch;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
@@ -62,6 +81,9 @@ class AppSettings {
     bool? skipSplashScreen,
     bool? smartRouteEnabled,
     bool? vpnDisclosureAccepted,
+    WindowsConnectionMode? windowsConnectionMode,
+    bool? launchOnStartup,
+    bool? autoConnectOnLaunch,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -75,6 +97,10 @@ class AppSettings {
       smartRouteEnabled: smartRouteEnabled ?? this.smartRouteEnabled,
       vpnDisclosureAccepted:
           vpnDisclosureAccepted ?? this.vpnDisclosureAccepted,
+      windowsConnectionMode:
+          windowsConnectionMode ?? this.windowsConnectionMode,
+      launchOnStartup: launchOnStartup ?? this.launchOnStartup,
+      autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
     );
   }
 
@@ -90,7 +116,10 @@ class AppSettings {
             other.windowsSplashMode == windowsSplashMode &&
             other.skipSplashScreen == skipSplashScreen &&
             other.smartRouteEnabled == smartRouteEnabled &&
-            other.vpnDisclosureAccepted == vpnDisclosureAccepted);
+            other.vpnDisclosureAccepted == vpnDisclosureAccepted &&
+            other.windowsConnectionMode == windowsConnectionMode &&
+            other.launchOnStartup == launchOnStartup &&
+            other.autoConnectOnLaunch == autoConnectOnLaunch);
   }
 
   @override
@@ -104,5 +133,8 @@ class AppSettings {
         skipSplashScreen,
         smartRouteEnabled,
         vpnDisclosureAccepted,
+        windowsConnectionMode,
+        launchOnStartup,
+        autoConnectOnLaunch,
       );
 }

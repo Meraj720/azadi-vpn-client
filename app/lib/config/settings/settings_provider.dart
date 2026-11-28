@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../platform/window/window_bridge.dart';
 import 'app_settings.dart';
 import 'settings_repository.dart';
 
@@ -75,6 +76,22 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref
         .read(settingsRepositoryProvider)
         .saveVpnDisclosureAccepted(accepted);
+  }
+
+  Future<void> setWindowsConnectionMode(WindowsConnectionMode mode) async {
+    state = state.copyWith(windowsConnectionMode: mode);
+    await ref.read(settingsRepositoryProvider).saveWindowsConnectionMode(mode);
+  }
+
+  Future<void> setLaunchOnStartup(bool enabled) async {
+    state = state.copyWith(launchOnStartup: enabled);
+    await ref.read(settingsRepositoryProvider).saveLaunchOnStartup(enabled);
+    await ref.read(windowBridgeProvider).setLaunchOnStartup(enabled);
+  }
+
+  Future<void> setAutoConnectOnLaunch(bool enabled) async {
+    state = state.copyWith(autoConnectOnLaunch: enabled);
+    await ref.read(settingsRepositoryProvider).saveAutoConnectOnLaunch(enabled);
   }
 }
 

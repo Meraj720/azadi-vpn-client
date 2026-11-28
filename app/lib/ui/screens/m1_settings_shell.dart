@@ -8,6 +8,7 @@ import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
+import '../../platform/windows/windows_vpn_engine_adapter.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
@@ -243,6 +244,72 @@ class M1SettingsShell extends ConsumerWidget {
                   playTapIfAllowed();
                 },
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
+                Divider(color: palette.borderStrong),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.windowsConnectionModeTitle,
+                  style: textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.windowsConnectionModeSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ChoiceChipButton(
+                        label: l10n.windowsModeTun,
+                        selected: settings.windowsConnectionMode ==
+                            WindowsConnectionMode.tun,
+                        icon: AzadiIconId.shieldProtected,
+                        onTap: () {
+                          playTapIfAllowed();
+                          notifier.setWindowsConnectionMode(
+                            WindowsConnectionMode.tun,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _ChoiceChipButton(
+                        label: l10n.windowsModeSystemProxy,
+                        selected: settings.windowsConnectionMode ==
+                            WindowsConnectionMode.systemProxy,
+                        icon: AzadiIconId.smartRoute,
+                        onTap: () {
+                          playTapIfAllowed();
+                          notifier.setWindowsConnectionMode(
+                            WindowsConnectionMode.systemProxy,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _ChoiceChipButton(
+                        label: l10n.windowsModeLocalProxy,
+                        selected: settings.windowsConnectionMode ==
+                            WindowsConnectionMode.localProxy,
+                        icon: AzadiIconId.settings,
+                        onTap: () {
+                          playTapIfAllowed();
+                          notifier.setWindowsConnectionMode(
+                            WindowsConnectionMode.localProxy,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                Divider(color: palette.borderStrong),
+                _WindowsServiceStatusTile(
+                  onBeforeAction: playTapIfAllowed,
+                ),
+              ],
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
                 Divider(color: palette.borderStrong),
                 const SizedBox(height: 8),
@@ -279,6 +346,42 @@ class M1SettingsShell extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settings.autoConnectOnLaunch,
+                title: Text(
+                  l10n.autoConnectTitle,
+                  style: textTheme.titleSmall,
+                ),
+                subtitle: Text(
+                  l10n.autoConnectSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                onChanged: (value) {
+                  notifier.setAutoConnectOnLaunch(value);
+                  playTapIfAllowed();
+                },
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
+                Divider(color: palette.borderStrong),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: settings.launchOnStartup,
+                  title: Text(
+                    l10n.launchOnStartupTitle,
+                    style: textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    l10n.launchOnStartupSubtitle,
+                    style: textTheme.bodySmall,
+                  ),
+                  onChanged: (value) {
+                    notifier.setLaunchOnStartup(value);
+                    playTapIfAllowed();
+                  },
+                ),
+              ],
+              Divider(color: palette.borderStrong),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: settings.skipSplashScreen,
@@ -429,6 +532,100 @@ class _ChoiceChipButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WindowsServiceStatusTile extends ConsumerStatefulWidget {
+  const _WindowsServiceStatusTile({
+    required this.onBeforeAction,
+  });
+
+  final VoidCallback onBeforeAction;
+
+  @override
+  ConsumerState<_WindowsServiceStatusTile> createState() =>
+      _WindowsServiceStatusTileState();
+}
+
+class _WindowsServiceStatusTileState
+    extends ConsumerState<_WindowsServiceStatusTile> {
+  bool? _installed;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final installed =
+          await ref.read(windowsServicePipeClientProvider).isServiceInstalled();
+      if (!mounted) return;
+      setState(() => _installed = installed);
+    } on Object {
+      if (!mounted) return;
+      setState(() => _installed = false);
+    }
+  }
+
+  Future<void> _toggleInstall() async {
+    widget.onBeforeAction();
+    if (_busy) return;
+    setState(() => _busy = true);
+    final client = ref.read(windowsServicePipeClientProvider);
+    try {
+      if (_installed == true) {
+        await client.uninstallWindowsService();
+      } else {
+        await client.installWindowsService();
+      }
+    } finally {
+      await _refreshStatus();
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final installed = _installed ?? false;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.windowsServiceTitle, style: textTheme.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  installed
+                      ? l10n.windowsServiceInstalled
+                      : l10n.windowsServiceNotInstalled,
+                  style: textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton(
+            onPressed: _busy ? null : _toggleInstall,
+            child: Text(
+              installed
+                  ? l10n.windowsServiceUninstallBtn
+                  : l10n.windowsServiceInstallBtn,
+            ),
+          ),
+        ],
       ),
     );
   }

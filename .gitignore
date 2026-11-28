@@ -19,9 +19,12 @@ app/assets/fonts/iranyekan/*.ttf
 # Heavy Google Stitch HTML UI prototypes (~70 MB) — local design reference only
 assets/ui-layouts/
 
-# Heavy Android native binaries & AAR cores (reproducible via scripts/setup_android_cores.ps1)
+# Heavy Android & Windows native binaries / cores (reproducible via scripts/setup_*_cores.ps1)
 app/android/app/libs/*.aar
 app/android/app/src/main/jniLibs/**/*.so
+app/windows/cores/
+*.msi
+*.msix
 .cores-build/
 
 # Dart / Flutter / IDE / OS build artifacts

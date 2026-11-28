@@ -45,6 +45,42 @@ object HealthProber {
         return false
     }
 
+    fun waitForSocks5Ready(
+        host: String,
+        port: Int,
+        timeoutMs: Int,
+        perAttemptTimeoutMs: Int = 4500,
+        isProcessAlive: () -> Boolean,
+        isCancelled: () -> Boolean,
+    ): Int? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (isCancelled() || !isProcessAlive()) {
+                return null
+            }
+            val remaining = (deadline - System.currentTimeMillis()).toInt()
+            if (remaining <= 0) break
+            val latency = probeViaSocks5(
+                host = host,
+                port = port,
+                timeoutMs = minOf(remaining, perAttemptTimeoutMs),
+                isCancelled = isCancelled,
+            )
+            if (latency != null) {
+                return latency
+            }
+            if (isCancelled() || !isProcessAlive()) {
+                return null
+            }
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+                return null
+            }
+        }
+        return null
+    }
+
     fun probeViaSocks5(
         host: String,
         port: Int,

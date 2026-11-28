@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/settings/settings_provider.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
+import '../../platform/windows/windows_vpn_engine_adapter.dart';
 import '../audio/audio_service.dart';
 import '../audio/sound_effect.dart';
 import 'core_orchestrator.dart';
@@ -81,6 +82,13 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     return AndroidVpnEngineAdapter(
       bridge: ref.read(androidVpnBridgeProvider),
+      readSettings: () => ref.read(settingsProvider),
+    );
+  }
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    return WindowsVpnEngineAdapter(
+      pipeClient: ref.read(windowsServicePipeClientProvider),
+      proxyManager: ref.read(windowsSystemProxyManagerProvider),
       readSettings: () => ref.read(settingsProvider),
     );
   }
