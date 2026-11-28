@@ -136,12 +136,14 @@ class RemoteFeatureFlags {
     this.torFallbackEnabled = true,
     this.psiphonFallbackEnabled = true,
     this.emergencyRescueEnabled = false,
+    this.customConfigsEnabled = false,
   });
 
   final bool smartRouteEnabled;
   final bool torFallbackEnabled;
   final bool psiphonFallbackEnabled;
   final bool emergencyRescueEnabled;
+  final bool customConfigsEnabled;
 
   factory RemoteFeatureFlags.fromJson(Object? raw) {
     if (raw is! Map) return const RemoteFeatureFlags();
@@ -150,6 +152,7 @@ class RemoteFeatureFlags {
       torFallbackEnabled: raw['tor_fallback_enabled'] != false,
       psiphonFallbackEnabled: raw['psiphon_fallback_enabled'] != false,
       emergencyRescueEnabled: raw['emergency_rescue_enabled'] == true,
+      customConfigsEnabled: raw['custom_configs_enabled'] == true,
     );
   }
 
@@ -158,6 +161,7 @@ class RemoteFeatureFlags {
         'tor_fallback_enabled': torFallbackEnabled,
         'psiphon_fallback_enabled': psiphonFallbackEnabled,
         'emergency_rescue_enabled': emergencyRescueEnabled,
+        'custom_configs_enabled': customConfigsEnabled,
       };
 }
 

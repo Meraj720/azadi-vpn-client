@@ -100,6 +100,30 @@ class SettingsNotifier extends Notifier<AppSettings> {
         .read(settingsRepositoryProvider)
         .saveAnonymousDiagnosticsEnabled(enabled);
   }
+
+  Future<void> setPreferredRelayId(String relayId) async {
+    final normalized = relayId.trim().isEmpty ? 'auto' : relayId.trim();
+    state = state.copyWith(preferredRelayId: normalized);
+    await ref.read(settingsRepositoryProvider).savePreferredRelayId(normalized);
+  }
+
+  Future<void> toggleFavoriteRelay(String relayId) async {
+    final list = state.favoriteRelayIds.toList(growable: true);
+    if (list.contains(relayId)) {
+      list.remove(relayId);
+    } else {
+      list.add(relayId);
+    }
+    state = state.copyWith(favoriteRelayIds: List<String>.unmodifiable(list));
+    await ref.read(settingsRepositoryProvider).saveFavoriteRelayIds(list);
+  }
+
+  Future<void> setCustomDnsServer(String dnsServer) async {
+    const allowed = <String>{'1.1.1.1', '8.8.8.8', '9.9.9.9'};
+    final normalized = allowed.contains(dnsServer) ? dnsServer : '1.1.1.1';
+    state = state.copyWith(customDnsServer: normalized);
+    await ref.read(settingsRepositoryProvider).saveCustomDnsServer(normalized);
+  }
 }
 
 final settingsProvider =

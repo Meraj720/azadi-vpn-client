@@ -29,6 +29,9 @@ class SettingsRepository {
   static const String _keyDismissedAnnouncements =
       'remote.dismissedAnnouncementIds';
   static const String _keyAdHistoryPrefix = 'remote.adHistory.';
+  static const String _keyPreferredRelayId = 'vpn.preferredRelayId';
+  static const String _keyFavoriteRelayIds = 'vpn.favoriteRelayIds';
+  static const String _keyCustomDnsServer = 'vpn.customDnsServer';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -69,6 +72,10 @@ class SettingsRepository {
       autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
       anonymousDiagnosticsEnabled:
           _prefs.getBool(_keyAnonymousDiagnostics) ?? true,
+      preferredRelayId: _prefs.getString(_keyPreferredRelayId) ?? 'auto',
+      favoriteRelayIds:
+          _prefs.getStringList(_keyFavoriteRelayIds) ?? const <String>[],
+      customDnsServer: _prefs.getString(_keyCustomDnsServer) ?? '1.1.1.1',
     );
   }
 
@@ -136,6 +143,18 @@ class SettingsRepository {
 
   Future<void> saveAnonymousDiagnosticsEnabled(bool enabled) async {
     await _prefs.setBool(_keyAnonymousDiagnostics, enabled);
+  }
+
+  Future<void> savePreferredRelayId(String relayId) async {
+    await _prefs.setString(_keyPreferredRelayId, relayId);
+  }
+
+  Future<void> saveFavoriteRelayIds(List<String> ids) async {
+    await _prefs.setStringList(_keyFavoriteRelayIds, ids);
+  }
+
+  Future<void> saveCustomDnsServer(String dnsServer) async {
+    await _prefs.setString(_keyCustomDnsServer, dnsServer);
   }
 
   ({String configJson, String signatureText})? loadVerifiedRemoteConfigCache() {

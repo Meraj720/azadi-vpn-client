@@ -12,12 +12,14 @@ class EffectiveRemoteRouting {
     required this.priorityKeys,
     required this.emergencyNodes,
     this.cleanWarpEndpoint,
+    this.dnsServer = '1.1.1.1',
   });
 
   final bool smartRouteEnabled;
   final List<String> priorityKeys;
   final List<EmergencyRescueNode> emergencyNodes;
   final String? cleanWarpEndpoint;
+  final String dnsServer;
 
   factory EffectiveRemoteRouting.resolve({
     required AppSettings settings,
@@ -26,27 +28,52 @@ class EffectiveRemoteRouting {
     final flags = remoteConfig.featureFlags;
     final emergencyEnabled = flags.emergencyRescueEnabled &&
         remoteConfig.vpnRouting.emergencyNodes.isNotEmpty;
-    final filteredPriority = remoteConfig.vpnRouting.enginePriority
+    var filteredPriority = remoteConfig.vpnRouting.enginePriority
         .where((key) {
           if (key == 'tor' && !flags.torFallbackEnabled) return false;
           if (key == 'psiphon' && !flags.psiphonFallbackEnabled) return false;
           if (key == 'emergency_nodes' && !emergencyEnabled) return false;
           return true;
         })
-        .toList(growable: false);
+        .toList(growable: true);
+
+    if (filteredPriority.isEmpty) {
+      filteredPriority =
+          EndpointConstants.defaultEnginePriority.toList(growable: true);
+    }
+
+    var resolvedEmergency = emergencyEnabled
+        ? remoteConfig.vpnRouting.emergencyNodes.toList(growable: true)
+        : <EmergencyRescueNode>[];
+
+    final pref = settings.preferredRelayId.trim();
+    if (pref.isNotEmpty && pref != 'auto') {
+      if (pref.startsWith('emergency:')) {
+        final targetId = pref.substring('emergency:'.length);
+        final matchIdx = resolvedEmergency.indexWhere((n) => n.id == targetId);
+        if (matchIdx > 0) {
+          final node = resolvedEmergency.removeAt(matchIdx);
+          resolvedEmergency.insert(0, node);
+        }
+        if (filteredPriority.contains('emergency_nodes')) {
+          filteredPriority.remove('emergency_nodes');
+          filteredPriority.insert(0, 'emergency_nodes');
+        }
+      } else if (filteredPriority.contains(pref)) {
+        filteredPriority.remove(pref);
+        filteredPriority.insert(0, pref);
+      }
+    }
 
     return EffectiveRemoteRouting(
       smartRouteEnabled: settings.smartRouteEnabled && flags.smartRouteEnabled,
-      priorityKeys: filteredPriority.isNotEmpty
-          ? filteredPriority
-          : EndpointConstants.defaultEnginePriority,
-      emergencyNodes: emergencyEnabled
-          ? remoteConfig.vpnRouting.emergencyNodes
-          : const <EmergencyRescueNode>[],
+      priorityKeys: List<String>.unmodifiable(filteredPriority),
+      emergencyNodes: List<EmergencyRescueNode>.unmodifiable(resolvedEmergency),
       cleanWarpEndpoint:
           remoteConfig.vpnRouting.cleanWarpEndpoints.isNotEmpty
               ? remoteConfig.vpnRouting.cleanWarpEndpoints.first
               : null,
+      dnsServer: settings.customDnsServer,
     );
   }
 }
@@ -151,6 +178,8 @@ class CoreOrchestrator {
     String? tunInterfaceName,
     bool strictRoute = false,
     List<String> processNamesBypass = const <String>[],
+    String dnsServer = EndpointConstants.tunnelDohHost,
+    int? clashApiPort = EndpointConstants.clashApiPort,
   }) async {
     _cancelled = false;
 
@@ -216,6 +245,8 @@ class CoreOrchestrator {
           tunInterfaceName: tunInterfaceName,
           strictRoute: strictRoute,
           processNamesBypass: processNamesBypass,
+          dnsServer: dnsServer,
+          clashApiPort: clashApiPort,
         ),
       );
 

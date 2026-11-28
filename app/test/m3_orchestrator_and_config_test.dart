@@ -15,8 +15,8 @@ import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
-import 'package:azadi_vpn/ui/screens/m1_home_shell.dart';
-import 'package:azadi_vpn/ui/screens/m1_settings_shell.dart';
+import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
+import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/widgets/connect_button/azadi_connect_button.dart';
 import 'package:flutter/foundation.dart';
@@ -412,7 +412,7 @@ void main() {
                 locale: const Locale('en'),
               ),
               home: Scaffold(
-                body: M1HomeShell(onReplaySplash: () {}),
+                body: MobileHomeScreen(onOpenServers: () {}),
               ),
             ),
           ),
@@ -451,13 +451,13 @@ void main() {
                 brightness: Brightness.dark,
                 locale: const Locale('en'),
               ),
-              home: const Scaffold(body: M1SettingsShell()),
+              home: const Scaffold(body: MobileSettingsScreen()),
             ),
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
 
-        final vpnSettingsBtn = find.text('Open Android VPN Settings');
+        final vpnSettingsBtn = find.text('Always-on VPN & Kill Switch');
         await tester.scrollUntilVisible(vpnSettingsBtn, 200);
         await tester.tap(vpnSettingsBtn);
         await tester.pump(const Duration(milliseconds: 100));

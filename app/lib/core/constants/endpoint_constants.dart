@@ -7,12 +7,19 @@ abstract final class EndpointConstants {
   static const String privacyPolicyUrl = '$baseUrl/privacy';
   static const String supportUrl = '$baseUrl/support';
   static const String donateUrl = '$baseUrl/donate';
+  static const String officialGithubUrl =
+      'https://github.com/Meraj720/azadi-vpn-client';
   static const String remoteConfigPrimaryUrl = '$baseUrl/api/v1/remote-config.json';
   static const String metricsApiUrl = '$baseUrl/api/v1/metrics';
   static const String playStoreUrl =
       'https://play.google.com/store/apps/details?id=me.azadivpn.app';
   static const String androidDirectDownloadUrl = '$baseUrl/download/android';
   static const String windowsDownloadUrl = '$baseUrl/download/windows';
+
+  static const List<String> connectedExitIpLookupUrls = <String>[
+    'https://1.1.1.1/cdn-cgi/trace',
+    'https://api.ipify.org',
+  ];
 
   static const List<String> defaultRemoteConfigMirrors = <String>[
     remoteConfigPrimaryUrl,
@@ -44,6 +51,11 @@ abstract final class EndpointConstants {
   /// Encrypted DoH endpoint inside the tunnel to guarantee zero DNS leaks.
   static const String tunnelDohHost = '1.1.1.1';
   static const String tunnelDohPath = '/dns-query';
+
+  /// Loopback Clash API port exposed strictly on 127.0.0.1 by sing-box for
+  /// local live traffic speed & session counter visualization.
+  static const String clashApiHost = '127.0.0.1';
+  static const int clashApiPort = 18290;
 
   /// Local loopback SOCKS5 ports assigned per engine during orchestration.
   static const int aetherSocksPort = 18190;

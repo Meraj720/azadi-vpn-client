@@ -238,6 +238,8 @@ void main() {
       addTearDown(tester.view.reset);
 
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tester.binding.setSurfaceSize(const Size(1120, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         SharedPreferences.setMockInitialValues({
           'appearance.windowsSplashMode': 'floating-card',
@@ -278,6 +280,11 @@ void main() {
         expect(windowBridge.calls, ['setMainWindow']);
         expect(find.byType(AzadiSplashOverlay), findsNothing);
         expect(find.byType(AzadiConnectButton), findsOneWidget);
+
+        // Expand kDebugMode overlay dock to access M2DebugControllerBar cleanly
+        expect(find.text('خنثی'), findsNothing);
+        await tester.tap(find.text('DEBUG'));
+        await tester.pump();
         expect(find.text('خنثی'), findsOneWidget);
 
         // Replay Splash from M2 debug bar in floating-card mode

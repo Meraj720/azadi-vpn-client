@@ -103,7 +103,9 @@ abstract final class AzadiTypography {
     );
   }
 
-  /// Monospace `tabular-nums` style for live session timers and latency metrics.
+  /// Monospace `tabular-nums` style for live session timers and latency metrics,
+  /// preserving complete Persian/Arabic numeral and script fallbacks so FA
+  /// values (`۰-۹`) never render as missing-glyph tofu boxes.
   static TextStyle tabularMetricsStyle({
     double fontSize = 13,
     FontWeight fontWeight = FontWeight.w600,
@@ -111,7 +113,16 @@ abstract final class AzadiTypography {
   }) {
     return TextStyle(
       fontFamily: 'JetBrains Mono',
-      fontFamilyFallback: const ['Consolas', 'Courier New', 'monospace'],
+      fontFamilyFallback: const [
+        latinFamily,
+        persianFamily,
+        persianFallbackFamily,
+        'Segoe UI',
+        'Tahoma',
+        'Consolas',
+        'Courier New',
+        'monospace',
+      ],
       fontSize: fontSize,
       fontWeight: fontWeight,
       fontFeatures: const [FontFeature.tabularFigures()],

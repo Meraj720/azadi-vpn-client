@@ -11,6 +11,7 @@ import '../audio/sound_effect.dart';
 import '../remote_config/remote_config_service.dart';
 import '../remote_config/telemetry_service.dart';
 import '../remote_config/update_service.dart';
+import '../telemetry/in_memory_log_store.dart';
 import 'core_orchestrator.dart';
 import 'vpn_state.dart';
 
@@ -133,6 +134,15 @@ class VpnController extends Notifier<VpnSessionState> {
     _clock = clock;
   }
 
+  /// Records explicit user rejection of Android's Google Play VPN consent dialog.
+  void reportDisclosureDeclined() {
+    _transitionTo(
+      VpnConnectionStatus.error,
+      errorCode: VpnErrorCode.disclosureDeclined,
+    );
+    _playEffect(AzadiSoundEffect.error);
+  }
+
   /// Handles tapping the primary Squircle Connect button.
   Future<void> handlePrimaryTap() async {
     _playEffect(AzadiSoundEffect.tap);
@@ -179,11 +189,21 @@ class VpnController extends Notifier<VpnSessionState> {
       activeTransport: 'Aether MASQUE',
       connectingStage: 'Aether MASQUE',
     );
+    _addLog(
+      AzadiLogLevel.info,
+      'core',
+      'Initiating Stage 1 encrypted tunnel sequence',
+    );
 
     try {
       final result = await adapter.connect(
         onProgress: (transportLabel) {
           lastAttemptedStage = transportLabel;
+          _addLog(
+            AzadiLogLevel.debug,
+            'probe',
+            'Probing transport candidate: $transportLabel',
+          );
           if (_disposed || _cancelRequested || !state.isConnecting) return;
           state = state.copyWith(
             activeTransport: transportLabel,
@@ -197,6 +217,11 @@ class VpnController extends Notifier<VpnSessionState> {
         VpnConnectionStatus.connected,
         activeTransport: result.transportLabel,
         latencyMs: result.latencyMs,
+      );
+      _addLog(
+        AzadiLogLevel.ok,
+        'tun',
+        'Tunnel protected via ${result.transportLabel} (${result.latencyMs} ms)',
       );
       _playEffect(AzadiSoundEffect.connected);
 
@@ -221,6 +246,11 @@ class VpnController extends Notifier<VpnSessionState> {
         VpnConnectionStatus.error,
         errorCode: e.errorCode,
       );
+      _addLog(
+        AzadiLogLevel.error,
+        'core',
+        'Tunnel handshake failed (${e.errorCode.name})',
+      );
       _playEffect(AzadiSoundEffect.error);
       unawaited(
         ref.read(telemetryServiceProvider).sendVpnConnectResult(
@@ -236,6 +266,11 @@ class VpnController extends Notifier<VpnSessionState> {
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
+      );
+      _addLog(
+        AzadiLogLevel.error,
+        'core',
+        'Native VPN core engine error during connect',
       );
       _playEffect(AzadiSoundEffect.error);
       unawaited(
@@ -300,9 +335,23 @@ class VpnController extends Notifier<VpnSessionState> {
     _cancelTimers();
     await ref.read(vpnEngineAdapterProvider).disconnect();
     _transitionTo(VpnConnectionStatus.idle);
+    _addLog(
+      AzadiLogLevel.info,
+      'tun',
+      'Tunnel disconnected cleanly; local routes restored',
+    );
     if (wasConnected) {
       _playEffect(AzadiSoundEffect.disconnected);
     }
+  }
+
+  void _addLog(AzadiLogLevel level, String module, String message) {
+    if (_disposed) return;
+    ref.read(inMemoryLogStoreProvider.notifier).add(
+          level: level,
+          module: module,
+          message: message,
+        );
   }
 
   /// Debug-only instant state jump for inspecting all 4 Squircle states & SFX.

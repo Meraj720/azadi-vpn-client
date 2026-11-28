@@ -25,6 +25,12 @@
 
 namespace {
 
+int PhysicalBorderForDpi(DWORD style, DWORD ex_style, UINT dpi) {
+  RECT r{0, 0, 0, 0};
+  ::AdjustWindowRectExForDpi(&r, style, FALSE, ex_style, dpi);
+  return -r.left;
+}
+
 constexpr const wchar_t kPersonalizeSubKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kRunSubKey[] =
@@ -135,7 +141,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetupAudioChannel();
   SetupWindowChannel();
-  ApplyWindowMode(false);
+  ApplyWindowMode(AzadiWindowMode::kMainWindow);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
@@ -179,12 +185,39 @@ void FlutterWindow::SetupWindowChannel() {
                  result) {
         const auto& method = call.method_name();
         if (method == "setSplashFloatingCard") {
-          ApplyWindowMode(true);
+          ApplyWindowMode(AzadiWindowMode::kSplashCard);
           result->Success();
           return;
         }
         if (method == "setMainWindow") {
-          ApplyWindowMode(false);
+          ApplyWindowMode(AzadiWindowMode::kMainWindow);
+          result->Success();
+          return;
+        }
+        if (method == "enterTrayPopover") {
+          ApplyWindowMode(AzadiWindowMode::kTrayPopover);
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            ::ShowWindow(hwnd, SW_SHOW);
+            ::SetForegroundWindow(hwnd);
+            ::SetActiveWindow(hwnd);
+          }
+          result->Success();
+          return;
+        }
+        if (method == "toggleTrayPopover") {
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr && ::IsWindowVisible(hwnd) == TRUE &&
+              window_mode_ == AzadiWindowMode::kTrayPopover) {
+            HideWindowToTray();
+          } else {
+            ApplyWindowMode(AzadiWindowMode::kTrayPopover);
+            if (hwnd != nullptr) {
+              ::ShowWindow(hwnd, SW_SHOW);
+              ::SetForegroundWindow(hwnd);
+              ::SetActiveWindow(hwnd);
+            }
+          }
           result->Success();
           return;
         }
@@ -196,6 +229,39 @@ void FlutterWindow::SetupWindowChannel() {
         if (method == "hideToTray") {
           HideWindowToTray();
           result->Success();
+          return;
+        }
+        if (method == "startDragging") {
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr && window_mode_ == AzadiWindowMode::kMainWindow) {
+            ::ReleaseCapture();
+            ::SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          }
+          result->Success();
+          return;
+        }
+        if (method == "minimizeWindow") {
+          HWND hwnd = GetHandle();
+          if (hwnd != nullptr) {
+            ::ShowWindow(hwnd, SW_MINIMIZE);
+          }
+          result->Success();
+          return;
+        }
+        if (method == "toggleMaximizeWindow") {
+          HWND hwnd = GetHandle();
+          bool is_max = false;
+          if (hwnd != nullptr && window_mode_ == AzadiWindowMode::kMainWindow) {
+            ::ShowWindow(hwnd, ::IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+            is_max = ::IsZoomed(hwnd) == TRUE;
+          }
+          result->Success(flutter::EncodableValue(is_max));
+          return;
+        }
+        if (method == "isWindowMaximized") {
+          HWND hwnd = GetHandle();
+          const bool is_max = hwnd != nullptr && ::IsZoomed(hwnd) == TRUE;
+          result->Success(flutter::EncodableValue(is_max));
           return;
         }
         if (method == "quitApp") {
@@ -241,13 +307,13 @@ void FlutterWindow::SetupWindowChannel() {
       });
 }
 
-void FlutterWindow::ApplyWindowMode(bool floating_card) {
+void FlutterWindow::ApplyWindowMode(AzadiWindowMode mode) {
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) {
     return;
   }
 
-  is_floating_card_ = floating_card;
+  window_mode_ = mode;
   const bool was_visible = ::IsWindowVisible(hwnd) == TRUE;
 
   HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
@@ -260,46 +326,67 @@ void FlutterWindow::ApplyWindowMode(bool floating_card) {
   const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   const double scale = dpi / 96.0;
 
+  const bool is_popup = (mode != AzadiWindowMode::kMainWindow);
   const DWORD base_style =
-      floating_card ? (WS_POPUP | WS_CLIPCHILDREN) : WS_OVERLAPPEDWINDOW;
+      is_popup ? (WS_POPUP | WS_CLIPCHILDREN)
+               : (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN);
   const DWORD style = was_visible ? (base_style | WS_VISIBLE) : base_style;
+  if (is_popup && ::IsZoomed(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  }
   ::SetWindowLongPtr(hwnd, GWL_STYLE, static_cast<LONG_PTR>(style));
 
-  const LONG corner_pref = floating_card ? DWMWCP_ROUND : DWMWCP_DEFAULT;
+  const LONG corner_pref = DWMWCP_ROUND;
   ::DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
                           sizeof(corner_pref));
 
-  const int logical_w = floating_card ? 460 : 960;
-  const int logical_h = floating_card ? 312 : 640;
-  int target_w = static_cast<int>(std::lround(logical_w * scale));
-  int target_h = static_cast<int>(std::lround(logical_h * scale));
-
-  if (!floating_card) {
-    RECT client_rect{0, 0, target_w, target_h};
-    const DWORD ex_style =
-        static_cast<DWORD>(::GetWindowLongPtr(hwnd, GWL_EXSTYLE));
-    ::AdjustWindowRectExForDpi(&client_rect, style, FALSE, ex_style, dpi);
-    target_w = client_rect.right - client_rect.left;
-    target_h = client_rect.bottom - client_rect.top;
+  if (mode == AzadiWindowMode::kMainWindow) {
+    const MARGINS margins = {0, 0, 0, 1};
+    ::DwmExtendFrameIntoClientArea(hwnd, &margins);
+  } else {
+    const MARGINS margins = {0, 0, 0, 0};
+    ::DwmExtendFrameIntoClientArea(hwnd, &margins);
   }
+
+  int logical_w = 960;
+  int logical_h = 640;
+  if (mode == AzadiWindowMode::kSplashCard) {
+    logical_w = 460;
+    logical_h = 312;
+  } else if (mode == AzadiWindowMode::kTrayPopover) {
+    logical_w = 372;
+    logical_h = 560;
+  }
+
+  const int target_w = static_cast<int>(std::lround(logical_w * scale));
+  const int target_h = static_cast<int>(std::lround(logical_h * scale));
 
   const int work_w = mi.rcWork.right - mi.rcWork.left;
   const int work_h = mi.rcWork.bottom - mi.rcWork.top;
-  const int x = mi.rcWork.left + (work_w - target_w) / 2;
-  const int y = mi.rcWork.top + (work_h - target_h) / 2;
+  int x = mi.rcWork.left + (work_w - target_w) / 2;
+  int y = mi.rcWork.top + (work_h - target_h) / 2;
+  if (mode == AzadiWindowMode::kTrayPopover) {
+    const int margin = static_cast<int>(std::lround(12 * scale));
+    x = mi.rcWork.right - target_w - margin;
+    y = mi.rcWork.bottom - target_h - margin;
+    if (x < mi.rcWork.left) x = mi.rcWork.left;
+    if (y < mi.rcWork.top) y = mi.rcWork.top;
+  }
 
-  ::SetWindowPos(hwnd, nullptr, x, y, target_w, target_h,
-                 SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+  ::SetWindowPos(hwnd, is_popup ? HWND_TOPMOST : HWND_NOTOPMOST, x, y,
+                 target_w, target_h, SWP_FRAMECHANGED | SWP_NOACTIVATE);
   if (flutter_controller_) {
     flutter_controller_->ForceRedraw();
   }
+  NotifyWindowModeChanged();
+  NotifyWindowMaximizedChanged();
 }
 
 void FlutterWindow::RestoreAndFocusWindow() {
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) return;
-  if (is_floating_card_) {
-    ApplyWindowMode(false);
+  if (window_mode_ != AzadiWindowMode::kMainWindow) {
+    ApplyWindowMode(AzadiWindowMode::kMainWindow);
   }
   ::ShowWindow(hwnd, SW_SHOW);
   if (::IsIconic(hwnd)) {
@@ -310,6 +397,28 @@ void FlutterWindow::RestoreAndFocusWindow() {
   if (flutter_controller_) {
     flutter_controller_->ForceRedraw();
   }
+}
+
+void FlutterWindow::NotifyWindowModeChanged() {
+  if (!window_channel_) return;
+  const char* name = "main";
+  if (window_mode_ == AzadiWindowMode::kSplashCard) {
+    name = "splash_card";
+  } else if (window_mode_ == AzadiWindowMode::kTrayPopover) {
+    name = "tray_popover";
+  }
+  window_channel_->InvokeMethod(
+      "onWindowModeChanged",
+      std::make_unique<flutter::EncodableValue>(std::string(name)));
+}
+
+void FlutterWindow::NotifyWindowMaximizedChanged() {
+  if (!window_channel_) return;
+  HWND hwnd = GetHandle();
+  const bool maximized = hwnd != nullptr && ::IsZoomed(hwnd) == TRUE;
+  window_channel_->InvokeMethod(
+      "onWindowMaximizedChanged",
+      std::make_unique<flutter::EncodableValue>(maximized));
 }
 
 void FlutterWindow::HideWindowToTray() {
@@ -407,6 +516,54 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_NCCALCSIZE:
+      if (wparam == TRUE && window_mode_ == AzadiWindowMode::kMainWindow) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        if (::IsZoomed(hwnd)) {
+          HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+          const DWORD style =
+              static_cast<DWORD>(::GetWindowLongPtr(hwnd, GWL_STYLE));
+          const DWORD ex_style =
+              static_cast<DWORD>(::GetWindowLongPtr(hwnd, GWL_EXSTYLE));
+          const int border = PhysicalBorderForDpi(style, ex_style, dpi);
+          params->rgrc[0].left += border;
+          params->rgrc[0].top += border;
+          params->rgrc[0].right -= border;
+          params->rgrc[0].bottom -= border;
+        }
+        return 0;
+      }
+      break;
+
+    case WM_GETMINMAXINFO:
+      if (window_mode_ == AzadiWindowMode::kMainWindow) {
+        auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+        HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (::GetMonitorInfo(monitor, &mi)) {
+          const int work_w = mi.rcWork.right - mi.rcWork.left;
+          const int work_h = mi.rcWork.bottom - mi.rcWork.top;
+          mmi->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+          mmi->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+          mmi->ptMaxSize.x = work_w;
+          mmi->ptMaxSize.y = work_h;
+        }
+        const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+        const double scale = dpi / 96.0;
+        mmi->ptMinTrackSize.x = static_cast<LONG>(std::lround(840 * scale));
+        mmi->ptMinTrackSize.y = static_cast<LONG>(std::lround(560 * scale));
+        return 0;
+      }
+      break;
+
+    case WM_SIZE:
+      if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) {
+        NotifyWindowMaximizedChanged();
+      }
+      break;
+
     case WM_CLOSE:
       if (!allow_quit_) {
         HideWindowToTray();

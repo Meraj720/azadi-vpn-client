@@ -61,12 +61,14 @@ class WindowsTrayService {
     required this.onPrimaryAction,
     required this.onSelectMode,
     required this.onQuitRequested,
+    this.onToggleTrayPopover,
   });
 
   final PlatformWindowBridge windowBridge;
   final Future<void> Function() onPrimaryAction;
   final Future<void> Function(WindowsConnectionMode mode) onSelectMode;
   final Future<void> Function() onQuitRequested;
+  final Future<void> Function()? onToggleTrayPopover;
 
   TrayIcon? _trayIcon;
   Menu? _menu;
@@ -119,9 +121,15 @@ class WindowsTrayService {
 
     tray.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
     _trayListenerId ??= tray.addListener((TrayIconEvent event) {
-      if (event is TrayIconClickedEvent ||
-          event is TrayIconDoubleClickedEvent) {
+      if (event is TrayIconDoubleClickedEvent) {
         unawaited(windowBridge.showWindow());
+      } else if (event is TrayIconClickedEvent) {
+        final handler = onToggleTrayPopover;
+        if (handler != null) {
+          unawaited(handler());
+        } else {
+          unawaited(windowBridge.toggleTrayPopover());
+        }
       }
     });
 

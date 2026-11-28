@@ -76,8 +76,8 @@ class _VpnDisclosureDialog extends StatelessWidget {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: AzadiColors.primary500,
-            foregroundColor: AzadiColors.marble50,
+            backgroundColor: palette.ctaBackground,
+            foregroundColor: palette.onCta,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),

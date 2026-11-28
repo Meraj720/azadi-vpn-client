@@ -33,6 +33,9 @@ class AppSettings {
     this.launchOnStartup = false,
     this.autoConnectOnLaunch = false,
     this.anonymousDiagnosticsEnabled = true,
+    this.preferredRelayId = 'auto',
+    this.favoriteRelayIds = const <String>[],
+    this.customDnsServer = '1.1.1.1',
   });
 
   final ThemeMode themeMode;
@@ -71,6 +74,15 @@ class AppSettings {
   /// Opt-in/out toggle (`Anonymous Diagnostics`, zero-IP/zero-PII).
   final bool anonymousDiagnosticsEnabled;
 
+  /// Stage 1 relay/engine preference (`auto` or engine/emergency key).
+  final String preferredRelayId;
+
+  /// User-starred Stage 1 relay IDs stored locally.
+  final List<String> favoriteRelayIds;
+
+  /// Encrypted DNS resolver selected in Settings (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`).
+  final String customDnsServer;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
@@ -89,6 +101,9 @@ class AppSettings {
     bool? launchOnStartup,
     bool? autoConnectOnLaunch,
     bool? anonymousDiagnosticsEnabled,
+    String? preferredRelayId,
+    List<String>? favoriteRelayIds,
+    String? customDnsServer,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -108,6 +123,9 @@ class AppSettings {
       autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
       anonymousDiagnosticsEnabled:
           anonymousDiagnosticsEnabled ?? this.anonymousDiagnosticsEnabled,
+      preferredRelayId: preferredRelayId ?? this.preferredRelayId,
+      favoriteRelayIds: favoriteRelayIds ?? this.favoriteRelayIds,
+      customDnsServer: customDnsServer ?? this.customDnsServer,
     );
   }
 
@@ -127,7 +145,10 @@ class AppSettings {
             other.windowsConnectionMode == windowsConnectionMode &&
             other.launchOnStartup == launchOnStartup &&
             other.autoConnectOnLaunch == autoConnectOnLaunch &&
-            other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled);
+            other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled &&
+            other.preferredRelayId == preferredRelayId &&
+            _listEquals(other.favoriteRelayIds, favoriteRelayIds) &&
+            other.customDnsServer == customDnsServer);
   }
 
   @override
@@ -145,5 +166,17 @@ class AppSettings {
         launchOnStartup,
         autoConnectOnLaunch,
         anonymousDiagnosticsEnabled,
+        preferredRelayId,
+        Object.hashAll(favoriteRelayIds),
+        customDnsServer,
       );
+
+  static bool _listEquals(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }

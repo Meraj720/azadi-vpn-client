@@ -12,6 +12,7 @@ import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
 import 'dart:async';
 
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -277,6 +278,13 @@ void main() {
 
     testWidgets('toggles Dark/Light and FA (RTL) / EN (LTR) with zero Icons.*',
         (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tester.binding.setSurfaceSize(const Size(1120, 760));
+      addTearDown(() async {
+        await tester.binding.setSurfaceSize(null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
       SharedPreferences.setMockInitialValues({
         'appearance.skipSplashScreen': true,
       });
@@ -298,29 +306,34 @@ void main() {
       // Default locale is FA (RTL) and Dark mode.
       expect(find.byType(Icon), findsNothing);
       final rtlDir = Directionality.of(
-        tester.element(find.text('دروازه‌ای به آزادی دیجیتال')),
+        tester.element(find.text('برای اتصال روی برج آزادی کلیک کنید')),
       );
       expect(rtlDir, TextDirection.rtl);
 
-      // Toggle language to English (LTR) via top-bar button.
-      await tester.tap(find.byTooltip('زبان برنامه'));
+      // Navigate to Settings tab in Desktop sidebar and toggle Language & Theme.
+      await tester.tap(find.text('تنظیمات'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Azadi Means Digital Freedom'), findsOneWidget);
+
+      await tester.tap(find.text('English'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Language'), findsOneWidget);
       final ltrDir = Directionality.of(
-        tester.element(find.text('Azadi Means Digital Freedom')),
+        tester.element(find.text('Language')),
       );
       expect(ltrDir, TextDirection.ltr);
 
       // Toggle theme to Light Marble.
-      await tester.tap(find.byTooltip('Color Theme'));
+      await tester.tap(find.text('Light'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
       expect(
         Theme.of(tester.element(find.byWidget(scaffold))).brightness,
         Brightness.light,
       );
+      expect(find.byType(Icon), findsNothing);
     });
   });
 }

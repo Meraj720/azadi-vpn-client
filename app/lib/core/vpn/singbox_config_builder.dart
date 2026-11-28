@@ -97,6 +97,8 @@ class SingBoxConfigInput {
     this.tunInterfaceName,
     this.strictRoute = false,
     this.processNamesBypass = const <String>[],
+    this.dnsServer = '1.1.1.1',
+    this.clashApiPort = 18290,
   });
 
   final String socksHost;
@@ -113,6 +115,8 @@ class SingBoxConfigInput {
   final String? tunInterfaceName;
   final bool strictRoute;
   final List<String> processNamesBypass;
+  final String dnsServer;
+  final int? clashApiPort;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -141,13 +145,28 @@ abstract final class SingBoxConfigBuilder {
             'version': '5',
           };
 
+    final normalizedDns = switch (input.dnsServer.trim()) {
+      '8.8.8.8' => '8.8.8.8',
+      '9.9.9.9' => '9.9.9.9',
+      _ => '1.1.1.1',
+    };
+
     final dnsServers = <Map<String, Object?>>[
-      <String, Object?>{
-        'type': 'https',
-        'tag': 'dns-remote',
-        'server': '1.1.1.1',
-        'detour': 'proxy',
-      },
+      if (normalizedDns == '9.9.9.9')
+        <String, Object?>{
+          'type': 'tls',
+          'tag': 'dns-remote',
+          'server': '9.9.9.9',
+          'server_port': 853,
+          'detour': 'proxy',
+        }
+      else
+        <String, Object?>{
+          'type': 'https',
+          'tag': 'dns-remote',
+          'server': normalizedDns,
+          'detour': 'proxy',
+        },
       if (smartRouteReady)
         <String, Object?>{
           'type': 'local',
@@ -249,6 +268,13 @@ abstract final class SingBoxConfigBuilder {
         'level': input.debugLogging ? 'warn' : 'error',
         'timestamp': true,
       },
+      if (input.clashApiPort != null && input.clashApiPort! > 0)
+        'experimental': <String, Object?>{
+          'clash_api': <String, Object?>{
+            'external_controller':
+                '127.0.0.1:${input.clashApiPort!.clamp(1024, 65535)}',
+          },
+        },
       'dns': <String, Object?>{
         'servers': dnsServers,
         if (dnsRules.isNotEmpty) 'rules': dnsRules,

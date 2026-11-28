@@ -705,6 +705,16 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   log_obj.object_value["timestamp"] = {JsonValue::Type::kBool, true};
   root.object_value["log"] = log_obj;
 
+  // Loopback-only Clash API for in-memory bandwidth telemetry (zero disk logs).
+  JsonValue clash_api_obj;
+  clash_api_obj.type = JsonValue::Type::kObject;
+  clash_api_obj.object_value["external_controller"] = {
+      JsonValue::Type::kString, false, 0, "127.0.0.1:18290"};
+  JsonValue experimental_obj;
+  experimental_obj.type = JsonValue::Type::kObject;
+  experimental_obj.object_value["clash_api"] = clash_api_obj;
+  root.object_value["experimental"] = experimental_obj;
+
   // DNS config: encrypted DoH 1.1.1.1 through tunnel + direct domestic resolver.
   JsonValue dns_obj;
   dns_obj.type = JsonValue::Type::kObject;

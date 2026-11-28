@@ -128,6 +128,8 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
       geositeIrRulePath: rules.geositePath,
       emergencyNodes: routing.emergencyNodes,
       customPriorityKeys: routing.priorityKeys,
+      dnsServer: routing.dnsServer,
+      clashApiPort: EndpointConstants.clashApiPort,
       inboundMode: inboundMode,
       localProxyPort: EndpointConstants.windowsMixedProxyPort,
       tunInterfaceName: 'AzadiVPN',

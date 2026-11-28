@@ -19,12 +19,18 @@ import 'core/vpn/vpn_controller.dart';
 import 'core/vpn/vpn_state.dart';
 import 'platform/window/window_bridge.dart';
 import 'platform/windows/windows_tray_service.dart';
-import 'ui/icons/azadi_icon.dart';
-import 'ui/icons/azadi_icons.dart';
-import 'ui/screens/m1_home_shell.dart';
-import 'ui/screens/m1_settings_shell.dart';
+import 'ui/desktop/desktop_about_screen.dart';
+import 'ui/desktop/desktop_home_screen.dart';
+import 'ui/desktop/desktop_logs_screen.dart';
+import 'ui/desktop/desktop_servers_screen.dart';
+import 'ui/desktop/desktop_settings_screen.dart';
+import 'ui/desktop/desktop_shell.dart';
+import 'ui/desktop/desktop_tray_popover.dart';
+import 'ui/mobile/mobile_home_screen.dart';
+import 'ui/mobile/mobile_servers_screen.dart';
+import 'ui/mobile/mobile_settings_screen.dart';
+import 'ui/mobile/mobile_shell.dart';
 import 'ui/screens/splash_screen.dart';
-import 'ui/theme/azadi_colors.dart';
 import 'ui/theme/azadi_theme.dart';
 import 'ui/widgets/remote/announcement_banner_card.dart';
 import 'ui/widgets/remote/popup_ad_dialog.dart';
@@ -44,12 +50,15 @@ class AzadiApp extends ConsumerStatefulWidget {
 }
 
 class _AzadiAppState extends ConsumerState<AzadiApp> {
-  int _selectedTab = 0;
+  DesktopNavTab _desktopTab = DesktopNavTab.home;
+  MobileNavTab _mobileTab = MobileNavTab.home;
   late bool _showSplash;
   int _splashRunKey = 0;
   WindowsTrayService? _trayService;
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
+  StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
+  DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
   bool _postSplashPromptsScheduled = false;
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
@@ -59,6 +68,13 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     final initialSettings = ref.read(settingsProvider);
     _showSplash =
         !widget.startedMinimized && !initialSettings.skipSplashScreen;
+
+    final windowBridge = ref.read(windowBridgeProvider);
+    _surfaceMode = windowBridge.currentSurfaceMode;
+    _windowModeSub = windowBridge.windowModeChanges.listen((mode) {
+      if (!mounted) return;
+      setState(() => _surfaceMode = mode);
+    });
 
     _initDesktopAndAutoConnect(initialSettings);
   }
@@ -184,6 +200,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   void dispose() {
     _vpnSub?.close();
     _settingsSub?.close();
+    unawaited(_windowModeSub?.cancel());
     unawaited(_trayService?.dispose());
     super.dispose();
   }
@@ -207,6 +224,12 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     }
   }
 
+  bool get _isDesktopLayout =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -215,6 +238,66 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
 
     if (!_showSplash) {
       _schedulePostSplashDialogsIfReady();
+    }
+
+    Widget buildMainSurface() {
+      if (updateEval.isUpdateBlocked) {
+        return ForcedUpdateBlockingScreen(evaluation: updateEval);
+      }
+
+      if (_isDesktopLayout) {
+        if (_surfaceMode == DesktopWindowSurfaceMode.trayPopover) {
+          return DesktopTrayPopoverWindow(
+            onOpenSettingsInMainWindow: () {
+              setState(() => _desktopTab = DesktopNavTab.settings);
+            },
+            onQuitRequested: _handleQuitFromTray,
+          );
+        }
+        return DesktopShell(
+          selectedTab: _desktopTab,
+          onSelectTab: (tab) {
+            if (_desktopTab == tab) return;
+            ref.read(audioServiceProvider).playFireAndForget(
+                  AzadiSoundEffect.tap,
+                  settings: settings,
+                );
+            setState(() => _desktopTab = tab);
+          },
+          onReplaySplash: _replaySplash,
+          onQuitRequested: _handleQuitFromTray,
+          child: IndexedStack(
+            index: _desktopTab.index,
+            children: [
+              DesktopHomeScreen(
+                onOpenServers: () =>
+                    setState(() => _desktopTab = DesktopNavTab.servers),
+              ),
+              const DesktopServersScreen(),
+              const DesktopSettingsScreen(),
+              const DesktopLogsScreen(),
+              const DesktopAboutScreen(),
+            ],
+          ),
+        );
+      }
+
+      return MobileShell(
+        selectedTab: _mobileTab,
+        onSelectTab: (tab) => setState(() => _mobileTab = tab),
+        onReplaySplash: _replaySplash,
+        child: IndexedStack(
+          index: _mobileTab.index,
+          children: [
+            MobileHomeScreen(
+              onOpenServers: () =>
+                  setState(() => _mobileTab = MobileNavTab.servers),
+            ),
+            const MobileServersScreen(),
+            const MobileSettingsScreen(),
+          ],
+        ),
+      );
     }
 
     return MaterialApp(
@@ -233,20 +316,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       home: Stack(
         fit: StackFit.expand,
         children: [
-          if (updateEval.isUpdateBlocked)
-            ForcedUpdateBlockingScreen(evaluation: updateEval)
-          else
-            _M1ScaffoldShell(
-              selectedIndex: _selectedTab,
-              onSelectIndex: (index) {
-                ref.read(audioServiceProvider).playFireAndForget(
-                      AzadiSoundEffect.tap,
-                      settings: settings,
-                    );
-                setState(() => _selectedTab = index);
-              },
-              onReplaySplash: _replaySplash,
-            ),
+          buildMainSurface(),
           if (_showSplash)
             Positioned.fill(
               child: AzadiSplashOverlay(
@@ -258,92 +328,6 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
                 },
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _M1ScaffoldShell extends ConsumerWidget {
-  const _M1ScaffoldShell({
-    required this.selectedIndex,
-    required this.onSelectIndex,
-    required this.onReplaySplash,
-  });
-
-  final int selectedIndex;
-  final ValueChanged<int> onSelectIndex;
-  final VoidCallback onReplaySplash;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final settings = ref.watch(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
-    final audio = ref.read(audioServiceProvider);
-    final palette = context.azadiColors;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.appTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.themeModeLabel,
-            onPressed: () {
-              audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
-              notifier.toggleTheme();
-            },
-            icon: AzadiIcon(
-              settings.themeMode == ThemeMode.dark
-                  ? AzadiIconId.themeSun
-                  : AzadiIconId.themeMoon,
-              size: 20,
-            ),
-          ),
-          IconButton(
-            tooltip: l10n.languageLabel,
-            onPressed: () {
-              audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
-              notifier.toggleLocale();
-            },
-            icon: const AzadiIcon(AzadiIconId.language, size: 20),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: palette.borderStrong),
-        ),
-      ),
-      body: IndexedStack(
-        index: selectedIndex,
-        children: [
-          M1HomeShell(onReplaySplash: onReplaySplash),
-          const M1SettingsShell(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onSelectIndex,
-        destinations: [
-          NavigationDestination(
-            icon: const AzadiIcon(AzadiIconId.homePortal, size: 24),
-            selectedIcon: const AzadiIcon(
-              AzadiIconId.homePortal,
-              size: 24,
-              state: AzadiIconState.active,
-            ),
-            label: l10n.navHome,
-          ),
-          NavigationDestination(
-            icon: const AzadiIcon(AzadiIconId.settings, size: 24),
-            selectedIcon: const AzadiIcon(
-              AzadiIconId.settings,
-              size: 24,
-              state: AzadiIconState.active,
-            ),
-            label: l10n.navSettings,
-          ),
         ],
       ),
     );

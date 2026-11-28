@@ -4,9 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum DesktopWindowSurfaceMode {
+  mainWindow,
+  splashFloatingCard,
+  trayPopover,
+}
+
 /// Controls native desktop window sizing/framing transitions, tray hide/restore,
-/// live taskbar theme notifications (`SystemUsesLightTheme`), and Windows Startup
-/// (`HKCU\...\Run`) via `me.azadivpn.app/window`.
+/// tray popover toggle, frameless dragging, taskbar theme notifications, and
+/// Windows Startup (`HKCU\...\Run`) via `me.azadivpn.app/window`.
 ///
 /// Safe no-op on non-Windows platforms and in headless widget tests.
 class PlatformWindowBridge {
@@ -20,11 +26,25 @@ class PlatformWindowBridge {
 
   final StreamController<bool> _taskbarLightController =
       StreamController<bool>.broadcast();
+  final StreamController<DesktopWindowSurfaceMode> _windowModeController =
+      StreamController<DesktopWindowSurfaceMode>.broadcast();
+  final StreamController<bool> _maximizedController =
+      StreamController<bool>.broadcast();
+
+  DesktopWindowSurfaceMode _currentSurfaceMode =
+      DesktopWindowSurfaceMode.mainWindow;
+  bool _isMaximized = false;
 
   bool get _isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
+  DesktopWindowSurfaceMode get currentSurfaceMode => _currentSurfaceMode;
+  bool get isMaximized => _isMaximized;
+
   Stream<bool> get taskbarLightChanges => _taskbarLightController.stream;
+  Stream<DesktopWindowSurfaceMode> get windowModeChanges =>
+      _windowModeController.stream;
+  Stream<bool> get maximizedChanges => _maximizedController.stream;
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
     if (call.method == 'onTaskbarThemeChanged') {
@@ -32,11 +52,31 @@ class PlatformWindowBridge {
       if (!_taskbarLightController.isClosed) {
         _taskbarLightController.add(isLight);
       }
+    } else if (call.method == 'onWindowModeChanged') {
+      final mode = switch (call.arguments?.toString()) {
+        'tray_popover' => DesktopWindowSurfaceMode.trayPopover,
+        'splash_card' => DesktopWindowSurfaceMode.splashFloatingCard,
+        _ => DesktopWindowSurfaceMode.mainWindow,
+      };
+      _currentSurfaceMode = mode;
+      if (!_windowModeController.isClosed) {
+        _windowModeController.add(mode);
+      }
+    } else if (call.method == 'onWindowMaximizedChanged') {
+      final maximized = call.arguments == true;
+      _isMaximized = maximized;
+      if (!_maximizedController.isClosed) {
+        _maximizedController.add(maximized);
+      }
     }
     return null;
   }
 
   Future<void> enterSplashFloatingCard() async {
+    _currentSurfaceMode = DesktopWindowSurfaceMode.splashFloatingCard;
+    if (!_windowModeController.isClosed) {
+      _windowModeController.add(_currentSurfaceMode);
+    }
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('setSplashFloatingCard');
@@ -46,6 +86,10 @@ class PlatformWindowBridge {
   }
 
   Future<void> enterMainWindow() async {
+    _currentSurfaceMode = DesktopWindowSurfaceMode.mainWindow;
+    if (!_windowModeController.isClosed) {
+      _windowModeController.add(_currentSurfaceMode);
+    }
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('setMainWindow');
@@ -54,12 +98,83 @@ class PlatformWindowBridge {
     }
   }
 
+  Future<void> enterTrayPopover() async {
+    _currentSurfaceMode = DesktopWindowSurfaceMode.trayPopover;
+    if (!_windowModeController.isClosed) {
+      _windowModeController.add(_currentSurfaceMode);
+    }
+    if (!_isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('enterTrayPopover');
+    } on MissingPluginException {
+      // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
+  Future<void> toggleTrayPopover() async {
+    if (!_isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('toggleTrayPopover');
+    } on MissingPluginException {
+      // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
   Future<void> showWindow() async {
+    _currentSurfaceMode = DesktopWindowSurfaceMode.mainWindow;
+    if (!_windowModeController.isClosed) {
+      _windowModeController.add(_currentSurfaceMode);
+    }
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('showWindow');
     } on MissingPluginException {
       // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
+  Future<void> startDragging() async {
+    if (!_isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('startDragging');
+    } on MissingPluginException {
+      // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
+  Future<void> minimizeWindow() async {
+    if (!_isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('minimizeWindow');
+    } on MissingPluginException {
+      // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
+  Future<bool> toggleMaximizeWindow() async {
+    if (!_isWindows) return false;
+    try {
+      final res =
+          await _channel.invokeMethod<bool>('toggleMaximizeWindow') ?? false;
+      _isMaximized = res;
+      if (!_maximizedController.isClosed) {
+        _maximizedController.add(res);
+      }
+      return res;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> isWindowMaximized() async {
+    if (!_isWindows) return false;
+    try {
+      final res =
+          await _channel.invokeMethod<bool>('isWindowMaximized') ?? false;
+      _isMaximized = res;
+      return res;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -123,6 +238,8 @@ class PlatformWindowBridge {
 
   void dispose() {
     _taskbarLightController.close();
+    _windowModeController.close();
+    _maximizedController.close();
   }
 }
 

@@ -1,0 +1,673 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/telemetry/live_traffic_monitor.dart';
+import '../../core/vpn/stage1_relays.dart';
+import '../icons/azadi_icon.dart';
+import '../icons/azadi_icons.dart';
+import '../theme/azadi_colors.dart';
+import '../theme/azadi_typography.dart';
+import 'azadi_formatters.dart';
+
+/// Surface container card matching Stitch geometry (`16px` radius, hairline
+/// outline, optional turquoise highlight border).
+class AzadiSurfaceCard extends StatelessWidget {
+  const AzadiSurfaceCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.highlighted = false,
+    this.borderRadius = 16,
+    this.onTap,
+    this.backgroundColor,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final bool highlighted;
+  final double borderRadius;
+  final VoidCallback? onTap;
+  final Color? backgroundColor;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final bg = backgroundColor ?? palette.cardSurface;
+    final borderColor =
+        highlighted ? palette.activeBorder : palette.borderSubtle;
+
+    final inner = Container(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(borderRadius),
+        clipBehavior: Clip.antiAlias,
+        child: onTap != null
+            ? InkWell(
+                onTap: onTap,
+                hoverColor: palette.cardHover.withValues(alpha: 0.7),
+                child: Padding(padding: padding, child: child),
+              )
+            : Padding(padding: padding, child: child),
+      ),
+    );
+
+    if (semanticLabel == null) return inner;
+    return Semantics(
+      button: onTap != null,
+      label: semanticLabel,
+      child: inner,
+    );
+  }
+}
+
+/// Pure technical monoline relay/network emblem matching Stage 1 networks
+/// (`WARP`, `Psiphon`, `Tor`, `Emergency`, `Auto`) using only [AzadiIcon].
+class AzadiRelayEmblem extends StatelessWidget {
+  const AzadiRelayEmblem({
+    super.key,
+    required this.countryCode,
+    this.size = 36,
+    this.active = false,
+  });
+
+  final String countryCode;
+  final double size;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final iconId = switch (countryCode) {
+      'cf' => AzadiIconId.shieldProtected,
+      'psiphon' => AzadiIconId.protocolKey,
+      'tor' => AzadiIconId.lockSecure,
+      'rescue' => AzadiIconId.tunMode,
+      _ => AzadiIconId.smartConnect,
+    };
+    final accent = switch (countryCode) {
+      'rescue' => AzadiColors.statusConnecting,
+      'tor' => AzadiColors.statusInfo,
+      _ => palette.accent,
+    };
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: active
+            ? accent.withValues(alpha: 0.16)
+            : palette.cardHover.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: active ? accent.withValues(alpha: 0.45) : palette.borderSubtle,
+        ),
+      ),
+      child: Center(
+        child: AzadiIcon(
+          iconId,
+          size: size * 0.52,
+          color: active ? accent : palette.iconDefault,
+        ),
+      ),
+    );
+  }
+}
+
+/// Stitch latency pill (`48 ms`) with optical color thresholds and AAA contrast.
+class AzadiLatencyCapsule extends StatelessWidget {
+  const AzadiLatencyCapsule({
+    super.key,
+    required this.pingMs,
+    required this.isFa,
+  });
+
+  final int pingMs;
+  final bool isFa;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final fg = AzadiFormatters.latencyColor(pingMs, palette);
+    final base = pingMs <= 70
+        ? AzadiColors.statusConnected
+        : (pingMs <= 130
+            ? AzadiColors.statusConnecting
+            : AzadiColors.statusError);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: base.withValues(alpha: palette.isDark ? 0.14 : 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: base.withValues(alpha: palette.isDark ? 0.34 : 0.36),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AzadiIcon(AzadiIconId.pingSignal, size: 14, color: fg),
+          const SizedBox(width: 5),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              AzadiFormatters.formatPingMs(pingMs, isFa: isFa),
+              style: AzadiTypography.tabularMetricsStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tactile Stitch pill switch supporting clean LTR/RTL thumb travel and
+/// WCAG 2.1 AAA high-contrast checked state.
+class AzadiSwitchPill extends StatelessWidget {
+  const AzadiSwitchPill({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.semanticLabel,
+    this.compact = false,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String semanticLabel;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final width = compact ? 36.0 : 44.0;
+    final height = compact ? 20.0 : 24.0;
+    final thumbSize = compact ? 12.0 : 16.0;
+
+    return Semantics(
+      toggled: value,
+      label: semanticLabel,
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          width: width,
+          height: height,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: value ? palette.ctaBackground : palette.cardHover,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: value ? palette.ctaBackground : palette.borderStrong,
+            ),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment:
+                value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+            child: Container(
+              width: thumbSize,
+              height: thumbSize,
+              decoration: BoxDecoration(
+                color: value ? palette.onCta : palette.textSub,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stitch Donate button matching header pill (`amber/connecting` accent).
+class AzadiDonatePillButton extends StatelessWidget {
+  const AzadiDonatePillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.compact = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final fg = palette.isDark
+        ? AzadiColors.statusConnecting
+        : const Color(0xFF92400E);
+    final bg = AzadiColors.statusConnecting.withValues(
+      alpha: palette.isDark ? 0.12 : 0.10,
+    );
+    final border = AzadiColors.statusConnecting.withValues(alpha: 0.34);
+
+    return Tooltip(
+      message: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+        child: Container(
+          height: compact ? 40 : 32,
+          width: compact ? 40 : null,
+          padding: compact
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(compact ? 10 : 12),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AzadiIcon(
+                AzadiIconId.donateHeart,
+                size: compact ? 18 : 16,
+                color: fg,
+              ),
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Live dual-trace area wave (`Download` emerald + `Upload` sky info) for
+/// Desktop Telemetry Dock and miniature Mobile metric tiles.
+class AzadiBandwidthChart extends StatelessWidget {
+  const AzadiBandwidthChart({
+    super.key,
+    required this.samples,
+    required this.connected,
+    this.height = 84,
+    this.showUpload = true,
+  });
+
+  final List<TrafficSample> samples;
+  final bool connected;
+  final double height;
+  final bool showUpload;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Opacity(
+        opacity: connected ? 1.0 : 0.25,
+        child: CustomPaint(
+          painter: _BandwidthChartPainter(
+            samples: samples,
+            connected: connected,
+            showUpload: showUpload,
+            downColor:
+                palette.isDark ? AzadiColors.statusConnected : const Color(0xFF059669),
+            upColor:
+                palette.isDark ? AzadiColors.statusInfo : const Color(0xFF0284C7),
+            baselineColor: palette.borderSubtle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BandwidthChartPainter extends CustomPainter {
+  _BandwidthChartPainter({
+    required this.samples,
+    required this.connected,
+    required this.showUpload,
+    required this.downColor,
+    required this.upColor,
+    required this.baselineColor,
+  });
+
+  final List<TrafficSample> samples;
+  final bool connected;
+  final bool showUpload;
+  final Color downColor;
+  final Color upColor;
+  final Color baselineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final gridPaint = Paint()
+      ..color = baselineColor.withValues(alpha: 0.45)
+      ..strokeWidth = 1;
+    canvas.drawLine(
+      Offset(0, size.height * 0.5),
+      Offset(size.width, size.height * 0.5),
+      gridPaint,
+    );
+
+    if (!connected || samples.length < 2) {
+      final flatY = size.height * 0.82;
+      final flatPaint = Paint()
+        ..color = downColor.withValues(alpha: 0.45)
+        ..strokeWidth = 1.6
+        ..style = PaintingStyle.stroke;
+      canvas.drawLine(Offset(0, flatY), Offset(size.width, flatY), flatPaint);
+      return;
+    }
+
+    var peak = 64 * 1024.0;
+    for (final s in samples) {
+      peak = math.max(peak, math.max(s.downBytesPerSec, s.upBytesPerSec));
+    }
+
+    _drawSeries(
+      canvas,
+      size,
+      values: samples.map((s) => s.downBytesPerSec).toList(growable: false),
+      peak: peak,
+      color: downColor,
+      fillAlpha: 0.20,
+    );
+    if (showUpload) {
+      _drawSeries(
+        canvas,
+        size,
+        values: samples.map((s) => s.upBytesPerSec).toList(growable: false),
+        peak: peak,
+        color: upColor,
+        fillAlpha: 0.12,
+      );
+    }
+  }
+
+  void _drawSeries(
+    Canvas canvas,
+    Size size, {
+    required List<double> values,
+    required double peak,
+    required Color color,
+    required double fillAlpha,
+  }) {
+    final points = <Offset>[];
+    final count = values.length;
+    for (var i = 0; i < count; i++) {
+      final x = (i / (count - 1)) * size.width;
+      final norm = (values[i] / peak).clamp(0.0, 1.0);
+      final y = size.height - 6 - (norm * (size.height - 14));
+      points.add(Offset(x, y));
+    }
+
+    final strokePath = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      final prev = points[i - 1];
+      final cur = points[i];
+      final midX = (prev.dx + cur.dx) / 2;
+      strokePath.cubicTo(midX, prev.dy, midX, cur.dy, cur.dx, cur.dy);
+    }
+
+    final fillPath = Path.from(strokePath)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: fillAlpha),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawPath(fillPath, fillPaint);
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(strokePath, linePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BandwidthChartPainter oldDelegate) {
+    return oldDelegate.samples != samples ||
+        oldDelegate.connected != connected ||
+        oldDelegate.showUpload != showUpload ||
+        oldDelegate.downColor != downColor;
+  }
+}
+
+/// Segmented radio strip matching Desktop & Mobile Stitch controls cleanly and
+/// preserving WCAG AAA contrast on active pill CTA backgrounds.
+class AzadiSegmentedControl<T> extends StatelessWidget {
+  const AzadiSegmentedControl({
+    super.key,
+    required this.options,
+    required this.selectedValue,
+    required this.onSelected,
+    this.filledActive = true,
+    this.height = 36,
+    this.expanded = false,
+  });
+
+  final List<({T value, String label})> options;
+  final T selectedValue;
+  final ValueChanged<T> onSelected;
+  final bool filledActive;
+  final double height;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: filledActive ? palette.canvas : palette.cardSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.borderSubtle),
+      ),
+      child: Row(
+        mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+        children: options.map((opt) {
+          final isSelected = opt.value == selectedValue;
+          final bgColor = !isSelected
+              ? Colors.transparent
+              : (filledActive ? palette.ctaBackground : palette.activeTint);
+          final textColor = !isSelected
+              ? palette.textSub
+              : (filledActive ? palette.onCta : palette.accent);
+
+          final item = InkWell(
+            onTap: () => onSelected(opt.value),
+            borderRadius: BorderRadius.circular(7),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                opt.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: expanded ? 11.5 : 12,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+            ),
+          );
+          return expanded ? Expanded(child: item) : item;
+        }).toList(growable: false),
+      ),
+    );
+  }
+}
+
+/// Shared active relay selector card used in Mobile Home, Desktop Home, and
+/// Windows System Tray Popover.
+class AzadiRelaySelectorCard extends StatelessWidget {
+  const AzadiRelaySelectorCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.countryCode,
+    required this.pingMs,
+    required this.isFa,
+    required this.onTap,
+    this.compact = false,
+    this.expandedArrow,
+  });
+
+  final String title;
+  final String subtitle;
+  final String countryCode;
+  final int? pingMs;
+  final bool isFa;
+  final VoidCallback onTap;
+  final bool compact;
+  final bool? expandedArrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return AzadiSurfaceCard(
+      onTap: onTap,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 14,
+        vertical: compact ? 9 : 11,
+      ),
+      child: Row(
+        children: [
+          AzadiRelayEmblem(
+            countryCode: countryCode,
+            size: compact ? 32 : 38,
+            active: true,
+          ),
+          SizedBox(width: compact ? 10 : 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 13 : 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textMain,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 11.5 : 12.5,
+                    color: palette.textSub,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (pingMs != null) ...[
+            AzadiLatencyCapsule(pingMs: pingMs!, isFa: isFa),
+            const SizedBox(width: 6),
+          ],
+          AzadiIcon(
+            expandedArrow == null
+                ? AzadiIconId.chevronForward
+                : AzadiIconId.chevronDown,
+            size: 16,
+            state: AzadiIconState.inactive,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Resolves subtitle & country/emblem key for the currently selected Stage 1 relay.
+({String title, String subtitle, String countryCode, int? pingMs})
+    resolveActiveRelayDisplay({
+  required String preferredRelayId,
+  required List<Stage1RelayGroup> groups,
+  required Map<String, int> pingsMs,
+  required bool isFa,
+  int? liveLatencyMs,
+}) {
+  if (preferredRelayId == 'auto') {
+    var bestPing = liveLatencyMs;
+    if (bestPing == null && pingsMs.isNotEmpty) {
+      bestPing = pingsMs.values.reduce((a, b) => a < b ? a : b);
+    }
+    return (
+      title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
+      subtitle: isFa
+          ? 'انتخاب خودکار بهترین مسیر بدون فیلتر'
+          : 'Auto-pick fastest Stage 1 relay',
+      countryCode: 'auto',
+      pingMs: bestPing ?? 46,
+    );
+  }
+
+  for (final g in groups) {
+    for (final r in g.relays) {
+      if (r.id == preferredRelayId) {
+        return (
+          title: isFa ? r.titleFa : r.titleEn,
+          subtitle: isFa ? g.titleFa : g.titleEn,
+          countryCode: r.countryCode,
+          pingMs: liveLatencyMs ?? pingsMs[r.id] ?? 48,
+        );
+      }
+    }
+  }
+
+  return (
+    title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
+    subtitle: isFa ? 'زنجیره چندلایه مرحله ۱' : 'Stage 1 Multi-Core Chain',
+    countryCode: 'auto',
+    pingMs: liveLatencyMs ?? 46,
+  );
+}

@@ -16,7 +16,8 @@ import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/platform/windows/windows_tray_service.dart';
-import 'package:azadi_vpn/ui/screens/m1_settings_shell.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_settings_screen.dart';
+import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,7 +298,7 @@ void main() {
     });
 
     testWidgets(
-        'M1SettingsShell renders Windows mode chips, service row, and startup toggles without overflow',
+        'DesktopSettingsScreen renders Windows mode chips, service row, and startup toggles without overflow',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -305,7 +306,7 @@ void main() {
       final repo = SettingsRepository(prefs);
       final bridge = _FakeWindowBridge();
 
-      await tester.binding.setSurfaceSize(const Size(960, 640));
+      await tester.binding.setSurfaceSize(const Size(1024, 720));
 
       await tester.pumpWidget(
         ProviderScope(
@@ -328,7 +329,7 @@ void main() {
                   AppLocalizations.delegate,
                   ...GlobalMaterialLocalizations.delegates,
                 ],
-                home: const Scaffold(body: M1SettingsShell()),
+                home: const Scaffold(body: DesktopSettingsScreen()),
               );
             },
           ),
@@ -339,7 +340,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('System Proxy'),
         250,
-        scrollable: find.byType(Scrollable),
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.ensureVisible(find.text('System Proxy'));
       await tester.pumpAndSettle();
@@ -353,14 +354,20 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('اجرا هنگام روشن شدن ویندوز'),
         250,
-        scrollable: find.byType(Scrollable),
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.ensureVisible(find.text('اجرا هنگام روشن شدن ویندوز'));
       await tester.pumpAndSettle();
       expect(find.text('اجرا هنگام روشن شدن ویندوز'), findsOneWidget);
       expect(find.text('اتصال خودکار هنگام باز شدن برنامه'), findsOneWidget);
 
-      await tester.tap(find.text('اجرا هنگام روشن شدن ویندوز'));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is AzadiSwitchPill &&
+              w.semanticLabel == 'اجرا هنگام روشن شدن ویندوز',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(bridge.launchOnStartupValue, isTrue);
       expect(repo.load().launchOnStartup, isTrue);

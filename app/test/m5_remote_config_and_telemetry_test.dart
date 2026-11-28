@@ -17,7 +17,7 @@ import 'package:azadi_vpn/core/remote_config/update_service.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
-import 'package:azadi_vpn/ui/screens/m1_home_shell.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/widgets/remote/announcement_banner_card.dart';
 import 'package:azadi_vpn/ui/widgets/remote/update_gate_widgets.dart';
@@ -547,7 +547,7 @@ void main() {
               body: Column(
                 children: [
                   Expanded(
-                    child: M1HomeShell(onReplaySplash: () {}),
+                    child: DesktopHomeScreen(onOpenServers: () {}),
                   ),
                 ],
               ),

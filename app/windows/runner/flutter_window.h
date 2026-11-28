@@ -27,10 +27,13 @@ class FlutterWindow : public Win32Window {
  private:
   void SetupAudioChannel();
   void SetupWindowChannel();
-  void ApplyWindowMode(bool floating_card);
+  enum class AzadiWindowMode { kMainWindow, kSplashCard, kTrayPopover };
+  void ApplyWindowMode(AzadiWindowMode mode);
   void RestoreAndFocusWindow();
   void HideWindowToTray();
   void NotifyTaskbarThemeIfChanged(bool force_emit);
+  void NotifyWindowModeChanged();
+  void NotifyWindowMaximizedChanged();
   bool GetLaunchOnStartup() const;
   bool SetLaunchOnStartup(bool enabled) const;
 
@@ -40,7 +43,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
-  bool is_floating_card_ = false;
+  AzadiWindowMode window_mode_ = AzadiWindowMode::kMainWindow;
   bool allow_quit_ = false;
   bool last_taskbar_light_ = false;
 };

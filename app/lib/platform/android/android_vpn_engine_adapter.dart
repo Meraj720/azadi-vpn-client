@@ -101,6 +101,8 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
       geositeIrRulePath: rules.geositeIrPath,
       emergencyNodes: routing.emergencyNodes,
       customPriorityKeys: routing.priorityKeys,
+      dnsServer: routing.dnsServer,
+      clashApiPort: EndpointConstants.clashApiPort,
       onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
       startTransport: ({
         required engine,
