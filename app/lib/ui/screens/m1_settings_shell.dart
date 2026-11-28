@@ -7,6 +7,7 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
@@ -221,6 +222,58 @@ class M1SettingsShell extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         _SectionCard(
+          icon: AzadiIconId.shieldProtected,
+          title: l10n.vpnRoutingSectionTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settings.smartRouteEnabled,
+                title: Text(
+                  l10n.smartRouteTitle,
+                  style: textTheme.titleSmall,
+                ),
+                subtitle: Text(
+                  l10n.smartRouteSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                onChanged: (value) {
+                  notifier.setSmartRouteEnabled(value);
+                  playTapIfAllowed();
+                },
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                Divider(color: palette.borderStrong),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.androidKillSwitchTitle,
+                  style: textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.androidKillSwitchSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    playTapIfAllowed();
+                    ref.read(androidVpnBridgeProvider).openAndroidVpnSettings();
+                  },
+                  icon: const AzadiIcon(
+                    AzadiIconId.settings,
+                    size: 18,
+                    state: AzadiIconState.active,
+                  ),
+                  label: Text(l10n.openSystemVpnSettings),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
           icon: AzadiIconId.homePortal,
           title: l10n.splashSectionTitle,
           child: Column(
@@ -313,7 +366,7 @@ class _SectionCard extends StatelessWidget {
               children: [
                 AzadiIcon(icon, size: 20, state: AzadiIconState.active),
                 const SizedBox(width: 8),
-                Text(title, style: textTheme.titleMedium),
+                Expanded(child: Text(title, style: textTheme.titleMedium)),
               ],
             ),
             const SizedBox(height: 14),

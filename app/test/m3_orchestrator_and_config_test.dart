@@ -1,0 +1,469 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:azadi_vpn/config/settings/app_settings.dart';
+import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/config/settings/settings_repository.dart';
+import 'package:azadi_vpn/core/audio/audio_service.dart';
+import 'package:azadi_vpn/core/audio/sound_effect.dart';
+import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
+import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
+import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/core/vpn/vpn_state.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
+import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/ui/screens/m1_home_shell.dart';
+import 'package:azadi_vpn/ui/screens/m1_settings_shell.dart';
+import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
+import 'package:azadi_vpn/ui/widgets/connect_button/azadi_connect_button.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _RecordingAudioBridge extends PlatformAudioBridge {
+  final List<AzadiSoundEffect> played = [];
+
+  @override
+  Future<bool> play(AzadiSoundEffect effect) async {
+    played.add(effect);
+    return true;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeAndroidVpnBridge extends AndroidVpnBridge {
+  bool permissionGranted = true;
+  bool prepareCalled = false;
+  bool psiphonCreds = false;
+  bool vpnSettingsOpened = false;
+  int sdkInt = 35;
+  final List<String> connectedEngineKeys = [];
+  final StreamController<AndroidVpnStatusEvent> eventsController =
+      StreamController<AndroidVpnStatusEvent>.broadcast();
+
+  @override
+  Stream<AndroidVpnStatusEvent> get statusEvents => eventsController.stream;
+
+  @override
+  Future<int> getAndroidSdkInt() async => sdkInt;
+
+  @override
+  Future<bool> hasVpnPermission() async => permissionGranted;
+
+  @override
+  Future<bool> requestVpnPermission() async {
+    prepareCalled = true;
+    return permissionGranted;
+  }
+
+  @override
+  Future<bool> requestPostNotificationsIfNeeded() async => true;
+
+  @override
+  Future<bool> hasPsiphonCredentials() async => psiphonCreds;
+
+  @override
+  Future<void> openAndroidVpnSettings() async {
+    vpnSettingsOpened = true;
+  }
+
+  @override
+  Future<AndroidPreparedRuleSets> prepareRuleSets() async {
+    return const AndroidPreparedRuleSets(
+      geoipIrPath: '/data/user/0/me.azadivpn.app/files/rules/geoip-ir.srs',
+      geositeIrPath: '/data/user/0/me.azadivpn.app/files/rules/geosite-ir.srs',
+      dataDir: '/data/user/0/me.azadivpn.app/files',
+    );
+  }
+
+  @override
+  Future<AndroidCoreConnectResult> connectCore({
+    required String engineKey,
+    required String singboxConfigJson,
+    required String hevSocks5Yaml,
+    required int socksPort,
+    required int mtu,
+    required List<String> torBridges,
+    required int connectTimeoutMs,
+    required int probeTimeoutMs,
+    required bool smartRouteEnabled,
+  }) async {
+    connectedEngineKeys.add(engineKey);
+    return AndroidCoreConnectResult(
+      engineKey: engineKey,
+      transportLabel: 'Aether MASQUE',
+      latencyMs: 52,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
+
+  void dispose() {
+    eventsController.close();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('SingBoxConfigBuilder & Smart Route', () {
+    test('builds sing-box 1.14+ JSON with DNS/IPv6 leak guard & Smart Route',
+        () {
+      final raw = SingBoxConfigBuilder.buildJson(
+        const SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/files/rules/geoip-ir.srs',
+          geositeIrRulePath: '/files/rules/geosite-ir.srs',
+          allowIpv6: false,
+          mtu: 1280,
+        ),
+      );
+
+      final parsed = jsonDecode(raw) as Map<String, dynamic>;
+      final dns = parsed['dns'] as Map<String, dynamic>;
+      expect(dns['strategy'], 'ipv4_only');
+      expect(dns['final'], 'dns-remote');
+      final dnsServers = dns['servers'] as List<dynamic>;
+      expect(dnsServers.first['type'], 'https');
+      expect(dnsServers.first['detour'], 'proxy');
+      expect(dnsServers.length, 2);
+
+      final route = parsed['route'] as Map<String, dynamic>;
+      final ruleSets = route['rule_set'] as List<dynamic>;
+      expect(ruleSets.length, 2);
+      final rules = route['rules'] as List<dynamic>;
+      expect(
+        rules.any((r) => (r as Map)['ip_version'] == 6 && r['action'] == 'reject'),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            (r as Map)['rule_set'] != null && r['outbound'] == 'direct'),
+        isTrue,
+      );
+    });
+
+    test('omits Iran rule-sets cleanly when Smart Route is disabled', () {
+      final map = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: EndpointConstants.torSocksPort,
+          smartRouteEnabled: false,
+          geoipIrRulePath: '/files/rules/geoip-ir.srs',
+          geositeIrRulePath: '/files/rules/geosite-ir.srs',
+          allowIpv6: true,
+        ),
+      );
+      final route = map['route'] as Map<String, dynamic>;
+      expect(route.containsKey('rule_set'), isFalse);
+      final dns = map['dns'] as Map<String, dynamic>;
+      expect(dns['strategy'], 'prefer_ipv4');
+      expect((dns['servers'] as List).length, 1);
+
+      final yaml = SingBoxConfigBuilder.buildHevSocks5Yaml(socksPort: 18190);
+      expect(yaml, contains('port: 18190'));
+      expect(yaml, contains('ipv4: 172.19.0.1'));
+    });
+  });
+
+  group('CoreOrchestrator Fallback Chain', () {
+    test('skips API 29+ engines on Android 8/9 (API 26-28) & skips Psiphon without creds',
+        () {
+      final orchestrator = CoreOrchestrator();
+      final chainApi28NoCreds = orchestrator.buildEligibleChain(
+        androidSdkInt: 28,
+        hasPsiphonCredentials: false,
+        emergencyNodes: const [],
+      );
+      expect(chainApi28NoCreds, isEmpty);
+
+      final chainApi28WithPsiphon = orchestrator.buildEligibleChain(
+        androidSdkInt: 28,
+        hasPsiphonCredentials: true,
+        emergencyNodes: const [],
+      );
+      expect(chainApi28WithPsiphon, [VpnCoreEngine.psiphon]);
+
+      final chainApi35NoPsiphon = orchestrator.buildEligibleChain(
+        androidSdkInt: 35,
+        hasPsiphonCredentials: false,
+        emergencyNodes: const [],
+      );
+      expect(chainApi35NoPsiphon, [
+        VpnCoreEngine.aetherMasque,
+        VpnCoreEngine.aetherWireGuard,
+        VpnCoreEngine.tor,
+      ]);
+    });
+
+    test('falls back automatically to Tor (Lyrebird) when Aether transports fail',
+        () async {
+      final orchestrator = CoreOrchestrator();
+      final attempts = <VpnCoreEngine>[];
+      final outcome = await orchestrator.connectWithFallback(
+        androidSdkInt: 35,
+        hasPsiphonCredentials: false,
+        smartRouteEnabled: true,
+        geoipIrRulePath: '/rules/geoip-ir.srs',
+        geositeIrRulePath: '/rules/geosite-ir.srs',
+        emergencyNodes: const [],
+        onAttemptingEngine: attempts.add,
+        startTransport: ({
+          required engine,
+          required singboxConfigJson,
+          required hevSocks5Yaml,
+          required socksPort,
+          required mtu,
+          required connectTimeoutMs,
+        }) async {
+          if (engine == VpnCoreEngine.tor) {
+            return const CoreAttemptOutcome(
+              engine: VpnCoreEngine.tor,
+              transportLabel: 'Tor (Lyrebird)',
+              latencyMs: 310,
+            );
+          }
+          throw Exception('Simulated ISP block on $engine');
+        },
+      );
+
+      expect(attempts, [
+        VpnCoreEngine.aetherMasque,
+        VpnCoreEngine.aetherWireGuard,
+        VpnCoreEngine.tor,
+      ]);
+      expect(outcome.engine, VpnCoreEngine.tor);
+      expect(outcome.latencyMs, 310);
+    });
+
+    test('stops fallback immediately when user cancels in flight', () async {
+      final orchestrator = CoreOrchestrator();
+      final attempts = <VpnCoreEngine>[];
+
+      await expectLater(
+        orchestrator.connectWithFallback(
+          androidSdkInt: 35,
+          hasPsiphonCredentials: true,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/rules/geoip-ir.srs',
+          geositeIrRulePath: '/rules/geosite-ir.srs',
+          emergencyNodes: const [],
+          onAttemptingEngine: attempts.add,
+          startTransport: ({
+            required engine,
+            required singboxConfigJson,
+            required hevSocks5Yaml,
+            required socksPort,
+            required mtu,
+            required connectTimeoutMs,
+          }) async {
+            orchestrator.cancel();
+            throw Exception('Cancelled during attempt');
+          },
+        ),
+        throwsA(
+          isA<VpnOrchestrationAbortException>()
+              .having((e) => e.errorCode, 'errorCode', VpnErrorCode.none),
+        ),
+      );
+      expect(attempts, [VpnCoreEngine.aetherMasque]);
+    });
+  });
+
+  group('M3 Settings, Google Play Consent Disclosure & Android Bridge', () {
+    test('persists smartRouteEnabled and vpnDisclosureAccepted defaults/updates',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+
+      final initial = repo.load();
+      expect(initial.smartRouteEnabled, isTrue);
+      expect(initial.vpnDisclosureAccepted, isFalse);
+
+      await repo.saveSmartRouteEnabled(false);
+      await repo.saveVpnDisclosureAccepted(true);
+
+      final reloaded = repo.load();
+      expect(reloaded.smartRouteEnabled, isFalse);
+      expect(reloaded.vpnDisclosureAccepted, isTrue);
+    });
+
+    test('AndroidVpnEngineAdapter refuses VpnService.prepare before disclosure acceptance',
+        () async {
+      final bridge = _FakeAndroidVpnBridge();
+      addTearDown(bridge.dispose);
+      final adapter = AndroidVpnEngineAdapter(
+        bridge: bridge,
+        readSettings: () => const AppSettings(vpnDisclosureAccepted: false),
+      );
+
+      await expectLater(
+        adapter.connect(),
+        throwsA(
+          isA<VpnOrchestrationAbortException>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            VpnErrorCode.disclosureDeclined,
+          ),
+        ),
+      );
+      expect(bridge.prepareCalled, isFalse);
+    });
+
+    test('VpnController honors OS onRevoke event with disconnected sound cue',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'vpn.disclosureAccepted': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final audioBridge = _RecordingAudioBridge();
+      final vpnBridge = _FakeAndroidVpnBridge();
+      addTearDown(vpnBridge.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          platformAudioBridgeProvider.overrideWithValue(audioBridge),
+          vpnEngineAdapterProvider.overrideWithValue(
+            AndroidVpnEngineAdapter(
+              bridge: vpnBridge,
+              readSettings: () => const AppSettings(vpnDisclosureAccepted: true),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+      await ctrl.handlePrimaryTap();
+      expect(
+        container.read(vpnControllerProvider).status,
+        VpnConnectionStatus.connected,
+      );
+      expect(
+        audioBridge.played,
+        [AzadiSoundEffect.tap, AzadiSoundEffect.connected],
+      );
+
+      vpnBridge.eventsController.add(
+        const AndroidVpnStatusEvent(status: 'idle'),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(container.read(vpnControllerProvider).status, VpnConnectionStatus.idle);
+      expect(
+        audioBridge.played,
+        [
+          AzadiSoundEffect.tap,
+          AzadiSoundEffect.connected,
+          AzadiSoundEffect.disconnected,
+        ],
+      );
+    });
+
+    testWidgets(
+        'Home shows prominent Play disclosure before Android connect & Settings opens VPN settings',
+        (tester) async {
+      tester.view.physicalSize = const Size(540, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final vpnBridge = _FakeAndroidVpnBridge();
+      addTearDown(vpnBridge.dispose);
+
+      try {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              androidVpnBridgeProvider.overrideWithValue(vpnBridge),
+              vpnEngineAdapterProvider.overrideWithValue(
+                AndroidVpnEngineAdapter(
+                  bridge: vpnBridge,
+                  readSettings: () =>
+                      SettingsRepository(prefs).load(),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: Scaffold(
+                body: M1HomeShell(onReplaySplash: () {}),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Tapping Squircle Connect before disclosure acceptance opens disclosure dialog.
+        await tester.tap(find.byType(AzadiConnectButton));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('VPN Privacy & Permission Notice'), findsOneWidget);
+        expect(vpnBridge.connectedEngineKeys, isEmpty);
+
+        // Accepting disclosure persists preference and proceeds to connect.
+        await tester.tap(find.text('Accept & Continue'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(SettingsRepository(prefs).load().vpnDisclosureAccepted, isTrue);
+        expect(vpnBridge.connectedEngineKeys, ['aether_masque']);
+
+        // Verify Settings opens Android Always-on VPN / Kill Switch settings.
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('m3_settings_scope'),
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              androidVpnBridgeProvider.overrideWithValue(vpnBridge),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: M1SettingsShell()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final vpnSettingsBtn = find.text('Open Android VPN Settings');
+        await tester.scrollUntilVisible(vpnSettingsBtn, 200);
+        await tester.tap(vpnSettingsBtn);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(vpnBridge.vpnSettingsOpened, isTrue);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  });
+}

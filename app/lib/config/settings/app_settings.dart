@@ -20,6 +20,8 @@ class AppSettings {
     this.audioTactileClicks = true,
     this.windowsSplashMode = WindowsSplashMode.inWindowSeamless,
     this.skipSplashScreen = false,
+    this.smartRouteEnabled = true,
+    this.vpnDisclosureAccepted = false,
   });
 
   final ThemeMode themeMode;
@@ -40,6 +42,12 @@ class AppSettings {
   /// When true, bypasses the 1.7s Flutter Portal Awakening overlay on startup.
   final bool skipSplashScreen;
 
+  /// Routes Iranian domains/IPs (`geoip-ir` / `geosite-ir`) and LAN direct.
+  final bool smartRouteEnabled;
+
+  /// Tracks explicit acceptance of the Google Play prominent VPN disclosure.
+  final bool vpnDisclosureAccepted;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
@@ -52,6 +60,8 @@ class AppSettings {
     bool? audioTactileClicks,
     WindowsSplashMode? windowsSplashMode,
     bool? skipSplashScreen,
+    bool? smartRouteEnabled,
+    bool? vpnDisclosureAccepted,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -62,6 +72,9 @@ class AppSettings {
       audioTactileClicks: audioTactileClicks ?? this.audioTactileClicks,
       windowsSplashMode: windowsSplashMode ?? this.windowsSplashMode,
       skipSplashScreen: skipSplashScreen ?? this.skipSplashScreen,
+      smartRouteEnabled: smartRouteEnabled ?? this.smartRouteEnabled,
+      vpnDisclosureAccepted:
+          vpnDisclosureAccepted ?? this.vpnDisclosureAccepted,
     );
   }
 
@@ -75,7 +88,9 @@ class AppSettings {
             other.audioSplashChime == audioSplashChime &&
             other.audioTactileClicks == audioTactileClicks &&
             other.windowsSplashMode == windowsSplashMode &&
-            other.skipSplashScreen == skipSplashScreen);
+            other.skipSplashScreen == skipSplashScreen &&
+            other.smartRouteEnabled == smartRouteEnabled &&
+            other.vpnDisclosureAccepted == vpnDisclosureAccepted);
   }
 
   @override
@@ -87,5 +102,7 @@ class AppSettings {
         audioTactileClicks,
         windowsSplashMode,
         skipSplashScreen,
+        smartRouteEnabled,
+        vpnDisclosureAccepted,
       );
 }

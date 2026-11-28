@@ -1,10 +1,12 @@
 package me.azadivpn.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import me.azadivpn.app.vpn.VpnBridgeHandler
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -12,6 +14,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var soundEffectManager: SoundEffectManager? = null
+    private var vpnBridgeHandler: VpnBridgeHandler? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -42,9 +45,34 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        vpnBridgeHandler = VpnBridgeHandler(this).also {
+            it.attach(flutterEngine)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (vpnBridgeHandler?.onActivityResult(requestCode, resultCode) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (vpnBridgeHandler?.onRequestPermissionsResult(requestCode, grantResults) == true) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onDestroy() {
+        vpnBridgeHandler?.dispose()
+        vpnBridgeHandler = null
         soundEffectManager?.release()
         soundEffectManager = null
         super.onDestroy()

@@ -80,6 +80,50 @@ class AppLocalizationsEn extends AppLocalizations {
       'Network unavailable — check connectivity and retry';
 
   @override
+  String get vpnErrorPermissionDenied =>
+      'VPN permission was not granted — tap to allow';
+
+  @override
+  String get vpnErrorDisclosureDeclined =>
+      'Please accept the VPN privacy notice to connect';
+
+  @override
+  String get vpnReconnectingChip => 'Reconnecting...';
+
+  @override
+  String get vpnDisclosureTitle => 'VPN Privacy & Permission Notice';
+
+  @override
+  String get vpnDisclosureBody =>
+      'Azadi VPN uses Android\'s system VpnService to create an encrypted tunnel from your device to the open network. We NEVER log your browsing history, DNS queries, or destination IPs, and NEVER inspect or intercept traffic from other apps.';
+
+  @override
+  String get vpnDisclosureAccept => 'Accept & Continue';
+
+  @override
+  String get vpnDisclosureDecline => 'Not Now';
+
+  @override
+  String get vpnRoutingSectionTitle => 'Routing & System Protection';
+
+  @override
+  String get smartRouteTitle => 'Smart Route (Direct Domestic)';
+
+  @override
+  String get smartRouteSubtitle =>
+      'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel';
+
+  @override
+  String get androidKillSwitchTitle => 'Always-on VPN & Kill Switch';
+
+  @override
+  String get androidKillSwitchSubtitle =>
+      'Open Android VPN settings to enable Always-on VPN and block unencrypted traffic';
+
+  @override
+  String get openSystemVpnSettings => 'Open Android VPN Settings';
+
+  @override
   String get connectButtonConnectSemantic => 'Connect to Azadi VPN';
 
   @override

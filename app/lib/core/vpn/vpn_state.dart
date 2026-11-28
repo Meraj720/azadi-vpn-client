@@ -16,6 +16,8 @@ enum VpnErrorCode {
   handshakeTimeout,
   coreEngineNotConnected,
   networkUnavailable,
+  vpnPermissionDenied,
+  disclosureDeclined,
 }
 
 @immutable
@@ -23,6 +25,8 @@ class VpnSessionState {
   const VpnSessionState({
     this.status = VpnConnectionStatus.idle,
     this.activeTransport,
+    this.connectingStage,
+    this.isReconnecting = false,
     this.latencyMs,
     this.errorCode = VpnErrorCode.none,
     this.connectedAt,
@@ -31,6 +35,8 @@ class VpnSessionState {
 
   final VpnConnectionStatus status;
   final String? activeTransport;
+  final String? connectingStage;
+  final bool isReconnecting;
   final int? latencyMs;
   final VpnErrorCode errorCode;
   final DateTime? connectedAt;
@@ -48,6 +54,9 @@ class VpnSessionState {
     VpnConnectionStatus? status,
     String? activeTransport,
     bool clearActiveTransport = false,
+    String? connectingStage,
+    bool clearConnectingStage = false,
+    bool? isReconnecting,
     int? latencyMs,
     bool clearLatency = false,
     VpnErrorCode? errorCode,
@@ -59,6 +68,9 @@ class VpnSessionState {
       status: status ?? this.status,
       activeTransport:
           clearActiveTransport ? null : (activeTransport ?? this.activeTransport),
+      connectingStage:
+          clearConnectingStage ? null : (connectingStage ?? this.connectingStage),
+      isReconnecting: isReconnecting ?? this.isReconnecting,
       latencyMs: clearLatency ? null : (latencyMs ?? this.latencyMs),
       errorCode: errorCode ?? this.errorCode,
       connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
@@ -72,6 +84,8 @@ class VpnSessionState {
         (other is VpnSessionState &&
             other.status == status &&
             other.activeTransport == activeTransport &&
+            other.connectingStage == connectingStage &&
+            other.isReconnecting == isReconnecting &&
             other.latencyMs == latencyMs &&
             other.errorCode == errorCode &&
             other.connectedAt == connectedAt &&
@@ -82,6 +96,8 @@ class VpnSessionState {
   int get hashCode => Object.hash(
         status,
         activeTransport,
+        connectingStage,
+        isReconnecting,
         latencyMs,
         errorCode,
         connectedAt,

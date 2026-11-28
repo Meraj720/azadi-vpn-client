@@ -1,0 +1,19 @@
+# Pinned SHA-256 digests for Azadi VPN Android Multi-Core artifacts.
+# Verified by scripts/setup_android_cores.ps1 (upstream source archives + staged outputs).
+#
+# Upstream pinned sources:
+# - SagerNet/sing-box v1.14.5 (compiled with Go + sagernet/gomobile@v0.1.12 + NDK 28.2.13676358 -Wl,-z,max-page-size=16384)
+# - CluvexStudio/Aether v2.4.0 (aether-android-arm64.tar.gz & aether-android-armv7.tar.gz -> libaether.so, liblyrebird.so, libpsiphon.so)
+# - heiher/hev-socks5-tunnel 2.20.0 (hev-socks5-tunnel.aar)
+# - Chocolate4U/Iran-sing-box-rules commit 99e8211732df9597b413bfb5a1f0d59b4d9d0e2a (geoip-ir.srs, geosite-ir.srs)
+
+eb5851644181e7407dd0fe42669483e0032c4d41a24266449d252cee73a4db9f  app/android/app/libs/libbox.aar
+ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9  app/android/app/libs/hev-socks5-tunnel.aar
+1c36661a7b06d79f9b5caeaefc68a50d33d47bfe437ac082e699498a5b326c13  app/android/app/src/main/jniLibs/arm64-v8a/libaether.so
+185cdbcfb8189cb502e841bc21ee5e19545bd0c4699bb656d21028ef5eacbd73  app/android/app/src/main/jniLibs/arm64-v8a/liblyrebird.so
+7cab04ebf82ceed76ae53b99c306db26233b80825b930e2e7288f07a4087387a  app/android/app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+91c984e44c0084592c82b3727076ce263248d293f3e7e2f20f01d1a98f2191dc  app/android/app/src/main/jniLibs/armeabi-v7a/libaether.so
+9745d7799856c6993aae01ebd657472dce9e1049962eb820b6f525873b9cf667  app/android/app/src/main/jniLibs/armeabi-v7a/liblyrebird.so
+719bf754d197ecb2b320e6251ace79109dc1972c6675206950bf8cb5a55f03ca  app/android/app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
+9792afeaeb01c929d0d8009f456b1b983fd84352ff4267ae5ac0991b4005ed3d  app/android/app/src/main/assets/rules/geoip-ir.srs
+59ad4f15d78b27017315da1de79ebb3250ad1ba7a870b2424319285f7864cbe0  app/android/app/src/main/assets/rules/geosite-ir.srs

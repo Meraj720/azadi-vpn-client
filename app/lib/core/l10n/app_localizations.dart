@@ -230,6 +230,84 @@ abstract class AppLocalizations {
   /// **'Network unavailable — check connectivity and retry'**
   String get vpnErrorNetworkUnavailable;
 
+  /// No description provided for @vpnErrorPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN permission was not granted — tap to allow'**
+  String get vpnErrorPermissionDenied;
+
+  /// No description provided for @vpnErrorDisclosureDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'Please accept the VPN privacy notice to connect'**
+  String get vpnErrorDisclosureDeclined;
+
+  /// No description provided for @vpnReconnectingChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting...'**
+  String get vpnReconnectingChip;
+
+  /// No description provided for @vpnDisclosureTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'VPN Privacy & Permission Notice'**
+  String get vpnDisclosureTitle;
+
+  /// No description provided for @vpnDisclosureBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Azadi VPN uses Android\'s system VpnService to create an encrypted tunnel from your device to the open network. We NEVER log your browsing history, DNS queries, or destination IPs, and NEVER inspect or intercept traffic from other apps.'**
+  String get vpnDisclosureBody;
+
+  /// No description provided for @vpnDisclosureAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept & Continue'**
+  String get vpnDisclosureAccept;
+
+  /// No description provided for @vpnDisclosureDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Now'**
+  String get vpnDisclosureDecline;
+
+  /// No description provided for @vpnRoutingSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing & System Protection'**
+  String get vpnRoutingSectionTitle;
+
+  /// No description provided for @smartRouteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Route (Direct Domestic)'**
+  String get smartRouteTitle;
+
+  /// No description provided for @smartRouteSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel'**
+  String get smartRouteSubtitle;
+
+  /// No description provided for @androidKillSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Always-on VPN & Kill Switch'**
+  String get androidKillSwitchTitle;
+
+  /// No description provided for @androidKillSwitchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Android VPN settings to enable Always-on VPN and block unencrypted traffic'**
+  String get androidKillSwitchSubtitle;
+
+  /// No description provided for @openSystemVpnSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Android VPN Settings'**
+  String get openSystemVpnSettings;
+
   /// No description provided for @connectButtonConnectSemantic.
   ///
   /// In en, this message translates to:

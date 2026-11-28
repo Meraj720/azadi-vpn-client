@@ -22,4 +22,14 @@ integrated into the **Azadi VPN** client (`AGPL-3.0`).
 * `intl` (`^0.20.3`) — MIT
 * `flutter_lints` (`^6.0.0`, dev) — MIT
 
-*(VPN core upstream notices — `sing-box`, `Aether`, `psiphon-tunnel-core`, `Tor` / `Lyrebird`, `Wintun`, `hev-socks5-tunnel` — will be appended in Milestones 3 & 4 when those binaries/libraries are integrated.)*
+*(VPN core upstream notices — `sing-box`, `Aether`, `psiphon-tunnel-core`, `Tor` / `Lyrebird`, `Wintun`, `hev-socks5-tunnel` — are maintained below as integrated.)*
+
+## Android Multi-Core VPN Engines (Milestone 3)
+
+* **sing-box (`libbox.aar`, `v1.14.5`)** — `github.com/SagerNet/sing-box` — GNU General Public License v3.0 (`GPL-3.0`) with upstream SagerNet notices (`sing-box` / `gVisor` / `quic-go` / `wireguard-go`)
+* **Aether (`v2.4.0`, `libaether.so`)** — `github.com/CluvexStudio/Aether` — GNU Affero General Public License v3.0 (`AGPL-3.0`), integrating Cloudflare `Quiche` (`BSD-2-Clause`) and `Arti` Tor client (`MIT`/`Apache-2.0`)
+* **Lyrebird (`liblyrebird.so`, bundled via Aether `v2.4.0`)** — `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird` — `BSD-3-Clause` / `GPL-3.0` (obfs4, Snowflake, WebTunnel, meek_lite)
+* **Psiphon (`libpsiphon.so`, `psiphon-tunnel-core` ConsoleClient, bundled via Aether `v2.4.0`)** — `github.com/Psiphon-Labs/psiphon-tunnel-core` — GNU General Public License v3.0 (`GPL-3.0`)
+* **hev-socks5-tunnel (`2.20.0`, `hev-socks5-tunnel.aar`)** — `github.com/heiher/hev-socks5-tunnel` — MIT License
+* **Iran-sing-box-rules (`geoip-ir.srs`, `geosite-ir.srs`)** — `github.com/Chocolate4U/Iran-sing-box-rules` — Open-source GeoIP/Geosite rule-sets
+* **AndroidX Core KTX & SplashScreen** — Apache License 2.0

@@ -4,31 +4,86 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/settings/settings_provider.dart';
+import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../audio/audio_service.dart';
 import '../audio/sound_effect.dart';
+import 'core_orchestrator.dart';
 import 'vpn_state.dart';
+
+class VpnConnectResult {
+  const VpnConnectResult({
+    required this.transportLabel,
+    required this.latencyMs,
+  });
+
+  final String transportLabel;
+  final int latencyMs;
+}
+
+class VpnEngineStatusUpdate {
+  const VpnEngineStatusUpdate({
+    required this.status,
+    this.activeTransport,
+    this.latencyMs,
+    this.errorCode = VpnErrorCode.none,
+    this.isReconnecting = false,
+  });
+
+  final VpnConnectionStatus status;
+  final String? activeTransport;
+  final int? latencyMs;
+  final VpnErrorCode errorCode;
+  final bool isReconnecting;
+}
 
 /// Bridge contract implemented by native Android (M3) and Windows (M4) engines.
 abstract class VpnEngineAdapter {
-  Future<void> connect();
+  bool get isConfigured;
+
+  Stream<VpnEngineStatusUpdate> get statusUpdates;
+
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  });
+
+  Future<void> cancelConnect();
+
   Future<void> disconnect();
 }
 
-/// Default adapter prior to M3/M4 native tunnel integration. Never fabricates a
-/// fake connected session in release builds.
+/// Default adapter prior to M4 Windows native tunnel integration. Never
+/// fabricates a fake connected session in release builds.
 class UnconfiguredVpnEngineAdapter implements VpnEngineAdapter {
   const UnconfiguredVpnEngineAdapter();
 
   @override
-  Future<void> connect() async {
+  bool get isConfigured => false;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates =>
+      const Stream<VpnEngineStatusUpdate>.empty();
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
     throw StateError('Native VPN core engine is scheduled for M3/M4.');
   }
+
+  @override
+  Future<void> cancelConnect() async {}
 
   @override
   Future<void> disconnect() async {}
 }
 
 final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    return AndroidVpnEngineAdapter(
+      bridge: ref.read(androidVpnBridgeProvider),
+      readSettings: () => ref.read(settingsProvider),
+    );
+  }
   return const UnconfiguredVpnEngineAdapter();
 });
 
@@ -38,13 +93,23 @@ class VpnController extends Notifier<VpnSessionState> {
   final List<Timer> _pendingTimers = <Timer>[];
   DateTime Function() _clock = DateTime.now;
   bool _disposed = false;
+  bool _cancelRequested = false;
+  StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
   @override
   VpnSessionState build() {
     _disposed = false;
+    _cancelRequested = false;
+
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    _statusSubscription?.cancel();
+    _statusSubscription = adapter.statusUpdates.listen(_handleExternalUpdate);
+
     ref.onDispose(() {
       _disposed = true;
       _cancelTimers();
+      _statusSubscription?.cancel();
+      _statusSubscription = null;
     });
     return const VpnSessionState();
   }
@@ -65,8 +130,10 @@ class VpnController extends Notifier<VpnSessionState> {
         await _initiateConnect();
       case VpnConnectionStatus.connecting:
         // Cancel handshake in flight: play ONLY tap (never disconnected cue).
+        _cancelRequested = true;
         _cancelTimers();
         _transitionTo(VpnConnectionStatus.idle);
+        await ref.read(vpnEngineAdapterProvider).cancelConnect();
       case VpnConnectionStatus.connected:
         await disconnect();
     }
@@ -74,7 +141,10 @@ class VpnController extends Notifier<VpnSessionState> {
 
   Future<void> _initiateConnect() async {
     _cancelTimers();
-    if (kDebugMode) {
+    _cancelRequested = false;
+
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (!adapter.isConfigured && kDebugMode) {
       await debugRunSimulation(succeed: true, includePreIdle: false);
       return;
     }
@@ -82,16 +152,41 @@ class VpnController extends Notifier<VpnSessionState> {
     _transitionTo(
       VpnConnectionStatus.connecting,
       activeTransport: 'Aether MASQUE',
+      connectingStage: 'Aether MASQUE',
     );
+
     try {
-      await ref.read(vpnEngineAdapterProvider).connect();
+      final result = await adapter.connect(
+        onProgress: (transportLabel) {
+          if (_disposed || _cancelRequested || !state.isConnecting) return;
+          state = state.copyWith(
+            activeTransport: transportLabel,
+            connectingStage: transportLabel,
+          );
+        },
+      );
+      if (_disposed || _cancelRequested) return;
       _transitionTo(
         VpnConnectionStatus.connected,
-        activeTransport: 'Aether MASQUE',
-        latencyMs: 46,
+        activeTransport: result.transportLabel,
+        latencyMs: result.latencyMs,
       );
       _playEffect(AzadiSoundEffect.connected);
+    } on VpnOrchestrationAbortException catch (e) {
+      if (_disposed) return;
+      if (e.errorCode == VpnErrorCode.none || _cancelRequested) {
+        if (!state.isIdle) {
+          _transitionTo(VpnConnectionStatus.idle);
+        }
+        return;
+      }
+      _transitionTo(
+        VpnConnectionStatus.error,
+        errorCode: e.errorCode,
+      );
+      _playEffect(AzadiSoundEffect.error);
     } on Object {
+      if (_disposed || _cancelRequested) return;
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
@@ -100,9 +195,54 @@ class VpnController extends Notifier<VpnSessionState> {
     }
   }
 
+  void _handleExternalUpdate(VpnEngineStatusUpdate update) {
+    if (_disposed) return;
+
+    switch (update.status) {
+      case VpnConnectionStatus.idle:
+        final wasConnected = state.isConnected;
+        _cancelTimers();
+        if (!state.isIdle) {
+          _transitionTo(VpnConnectionStatus.idle);
+        }
+        if (wasConnected) {
+          _playEffect(AzadiSoundEffect.disconnected);
+        }
+      case VpnConnectionStatus.connecting:
+        _transitionTo(
+          VpnConnectionStatus.connecting,
+          activeTransport: update.activeTransport ?? state.activeTransport,
+          connectingStage: update.activeTransport,
+          isReconnecting: update.isReconnecting,
+        );
+      case VpnConnectionStatus.connected:
+        final alreadyConnected = state.isConnected;
+        _transitionTo(
+          VpnConnectionStatus.connected,
+          activeTransport:
+              update.activeTransport ?? state.activeTransport ?? 'Azadi VPN',
+          latencyMs: update.latencyMs ?? state.latencyMs,
+        );
+        if (!alreadyConnected && !update.isReconnecting) {
+          _playEffect(AzadiSoundEffect.connected);
+        }
+      case VpnConnectionStatus.error:
+        if (!state.isError) {
+          _transitionTo(
+            VpnConnectionStatus.error,
+            errorCode: update.errorCode == VpnErrorCode.none
+                ? VpnErrorCode.handshakeTimeout
+                : update.errorCode,
+          );
+          _playEffect(AzadiSoundEffect.error);
+        }
+    }
+  }
+
   /// Terminates an active session and triggers the disconnected chime.
   Future<void> disconnect() async {
     final wasConnected = state.isConnected;
+    _cancelRequested = true;
     _cancelTimers();
     await ref.read(vpnEngineAdapterProvider).disconnect();
     _transitionTo(VpnConnectionStatus.idle);
@@ -129,6 +269,7 @@ class VpnController extends Notifier<VpnSessionState> {
         _transitionTo(
           VpnConnectionStatus.connecting,
           activeTransport: 'Aether MASQUE',
+          connectingStage: 'Aether MASQUE',
           latencyMs: 118,
         );
         _playEffect(AzadiSoundEffect.tap);
@@ -171,6 +312,7 @@ class VpnController extends Notifier<VpnSessionState> {
     _transitionTo(
       VpnConnectionStatus.connecting,
       activeTransport: 'Aether MASQUE',
+      connectingStage: 'Aether MASQUE',
       latencyMs: 118,
     );
     _schedule(const Duration(milliseconds: 2500), () {
@@ -194,6 +336,8 @@ class VpnController extends Notifier<VpnSessionState> {
   void _transitionTo(
     VpnConnectionStatus nextStatus, {
     String? activeTransport,
+    String? connectingStage,
+    bool isReconnecting = false,
     int? latencyMs,
     VpnErrorCode errorCode = VpnErrorCode.none,
   }) {
@@ -204,6 +348,10 @@ class VpnController extends Notifier<VpnSessionState> {
               nextStatus == VpnConnectionStatus.error
           ? null
           : activeTransport,
+      connectingStage:
+          nextStatus == VpnConnectionStatus.connecting ? connectingStage : null,
+      isReconnecting:
+          nextStatus == VpnConnectionStatus.connecting && isReconnecting,
       latencyMs: nextStatus == VpnConnectionStatus.idle ||
               nextStatus == VpnConnectionStatus.error
           ? null

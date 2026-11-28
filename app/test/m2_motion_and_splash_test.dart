@@ -103,6 +103,8 @@ void main() {
           settingsRepositoryProvider
               .overrideWithValue(SettingsRepository(prefs)),
           platformAudioBridgeProvider.overrideWithValue(audioBridge),
+          vpnEngineAdapterProvider
+              .overrideWithValue(const UnconfiguredVpnEngineAdapter()),
         ],
       );
       addTearDown(container.dispose);
@@ -152,6 +154,8 @@ void main() {
           settingsRepositoryProvider
               .overrideWithValue(SettingsRepository(prefs)),
           platformAudioBridgeProvider.overrideWithValue(audioBridge),
+          vpnEngineAdapterProvider
+              .overrideWithValue(const UnconfiguredVpnEngineAdapter()),
         ],
       );
       addTearDown(container.dispose);

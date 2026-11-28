@@ -64,6 +64,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(skipSplashScreen: skip);
     await ref.read(settingsRepositoryProvider).saveSkipSplashScreen(skip);
   }
+
+  Future<void> setSmartRouteEnabled(bool enabled) async {
+    state = state.copyWith(smartRouteEnabled: enabled);
+    await ref.read(settingsRepositoryProvider).saveSmartRouteEnabled(enabled);
+  }
+
+  Future<void> setVpnDisclosureAccepted(bool accepted) async {
+    state = state.copyWith(vpnDisclosureAccepted: accepted);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveVpnDisclosureAccepted(accepted);
+  }
 }
 
 final settingsProvider =

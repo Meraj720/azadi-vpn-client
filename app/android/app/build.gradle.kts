@@ -14,6 +14,11 @@ if (hasKeystoreProperties) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
+val psiphonPropagationChannelId =
+    (System.getenv("AZADI_PSIPHON_PROPAGATION_CHANNEL_ID") ?: "").replace("\"", "\\\"")
+val psiphonSponsorId =
+    (System.getenv("AZADI_PSIPHON_SPONSOR_ID") ?: "").replace("\"", "\\\"")
+
 android {
     namespace = "me.azadivpn.app"
     compileSdk = 36
@@ -30,6 +35,26 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        val isSplitPerAbi =
+            project.findProperty("split-per-abi")?.toString()?.toBoolean() == true
+        if (!isSplitPerAbi) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
+
+        buildConfigField("String", "PSIPHON_PROPAGATION_CHANNEL_ID", "\"$psiphonPropagationChannelId\"")
+        buildConfigField("String", "PSIPHON_SPONSOR_ID", "\"$psiphonSponsorId\"")
+    }
+
+    packaging {
+        jniLibs {
+            // Required by Android 10+ W^X so bundled executable cores unpack to nativeLibraryDir.
+            useLegacyPackaging = true
+            // Only ship ABIs with full Go/Rust native VPN core coverage (arm64-v8a & armeabi-v7a).
+            excludes += listOf("**/x86_64/**", "**/x86/**")
+        }
     }
 
     buildFeatures {
@@ -87,5 +112,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 }

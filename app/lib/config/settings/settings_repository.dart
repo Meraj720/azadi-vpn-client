@@ -17,6 +17,8 @@ class SettingsRepository {
   static const String _keyAudioTactileClicks = 'audio.tactileClicks';
   static const String _keyWindowsSplashMode = 'appearance.windowsSplashMode';
   static const String _keySkipSplashScreen = 'appearance.skipSplashScreen';
+  static const String _keySmartRouteEnabled = 'vpn.smartRouteEnabled';
+  static const String _keyVpnDisclosureAccepted = 'vpn.disclosureAccepted';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -43,6 +45,8 @@ class SettingsRepository {
       audioTactileClicks: _prefs.getBool(_keyAudioTactileClicks) ?? true,
       windowsSplashMode: windowsSplashMode,
       skipSplashScreen: _prefs.getBool(_keySkipSplashScreen) ?? false,
+      smartRouteEnabled: _prefs.getBool(_keySmartRouteEnabled) ?? true,
+      vpnDisclosureAccepted: _prefs.getBool(_keyVpnDisclosureAccepted) ?? false,
     );
   }
 
@@ -81,5 +85,13 @@ class SettingsRepository {
 
   Future<void> saveSkipSplashScreen(bool skip) async {
     await _prefs.setBool(_keySkipSplashScreen, skip);
+  }
+
+  Future<void> saveSmartRouteEnabled(bool enabled) async {
+    await _prefs.setBool(_keySmartRouteEnabled, enabled);
+  }
+
+  Future<void> saveVpnDisclosureAccepted(bool accepted) async {
+    await _prefs.setBool(_keyVpnDisclosureAccepted, accepted);
   }
 }

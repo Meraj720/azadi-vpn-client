@@ -80,6 +80,50 @@ class AppLocalizationsFa extends AppLocalizations {
       'دسترسی شبکه برقرار نیست — دوباره تلاش کنید';
 
   @override
+  String get vpnErrorPermissionDenied =>
+      'مجوز VPN صادر نشد — برای تأیید دوباره کلیک کنید';
+
+  @override
+  String get vpnErrorDisclosureDeclined =>
+      'برای برقراری اتصال باید اعلان حریم خصوصی VPN را تأیید کنید';
+
+  @override
+  String get vpnReconnectingChip => 'در حال اتصال مجدد...';
+
+  @override
+  String get vpnDisclosureTitle => 'شفافیت حریم خصوصی و مجوز VPN';
+
+  @override
+  String get vpnDisclosureBody =>
+      'Azadi VPN از سرویس رسمی VpnService اندروید فقط برای ایجاد یک تونل رمزنگاری‌شده جهت دسترسی به اینترنت آزاد استفاده می‌کند. ما هرگز تاریخچه مرور، درخواست‌های DNS یا آی‌پی‌های مقصد شما را ثبت نمی‌کنیم و ترافیک هیچ برنامهٔ دیگری را رهگیری یا دستکاری نمی‌کنیم.';
+
+  @override
+  String get vpnDisclosureAccept => 'تأیید و ادامه';
+
+  @override
+  String get vpnDisclosureDecline => 'فعلاً نه';
+
+  @override
+  String get vpnRoutingSectionTitle => 'مسیریابی هوشمند و حفاظت سیستمی';
+
+  @override
+  String get smartRouteTitle => 'مسیریابی هوشمند (عبور مستقیم ایران)';
+
+  @override
+  String get smartRouteSubtitle =>
+      'باز شدن مستقیم سایت‌ها و سرویس‌های داخلی (.ir) و شبکه محلی بدون عبور از تونل';
+
+  @override
+  String get androidKillSwitchTitle => 'اتصال همیشگی و Kill Switch سیستم';
+
+  @override
+  String get androidKillSwitchSubtitle =>
+      'باز کردن تنظیمات VPN اندروید برای فعال‌سازی Always-on VPN و مسدودسازی ترافیک بدون VPN';
+
+  @override
+  String get openSystemVpnSettings => 'باز کردن تنظیمات VPN اندروید';
+
+  @override
   String get connectButtonConnectSemantic => 'اتصال به Azadi VPN';
 
   @override

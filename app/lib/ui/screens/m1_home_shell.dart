@@ -14,6 +14,7 @@ import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 import '../widgets/connect_button/azadi_connect_button.dart';
 import '../widgets/debug/m2_debug_controller_bar.dart';
+import '../widgets/vpn/vpn_disclosure_dialog.dart';
 
 /// M1/M2 Home shell showcasing the live 4-state Squircle Connect Button,
 /// Riverpod state machine, bilingual typography, and the 48-icon Monoline kit.
@@ -92,9 +93,11 @@ class _BrandHeaderCard extends StatelessWidget {
             Row(
               children: [
                 if (isDark)
-                  SvgPicture.asset(
-                    AssetPaths.lockupHorizontalDark,
-                    height: 36,
+                  Flexible(
+                    child: SvgPicture.asset(
+                      AssetPaths.lockupHorizontalDark,
+                      height: 36,
+                    ),
                   )
                 else ...[
                   SvgPicture.asset(
@@ -103,27 +106,36 @@ class _BrandHeaderCard extends StatelessWidget {
                     height: 34,
                   ),
                   const SizedBox(width: 10),
-                  SvgPicture.asset(
-                    AssetPaths.wordmarkLight,
-                    height: 22,
+                  Flexible(
+                    child: SvgPicture.asset(
+                      AssetPaths.wordmarkLight,
+                      height: 22,
+                    ),
                   ),
                 ],
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.activeTint,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: palette.activeBorder),
-                  ),
-                  child: Text(
-                    milestoneBadge,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: palette.accent,
-                      fontWeight: FontWeight.w700,
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.activeTint,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: palette.activeBorder),
+                      ),
+                      child: Text(
+                        milestoneBadge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelMedium?.copyWith(
+                          color: palette.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -160,6 +172,21 @@ class _SquircleConnectStageCard extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final vpn = ref.watch(vpnControllerProvider);
     final controller = ref.read(vpnControllerProvider.notifier);
+    final settings = ref.watch(settingsProvider);
+    final settingsNotifier = ref.read(settingsProvider.notifier);
+
+    Future<void> onConnectTap() async {
+      final needsDisclosure = !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          (vpn.isIdle || vpn.isError) &&
+          !settings.vpnDisclosureAccepted;
+      if (needsDisclosure) {
+        final accepted = await showAzadiVpnDisclosureDialog(context);
+        if (!accepted || !context.mounted) return;
+        await settingsNotifier.setVpnDisclosureAccepted(true);
+      }
+      await controller.handlePrimaryTap();
+    }
 
     final (chipText, chipColor, heading, subtitle, semanticLabel) =
         switch (vpn.status) {
@@ -171,10 +198,12 @@ class _SquircleConnectStageCard extends ConsumerWidget {
           l10n.connectButtonConnectSemantic,
         ),
       VpnConnectionStatus.connecting => (
-          l10n.vpnConnectingChip,
+          vpn.isReconnecting
+              ? l10n.vpnReconnectingChip
+              : l10n.vpnConnectingChip,
           AzadiColors.statusConnecting,
           l10n.vpnConnectingHeading,
-          l10n.vpnConnectingSub,
+          vpn.connectingStage ?? l10n.vpnConnectingSub,
           l10n.connectButtonCancelSemantic,
         ),
       VpnConnectionStatus.connected => (
@@ -232,7 +261,7 @@ class _SquircleConnectStageCard extends ConsumerWidget {
               status: vpn.status,
               transitionSeq: vpn.transitionSeq,
               semanticLabel: semanticLabel,
-              onPressed: () => controller.handlePrimaryTap(),
+              onPressed: onConnectTap,
               stageSize: 270,
             ),
             const SizedBox(height: 8),
@@ -264,6 +293,8 @@ class _SquircleConnectStageCard extends ConsumerWidget {
       VpnErrorCode.handshakeTimeout => l10n.vpnErrorHandshakeTimeout,
       VpnErrorCode.coreEngineNotConnected => l10n.vpnErrorCoreUnavailable,
       VpnErrorCode.networkUnavailable => l10n.vpnErrorNetworkUnavailable,
+      VpnErrorCode.vpnPermissionDenied => l10n.vpnErrorPermissionDenied,
+      VpnErrorCode.disclosureDeclined => l10n.vpnErrorDisclosureDeclined,
       VpnErrorCode.none => l10n.vpnErrorHandshakeTimeout,
     };
   }
