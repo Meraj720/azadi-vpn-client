@@ -11,6 +11,11 @@
 **/android/key.properties
 .env
 .env.*
+remote-config.sig
+
+# Private Operations Repo Boundary (docs/05 §5.1 — belong strictly to azadi-vpn-ops)
+admin-tool/
+cloudflare-worker/
 
 # Commercial Persian typeface (FontIran IRANYekan) — NEVER commit to public Git
 assets/fonts/iranyekan/*.ttf

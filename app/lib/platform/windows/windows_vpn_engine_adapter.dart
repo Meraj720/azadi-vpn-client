@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
+import '../../core/remote_config/remote_config_models.dart';
 import '../../core/vpn/core_orchestrator.dart';
 import '../../core/vpn/singbox_config_builder.dart';
 import '../../core/vpn/vpn_controller.dart';
@@ -23,8 +25,10 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
     required this.pipeClient,
     required this.proxyManager,
     required this.readSettings,
+    RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
-  }) : _orchestrator = orchestrator ?? CoreOrchestrator() {
+  })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
+        _orchestrator = orchestrator ?? CoreOrchestrator() {
     _userProxyRunner = WindowsUserProxyRunner(
       proxyManager: proxyManager,
       onUnexpectedExit: (code) {
@@ -48,6 +52,7 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
   final WindowsServicePipeClient pipeClient;
   final WindowsSystemProxyManager proxyManager;
   final AppSettings Function() readSettings;
+  final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
   late final WindowsUserProxyRunner _userProxyRunner;
 
@@ -110,14 +115,19 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
     }
 
     final rules = WindowsUserProxyRunner.resolveRulesPaths();
+    final routing = EffectiveRemoteRouting.resolve(
+      settings: settings,
+      remoteConfig: _readRemoteConfig(),
+    );
 
     final outcome = await _orchestrator.connectWithFallback(
       androidSdkInt: 0,
       hasPsiphonCredentials: _hasPsiphonCredentials,
-      smartRouteEnabled: settings.smartRouteEnabled,
+      smartRouteEnabled: routing.smartRouteEnabled,
       geoipIrRulePath: rules.geoipPath,
       geositeIrRulePath: rules.geositePath,
-      emergencyNodes: const <EmergencyRescueNode>[],
+      emergencyNodes: routing.emergencyNodes,
+      customPriorityKeys: routing.priorityKeys,
       inboundMode: inboundMode,
       localProxyPort: EndpointConstants.windowsMixedProxyPort,
       tunInterfaceName: 'AzadiVPN',
@@ -140,10 +150,12 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
         if (inboundMode == SingBoxInboundMode.tun) {
           return _connectViaServicePipe(
             engine: engine,
+            singboxConfigJson: singboxConfigJson,
             socksPort: socksPort,
             mtu: mtu,
-            smartRouteEnabled: settings.smartRouteEnabled,
+            smartRouteEnabled: routing.smartRouteEnabled,
             connectTimeoutMs: connectTimeoutMs,
+            cleanWarpEndpoint: routing.cleanWarpEndpoint,
           );
         }
 
@@ -159,6 +171,7 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
           connectTimeoutMs: connectTimeoutMs,
           probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
           isCancelled: () => _orchestrator.isCancelled || _isStopping,
+          cleanWarpEndpoint: routing.cleanWarpEndpoint,
         );
         if (latencyMs == null) {
           throw StateError('${engine.displayName} handshake or probe failed.');
@@ -186,10 +199,12 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
 
   Future<CoreAttemptOutcome> _connectViaServicePipe({
     required VpnCoreEngine engine,
+    required String singboxConfigJson,
     required int socksPort,
     required int mtu,
     required bool smartRouteEnabled,
     required int connectTimeoutMs,
+    String? cleanWarpEndpoint,
   }) async {
     int? latencyMs;
 
@@ -199,6 +214,8 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
         'engineKey': engine.remoteKey,
         'socksPort': socksPort,
         'connectTimeoutMs': connectTimeoutMs,
+        if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
+          'cleanEndpoint': cleanWarpEndpoint,
         if (engine == VpnCoreEngine.tor)
           'torBridges': EndpointConstants.defaultTorBridges,
         if (engine == VpnCoreEngine.psiphon) ...<String, Object?>{
@@ -224,6 +241,20 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
       }
     }
 
+    Map<String, Object?>? emergencyOutbound;
+    if (engine == VpnCoreEngine.emergencyNodes) {
+      final decoded = jsonDecode(singboxConfigJson) as Map<String, Object?>;
+      final outbounds = (decoded['outbounds'] as List<Object?>?)
+              ?.whereType<Map<String, Object?>>() ??
+          const Iterable<Map<String, Object?>>.empty();
+      for (final ob in outbounds) {
+        if (ob['tag'] == 'proxy') {
+          emergencyOutbound = ob;
+          break;
+        }
+      }
+    }
+
     final tunRes = await pipeClient.sendCommand(<String, Object?>{
       'op': 'activate_tun',
       'engineKey': engine.remoteKey,
@@ -232,6 +263,7 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
       'smartRouteEnabled': smartRouteEnabled,
       'allowIpv6': false,
       'debugLogging': false,
+      'emergencyOutbound': ?emergencyOutbound,
     });
     if (!tunRes.ok) {
       await _safeStopService();

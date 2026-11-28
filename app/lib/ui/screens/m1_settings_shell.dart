@@ -7,6 +7,8 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/remote_config/announcement_service.dart';
+import '../../core/remote_config/remote_config_service.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../../platform/windows/windows_vpn_engine_adapter.dart';
 import '../icons/azadi_icon.dart';
@@ -24,6 +26,7 @@ class M1SettingsShell extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final audio = ref.read(audioServiceProvider);
+    final remoteState = ref.watch(remoteConfigProvider);
     final palette = context.azadiColors;
     final textTheme = Theme.of(context).textTheme;
 
@@ -437,6 +440,128 @@ class M1SettingsShell extends ConsumerWidget {
                   ],
                 ),
               ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
+          icon: AzadiIconId.lockSecure,
+          title: l10n.diagnosticsSectionTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settings.anonymousDiagnosticsEnabled,
+                title: Text(
+                  l10n.anonymousDiagnosticsTitle,
+                  style: textTheme.titleSmall,
+                ),
+                subtitle: Text(
+                  l10n.anonymousDiagnosticsSubtitle,
+                  style: textTheme.bodySmall,
+                ),
+                onChanged: (value) {
+                  notifier.setAnonymousDiagnosticsEnabled(value);
+                  playTapIfAllowed();
+                },
+              ),
+              Divider(color: palette.borderStrong),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.remoteConfigStatusTitle,
+                          style: textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          switch (remoteState.source) {
+                            RemoteConfigSource.bundledDefault =>
+                              l10n.remoteConfigSourceDefault,
+                            RemoteConfigSource.verifiedCache =>
+                              l10n.remoteConfigSourceCache,
+                            RemoteConfigSource.verifiedRemote =>
+                              l10n.remoteConfigSourceRemote,
+                          },
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: remoteState.isFetching
+                        ? null
+                        : () {
+                            playTapIfAllowed();
+                            ref.read(remoteConfigProvider.notifier).refresh();
+                          },
+                    icon: const AzadiIcon(
+                      AzadiIconId.refreshPing,
+                      size: 16,
+                      state: AzadiIconState.active,
+                    ),
+                    label: Text(l10n.remoteConfigRefreshButton),
+                  ),
+                ],
+              ),
+              Divider(color: palette.borderStrong),
+              Text(l10n.officialLinksTitle, style: textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => launchSafeExternalHttpsUrl(
+                      remoteState.config.officialLinks.donate,
+                    ),
+                    icon: const AzadiIcon(
+                      AzadiIconId.donateHeart,
+                      size: 16,
+                      state: AzadiIconState.active,
+                    ),
+                    label: Text(l10n.donateButtonLabel),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => launchSafeExternalHttpsUrl(
+                      remoteState.config.officialLinks.support,
+                    ),
+                    icon: const AzadiIcon(
+                      AzadiIconId.supportChat,
+                      size: 16,
+                      state: AzadiIconState.active,
+                    ),
+                    label: Text(l10n.supportLinkLabel),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => launchSafeExternalHttpsUrl(
+                      remoteState.config.officialLinks.privacyPolicy,
+                    ),
+                    icon: const AzadiIcon(
+                      AzadiIconId.shieldProtected,
+                      size: 16,
+                      state: AzadiIconState.active,
+                    ),
+                    label: Text(l10n.privacyPolicyLinkLabel),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => launchSafeExternalHttpsUrl(
+                      remoteState.config.officialLinks.website,
+                    ),
+                    icon: const AzadiIcon(
+                      AzadiIconId.externalLink,
+                      size: 16,
+                      state: AzadiIconState.active,
+                    ),
+                    label: Text(l10n.websiteLinkLabel),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

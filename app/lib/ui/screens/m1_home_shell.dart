@@ -6,6 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/remote_config/announcement_service.dart';
+import '../../core/remote_config/remote_config_models.dart';
+import '../../core/remote_config/remote_config_service.dart';
+import '../../core/remote_config/update_service.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
 import '../icons/azadi_icon.dart';
@@ -14,11 +18,13 @@ import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 import '../widgets/connect_button/azadi_connect_button.dart';
 import '../widgets/debug/m2_debug_controller_bar.dart';
+import '../widgets/remote/announcement_banner_card.dart';
+import '../widgets/remote/update_gate_widgets.dart';
 import '../widgets/vpn/vpn_disclosure_dialog.dart';
 
 /// M1/M2 Home shell showcasing the live 4-state Squircle Connect Button,
-/// Riverpod state machine, bilingual typography, and the 48-icon Monoline kit.
-class M1HomeShell extends ConsumerWidget {
+/// Riverpod state machine, bilingual typography, announcements, and Donate CTA.
+class M1HomeShell extends ConsumerStatefulWidget {
   const M1HomeShell({
     super.key,
     required this.onReplaySplash,
@@ -27,11 +33,24 @@ class M1HomeShell extends ConsumerWidget {
   final VoidCallback onReplaySplash;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<M1HomeShell> createState() => _M1HomeShellState();
+}
+
+class _M1HomeShellState extends ConsumerState<M1HomeShell> {
+  bool _optionalUpdateDismissed = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final settings = ref.watch(settingsProvider);
     final palette = context.azadiColors;
     final locale = settings.locale;
+    final announcements = ref
+        .watch(activeAnnouncementsProvider)
+        .where((a) => a.displayMode == AnnouncementDisplayMode.banner)
+        .toList(growable: false);
+    final updateEval = ref.watch(appUpdateEvaluationProvider);
+    final remoteConfig = ref.watch(remoteConfigProvider).config;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -43,10 +62,32 @@ class M1HomeShell extends ConsumerWidget {
           milestoneBadge: l10n.milestoneBadge,
         ),
         const SizedBox(height: 16),
+        if (!_optionalUpdateDismissed &&
+            updateEval.level == UpdateGateLevel.optional)
+          OptionalUpdateBannerCard(
+            evaluation: updateEval,
+            onDismissed: () => setState(() => _optionalUpdateDismissed = true),
+          ),
+        for (final ann in announcements)
+          AnnouncementBannerCard(announcement: ann),
         const _SquircleConnectStageCard(),
+        const SizedBox(height: 12),
+        Center(
+          child: OutlinedButton.icon(
+            onPressed: () => launchSafeExternalHttpsUrl(
+              remoteConfig.officialLinks.donate,
+            ),
+            icon: const AzadiIcon(
+              AzadiIconId.donateHeart,
+              size: 18,
+              state: AzadiIconState.active,
+            ),
+            label: Text(l10n.donateButtonLabel),
+          ),
+        ),
         if (kDebugMode) ...[
           const SizedBox(height: 16),
-          M2DebugControllerBar(onReplaySplash: onReplaySplash),
+          M2DebugControllerBar(onReplaySplash: widget.onReplaySplash),
         ],
         const SizedBox(height: 16),
         _TypographyVerificationCard(

@@ -7,6 +7,16 @@ abstract final class EndpointConstants {
   static const String privacyPolicyUrl = '$baseUrl/privacy';
   static const String supportUrl = '$baseUrl/support';
   static const String donateUrl = '$baseUrl/donate';
+  static const String remoteConfigPrimaryUrl = '$baseUrl/api/v1/remote-config.json';
+  static const String metricsApiUrl = '$baseUrl/api/v1/metrics';
+  static const String playStoreUrl =
+      'https://play.google.com/store/apps/details?id=me.azadivpn.app';
+  static const String androidDirectDownloadUrl = '$baseUrl/download/android';
+  static const String windowsDownloadUrl = '$baseUrl/download/windows';
+
+  static const List<String> defaultRemoteConfigMirrors = <String>[
+    remoteConfigPrimaryUrl,
+  ];
 
   /// Fast captive-portal style HTTPS 204 health check URLs probed through the
   /// candidate proxy loopback port before transitioning to CONNECTED.
@@ -56,4 +66,16 @@ abstract final class EndpointConstants {
     'snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478,stun:stun.telnyx.com:3478 utls-imitate=hellorandomizedalpn',
     'meek_lite 192.0.2.20:80 url=https://1603026938.rsc.cdn77.org front=www.phpmyadmin.net utls=HelloRandomizedALPN',
   ];
+}
+
+/// Embedded Ed25519 public verification keys (Dual-Key Rotation per `docs/05` §3).
+/// Private keys NEVER leave the founder's offline computer.
+abstract final class RemoteConfigPublicKeys {
+  static const String primaryKeyId = 'azadi-key-1-primary';
+  static const String primaryPublicKeyBase64 =
+      'DtOKLGrgLpWvVxq5UmIXsl2/3z8IwkQV3pvLEWahktI=';
+
+  static const String backupKeyId = 'azadi-key-2-backup';
+  static const String backupPublicKeyBase64 =
+      'WdI1319ui+T6DMlJHsm6hOMu4Jf5sMoUoe7EPnZgiRs=';
 }

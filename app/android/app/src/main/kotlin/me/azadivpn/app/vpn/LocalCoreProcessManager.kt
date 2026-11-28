@@ -42,6 +42,7 @@ class LocalCoreProcessManager(private val context: Context) {
         torBridges: List<String>,
         connectTimeoutMs: Int,
         probeTimeoutMs: Int,
+        cleanWarpEndpoint: String? = null,
         isCancelled: () -> Boolean,
     ): Int? {
         if (engineKey == "aether_masque") {
@@ -54,6 +55,7 @@ class LocalCoreProcessManager(private val context: Context) {
                     torBridges = torBridges,
                     waitTimeoutMs = if (variant == "h2") 24000 else 13000,
                     probeTimeoutMs = probeTimeoutMs,
+                    cleanWarpEndpoint = cleanWarpEndpoint,
                     isCancelled = isCancelled,
                 )
                 if (latency != null) {
@@ -70,6 +72,7 @@ class LocalCoreProcessManager(private val context: Context) {
             torBridges = torBridges,
             waitTimeoutMs = connectTimeoutMs.coerceIn(3000, 60000),
             probeTimeoutMs = probeTimeoutMs,
+            cleanWarpEndpoint = cleanWarpEndpoint,
             isCancelled = isCancelled,
         )
     }
@@ -80,11 +83,12 @@ class LocalCoreProcessManager(private val context: Context) {
         torBridges: List<String>,
         waitTimeoutMs: Int,
         probeTimeoutMs: Int,
+        cleanWarpEndpoint: String? = null,
         isCancelled: () -> Boolean,
     ): Int? {
         stopActiveProcess()
 
-        val cmdEnv = buildCommandAndEnv(engineKey, socksPort, torBridges) ?: return null
+        val cmdEnv = buildCommandAndEnv(engineKey, socksPort, torBridges, cleanWarpEndpoint) ?: return null
         val (command, extraEnv) = cmdEnv
 
         val pb = ProcessBuilder(command).apply {
@@ -173,7 +177,11 @@ class LocalCoreProcessManager(private val context: Context) {
         engineKey: String,
         socksPort: Int,
         torBridges: List<String>,
+        cleanWarpEndpoint: String? = null,
     ): Pair<List<String>, Map<String, String>>? {
+        val cleanEp = cleanWarpEndpoint?.trim()?.takeIf {
+            it.isNotEmpty() && !it.any(Char::isWhitespace) && it.contains(':')
+        }
         return when (engineKey) {
             "aether_masque_quic", "aether_masque_h2" -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
@@ -187,6 +195,10 @@ class LocalCoreProcessManager(private val context: Context) {
                     if (useH2) {
                         add("--h2")
                         add("--fragment")
+                    }
+                    if (cleanEp != null) {
+                        add(if (useH2) "--h2-peer" else "--peer")
+                        add(cleanEp)
                     }
                     add("-4")
                     add("--turbo")
@@ -210,17 +222,25 @@ class LocalCoreProcessManager(private val context: Context) {
                     return null
                 }
                 val configToml = File(workRoot, "aether-wg.toml")
-                val cmd = listOf(
-                    binaryFile("libaether.so").absolutePath,
-                    "--wg",
-                    "-4",
-                    "--turbo",
-                    "--noize", "balanced",
-                    "--bind", "127.0.0.1:$socksPort",
-                    "--config", configToml.absolutePath,
-                    "--quick-reconnect",
-                    "--validate-secs", "5",
-                )
+                val cmd = buildList {
+                    add(binaryFile("libaether.so").absolutePath)
+                    add("--wg")
+                    if (cleanEp != null) {
+                        add("--peer")
+                        add(cleanEp)
+                    }
+                    add("-4")
+                    add("--turbo")
+                    add("--noize")
+                    add("balanced")
+                    add("--bind")
+                    add("127.0.0.1:$socksPort")
+                    add("--config")
+                    add(configToml.absolutePath)
+                    add("--quick-reconnect")
+                    add("--validate-secs")
+                    add("5")
+                }
                 cmd to emptyMap()
             }
 

@@ -22,6 +22,13 @@ class SettingsRepository {
   static const String _keyWindowsConnectionMode = 'windows.connectionMode';
   static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
   static const String _keyAutoConnectOnLaunch = 'vpn.autoConnectOnLaunch';
+  static const String _keyAnonymousDiagnostics =
+      'telemetry.anonymousDiagnosticsEnabled';
+  static const String _keyRemoteConfigJson = 'remote.verifiedConfigJson';
+  static const String _keyRemoteConfigSig = 'remote.verifiedSigText';
+  static const String _keyDismissedAnnouncements =
+      'remote.dismissedAnnouncementIds';
+  static const String _keyAdHistoryPrefix = 'remote.adHistory.';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -60,6 +67,8 @@ class SettingsRepository {
       windowsConnectionMode: windowsConnectionMode,
       launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
       autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
+      anonymousDiagnosticsEnabled:
+          _prefs.getBool(_keyAnonymousDiagnostics) ?? true,
     );
   }
 
@@ -123,5 +132,60 @@ class SettingsRepository {
 
   Future<void> saveAutoConnectOnLaunch(bool enabled) async {
     await _prefs.setBool(_keyAutoConnectOnLaunch, enabled);
+  }
+
+  Future<void> saveAnonymousDiagnosticsEnabled(bool enabled) async {
+    await _prefs.setBool(_keyAnonymousDiagnostics, enabled);
+  }
+
+  ({String configJson, String signatureText})? loadVerifiedRemoteConfigCache() {
+    final jsonText = _prefs.getString(_keyRemoteConfigJson);
+    final sigText = _prefs.getString(_keyRemoteConfigSig);
+    if (jsonText == null ||
+        jsonText.isEmpty ||
+        sigText == null ||
+        sigText.isEmpty) {
+      return null;
+    }
+    return (configJson: jsonText, signatureText: sigText);
+  }
+
+  Future<void> saveVerifiedRemoteConfigCache({
+    required String configJson,
+    required String signatureText,
+  }) async {
+    await _prefs.setString(_keyRemoteConfigJson, configJson);
+    await _prefs.setString(_keyRemoteConfigSig, signatureText);
+  }
+
+  List<String> loadDismissedAnnouncementIds() {
+    return _prefs.getStringList(_keyDismissedAnnouncements) ?? const <String>[];
+  }
+
+  Future<void> addDismissedAnnouncementId(String id) async {
+    final current = loadDismissedAnnouncementIds().toList(growable: true);
+    if (!current.contains(id)) {
+      current.add(id);
+      if (current.length > 50) {
+        current.removeRange(0, current.length - 50);
+      }
+      await _prefs.setStringList(_keyDismissedAnnouncements, current);
+    }
+  }
+
+  List<int> loadAdImpressionEpochs(String campaignId) {
+    final raw =
+        _prefs.getStringList('$_keyAdHistoryPrefix$campaignId') ?? const <String>[];
+    return raw.map(int.tryParse).whereType<int>().toList(growable: false);
+  }
+
+  Future<void> recordAdImpressionEpoch(String campaignId, int epochMs) async {
+    final cutoff = epochMs - const Duration(days: 7).inMilliseconds;
+    final list = loadAdImpressionEpochs(campaignId)
+        .where((e) => e >= cutoff)
+        .map((e) => e.toString())
+        .toList(growable: true)
+      ..add(epochMs.toString());
+    await _prefs.setStringList('$_keyAdHistoryPrefix$campaignId', list);
   }
 }

@@ -1,6 +1,55 @@
+import '../../config/settings/app_settings.dart';
 import '../constants/endpoint_constants.dart';
+import '../remote_config/remote_config_models.dart';
 import 'singbox_config_builder.dart';
 import 'vpn_state.dart';
+
+/// Resolves effective priority keys, clean WARP endpoints, smart routing, and
+/// emergency rescue nodes from local user settings + Ed25519-verified remote config.
+class EffectiveRemoteRouting {
+  const EffectiveRemoteRouting({
+    required this.smartRouteEnabled,
+    required this.priorityKeys,
+    required this.emergencyNodes,
+    this.cleanWarpEndpoint,
+  });
+
+  final bool smartRouteEnabled;
+  final List<String> priorityKeys;
+  final List<EmergencyRescueNode> emergencyNodes;
+  final String? cleanWarpEndpoint;
+
+  factory EffectiveRemoteRouting.resolve({
+    required AppSettings settings,
+    required RemoteConfigPayload remoteConfig,
+  }) {
+    final flags = remoteConfig.featureFlags;
+    final emergencyEnabled = flags.emergencyRescueEnabled &&
+        remoteConfig.vpnRouting.emergencyNodes.isNotEmpty;
+    final filteredPriority = remoteConfig.vpnRouting.enginePriority
+        .where((key) {
+          if (key == 'tor' && !flags.torFallbackEnabled) return false;
+          if (key == 'psiphon' && !flags.psiphonFallbackEnabled) return false;
+          if (key == 'emergency_nodes' && !emergencyEnabled) return false;
+          return true;
+        })
+        .toList(growable: false);
+
+    return EffectiveRemoteRouting(
+      smartRouteEnabled: settings.smartRouteEnabled && flags.smartRouteEnabled,
+      priorityKeys: filteredPriority.isNotEmpty
+          ? filteredPriority
+          : EndpointConstants.defaultEnginePriority,
+      emergencyNodes: emergencyEnabled
+          ? remoteConfig.vpnRouting.emergencyNodes
+          : const <EmergencyRescueNode>[],
+      cleanWarpEndpoint:
+          remoteConfig.vpnRouting.cleanWarpEndpoints.isNotEmpty
+              ? remoteConfig.vpnRouting.cleanWarpEndpoints.first
+              : null,
+    );
+  }
+}
 
 class VpnOrchestrationAbortException implements Exception {
   const VpnOrchestrationAbortException({

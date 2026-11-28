@@ -83,6 +83,7 @@ class WindowsUserProxyRunner {
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool Function() isCancelled,
+    String? cleanWarpEndpoint,
   }) async {
     await stopAll();
     _stopping = false;
@@ -121,6 +122,7 @@ class WindowsUserProxyRunner {
           psiphonPropagationChannelId: psiphonPropagationChannelId,
           psiphonSponsorId: psiphonSponsorId,
           masqueVariant: variant,
+          cleanWarpEndpoint: cleanWarpEndpoint,
         );
         if (launch == null) {
           continue;
@@ -282,11 +284,17 @@ class WindowsUserProxyRunner {
     required String psiphonPropagationChannelId,
     required String psiphonSponsorId,
     String masqueVariant = 'quic',
+    String? cleanWarpEndpoint,
   }) async {
     final aetherExe = '$coresDir${Platform.pathSeparator}aether.exe';
     final ptDir = '$coresDir${Platform.pathSeparator}pt';
     final lyrebirdExe = '$ptDir${Platform.pathSeparator}lyrebird.exe';
     final psiphonExe = '$ptDir${Platform.pathSeparator}psiphon-tunnel-core.exe';
+    final safeCleanEp = (cleanWarpEndpoint != null &&
+            cleanWarpEndpoint.trim().isNotEmpty &&
+            !RegExp(r'\s').hasMatch(cleanWarpEndpoint))
+        ? cleanWarpEndpoint.trim()
+        : null;
 
     switch (engine) {
       case VpnCoreEngine.aetherMasque:
@@ -297,6 +305,10 @@ class WindowsUserProxyRunner {
           args: <String>[
             '--masque',
             if (useH2) ...<String>['--h2', '--fragment'],
+            if (safeCleanEp != null) ...<String>[
+              useH2 ? '--h2-peer' : '--peer',
+              safeCleanEp,
+            ],
             '-4',
             '--turbo',
             '--noize',
@@ -320,6 +332,7 @@ class WindowsUserProxyRunner {
           exePath: aetherExe,
           args: <String>[
             '--wg',
+            if (safeCleanEp != null) ...<String>['--peer', safeCleanEp],
             '-4',
             '--turbo',
             '--noize',

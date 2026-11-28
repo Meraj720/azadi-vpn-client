@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
+import '../../core/remote_config/remote_config_models.dart';
 import '../../core/vpn/core_orchestrator.dart';
-import '../../core/vpn/singbox_config_builder.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
 import 'android_vpn_bridge.dart';
@@ -16,21 +16,25 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
   AndroidVpnEngineAdapter({
     required AndroidVpnBridge bridge,
     required AppSettings Function() readSettings,
+    RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
   }) : this._internal(
           bridge,
           readSettings,
+          readRemoteConfig ?? RemoteConfigPayload.defaults,
           orchestrator ?? CoreOrchestrator(),
         );
 
   AndroidVpnEngineAdapter._internal(
     this._bridge,
     this._readSettings,
+    this._readRemoteConfig,
     this._orchestrator,
   );
 
   final AndroidVpnBridge _bridge;
   final AppSettings Function() _readSettings;
+  final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
 
   @override
@@ -84,14 +88,19 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
     final sdkInt = await _bridge.getAndroidSdkInt();
     final hasPsiphonCreds = await _bridge.hasPsiphonCredentials();
     final rules = await _bridge.prepareRuleSets();
+    final routing = EffectiveRemoteRouting.resolve(
+      settings: settings,
+      remoteConfig: _readRemoteConfig(),
+    );
 
     final outcome = await _orchestrator.connectWithFallback(
       androidSdkInt: sdkInt,
       hasPsiphonCredentials: hasPsiphonCreds,
-      smartRouteEnabled: settings.smartRouteEnabled,
+      smartRouteEnabled: routing.smartRouteEnabled,
       geoipIrRulePath: rules.geoipIrPath,
       geositeIrRulePath: rules.geositeIrPath,
-      emergencyNodes: const <EmergencyRescueNode>[],
+      emergencyNodes: routing.emergencyNodes,
+      customPriorityKeys: routing.priorityKeys,
       onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
       startTransport: ({
         required engine,
@@ -111,7 +120,8 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
             torBridges: EndpointConstants.defaultTorBridges,
             connectTimeoutMs: connectTimeoutMs,
             probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
-            smartRouteEnabled: settings.smartRouteEnabled,
+            smartRouteEnabled: routing.smartRouteEnabled,
+            cleanWarpEndpoint: routing.cleanWarpEndpoint,
           );
           return CoreAttemptOutcome(
             engine: engine,

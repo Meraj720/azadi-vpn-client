@@ -3,7 +3,7 @@
   "appTitle": "Azadi VPN",
   "primaryTagline": "Azadi Means Digital Freedom",
   "statusBadge": "No-Logs • Open Source",
-  "milestoneBadge": "Milestone 4 — Windows & Android VPN",
+  "milestoneBadge": "Milestone 5 — Remote Control & Zero-IP Telemetry",
   "navHome": "Home",
   "navSettings": "Settings",
   "connectLabel": "Connect",
@@ -99,5 +99,48 @@
   "typographyCheckTitle": "Typography Weight Verification",
   "typographyRegularSample": "Regular (400): Azadi Means Digital Freedom",
   "typographyBoldSample": "Bold (700): Azadi Means Digital Freedom",
-  "typographyTimerSample": "01:42:18 • 48 ms"
+  "typographyTimerSample": "01:42:18 • 48 ms",
+  "dismissLabel": "Dismiss",
+  "learnMoreLabel": "Learn More",
+  "sponsoredBadge": "Sponsored",
+  "muteLabel": "Mute",
+  "unmuteLabel": "Unmute",
+  "skipAdLabel": "Skip Ad",
+  "skipAdCountdown": "Skip in {seconds}s",
+  "@skipAdCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "forcedUpdateTitle": "Required Security Update",
+  "forcedUpdateBody": "Version {current} is no longer supported. Update to version {requiredVersion} or newer to keep using Azadi VPN safely.",
+  "@forcedUpdateBody": {
+    "placeholders": {
+      "current": { "type": "String" },
+      "requiredVersion": { "type": "String" }
+    }
+  },
+  "optionalUpdateTitle": "Update Available ({version})",
+  "@optionalUpdateTitle": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "updateNowButton": "Update Now",
+  "updatingLabel": "Updating...",
+  "donateButtonLabel": "Support Azadi VPN (Donate)",
+  "diagnosticsSectionTitle": "Privacy, Config & Links",
+  "anonymousDiagnosticsTitle": "Anonymous Diagnostics",
+  "anonymousDiagnosticsSubtitle": "Send IP-free connection metrics & scrubbed crash traces without usernames or domains",
+  "remoteConfigStatusTitle": "Signed Remote Configuration",
+  "remoteConfigRefreshButton": "Refresh Now",
+  "remoteConfigSourceDefault": "Built-in Safe Defaults",
+  "remoteConfigSourceCache": "Verified Local Cache (Ed25519)",
+  "remoteConfigSourceRemote": "Live Verified Config (Ed25519)",
+  "officialLinksTitle": "Official Links",
+  "supportLinkLabel": "Support",
+  "privacyPolicyLinkLabel": "Privacy Policy",
+  "websiteLinkLabel": "Official Website"
 }

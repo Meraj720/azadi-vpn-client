@@ -32,6 +32,7 @@ class AppSettings {
     this.windowsConnectionMode = WindowsConnectionMode.tun,
     this.launchOnStartup = false,
     this.autoConnectOnLaunch = false,
+    this.anonymousDiagnosticsEnabled = true,
   });
 
   final ThemeMode themeMode;
@@ -67,6 +68,9 @@ class AppSettings {
   /// Automatically initiates VPN connection when the app starts.
   final bool autoConnectOnLaunch;
 
+  /// Opt-in/out toggle (`Anonymous Diagnostics`, zero-IP/zero-PII).
+  final bool anonymousDiagnosticsEnabled;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
@@ -84,6 +88,7 @@ class AppSettings {
     WindowsConnectionMode? windowsConnectionMode,
     bool? launchOnStartup,
     bool? autoConnectOnLaunch,
+    bool? anonymousDiagnosticsEnabled,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -101,6 +106,8 @@ class AppSettings {
           windowsConnectionMode ?? this.windowsConnectionMode,
       launchOnStartup: launchOnStartup ?? this.launchOnStartup,
       autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
+      anonymousDiagnosticsEnabled:
+          anonymousDiagnosticsEnabled ?? this.anonymousDiagnosticsEnabled,
     );
   }
 
@@ -119,7 +126,8 @@ class AppSettings {
             other.vpnDisclosureAccepted == vpnDisclosureAccepted &&
             other.windowsConnectionMode == windowsConnectionMode &&
             other.launchOnStartup == launchOnStartup &&
-            other.autoConnectOnLaunch == autoConnectOnLaunch);
+            other.autoConnectOnLaunch == autoConnectOnLaunch &&
+            other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled);
   }
 
   @override
@@ -136,5 +144,6 @@ class AppSettings {
         windowsConnectionMode,
         launchOnStartup,
         autoConnectOnLaunch,
+        anonymousDiagnosticsEnabled,
       );
 }

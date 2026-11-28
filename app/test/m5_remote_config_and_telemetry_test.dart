@@ -1,0 +1,609 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:azadi_vpn/config/settings/app_settings.dart';
+import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/config/settings/settings_repository.dart';
+import 'package:azadi_vpn/core/audio/audio_service.dart';
+import 'package:azadi_vpn/core/audio/sound_effect.dart';
+import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
+import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/remote_config/ad_manager.dart';
+import 'package:azadi_vpn/core/remote_config/ed25519_verifier.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_service.dart';
+import 'package:azadi_vpn/core/remote_config/telemetry_service.dart';
+import 'package:azadi_vpn/core/remote_config/update_service.dart';
+import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
+import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/ui/screens/m1_home_shell.dart';
+import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
+import 'package:azadi_vpn/ui/widgets/remote/announcement_banner_card.dart';
+import 'package:azadi_vpn/ui/widgets/remote/update_gate_widgets.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _NoopAudioBridge extends PlatformAudioBridge {
+  @override
+  Future<bool> play(AzadiSoundEffect effect) async => false;
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeHttpClient extends http.BaseClient {
+  _FakeHttpClient(this._handler);
+
+  final Future<http.Response> Function(http.BaseRequest request, String body)
+      _handler;
+  final List<({Uri url, String method, String body})> requests =
+      <({Uri url, String method, String body})>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final bodyBytes = await request.finalize().toBytes();
+    final bodyStr = utf8.decode(bodyBytes);
+    requests.add((url: request.url, method: request.method, body: bodyStr));
+    final resp = await _handler(request, bodyStr);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(resp.bodyBytes),
+      resp.statusCode,
+      headers: resp.headers,
+      request: request,
+    );
+  }
+}
+
+Map<String, Object?> _sampleRemoteConfigMap({
+  bool popupAdEnabled = false,
+  bool videoAdEnabled = false,
+  String minRequiredAndroid = '1.0.0',
+  String latestAndroid = '1.0.0',
+  String minRequiredWindows = '1.0.0',
+  String latestWindows = '1.0.0',
+  String windowsSha256 = '',
+  bool emergencyEnabled = false,
+}) {
+  return <String, Object?>{
+    'schema_version': 1,
+    'updated_at': '2026-11-28T05:00:00Z',
+    'ttl_seconds': 3600,
+    'mirrors': <String>[
+      'https://azadivpn.me/api/v1/remote-config.json',
+      'https://mirror.azadivpn.me/api/v1/remote-config.json',
+    ],
+    'official_links': <String, Object?>{
+      'website': 'https://azadivpn.me',
+      'privacy_policy': 'https://azadivpn.me/privacy',
+      'support': 'https://azadivpn.me/support',
+      'donate': 'https://azadivpn.me/donate-live',
+      'telegram': 'javascript:alert(1)',
+    },
+    'feature_flags': <String, Object?>{
+      'smart_route_enabled': true,
+      'tor_fallback_enabled': true,
+      'psiphon_fallback_enabled': false,
+      'emergency_rescue_enabled': emergencyEnabled,
+    },
+    'vpn_routing': <String, Object?>{
+      'engine_priority': <String>[
+        'emergency_nodes',
+        'tor',
+        'aether_masque',
+      ],
+      'clean_warp_endpoints': <String>[
+        '162.159.198.72:443',
+        'bad endpoint with spaces',
+      ],
+      'emergency_nodes': <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'ir-rescue-1',
+          'type': 'vless',
+          'server': '198.51.100.44',
+          'server_port': 443,
+          'uuid': '00000000-0000-0000-0000-000000000001',
+        },
+        <String, Object?>{
+          'id': 'invalid-type',
+          'type': 'exec',
+          'server': '198.51.100.45',
+          'server_port': 443,
+        },
+      ],
+    },
+    'app_version': <String, Object?>{
+      'android': <String, Object?>{
+        'latest_version': latestAndroid,
+        'min_required_version': minRequiredAndroid,
+        'play_store_url':
+            'https://play.google.com/store/apps/details?id=me.azadivpn.app',
+        'direct_download_url': 'https://azadivpn.me/download/android',
+        'release_notes': <String, String>{
+          'en': 'Android security patch.',
+          'fa': 'بروزرسانی امنیتی اندروید.',
+        },
+      },
+      'windows': <String, Object?>{
+        'latest_version': latestWindows,
+        'min_required_version': minRequiredWindows,
+        'download_url': 'https://azadivpn.me/download/windows-setup.exe',
+        'sha256': windowsSha256,
+        'release_notes': <String, String>{
+          'en': 'Windows installer patch.',
+          'fa': 'بروزرسانی امنیتی ویندوز.',
+        },
+      },
+    },
+    'announcements': <Map<String, Object?>>[
+      <String, Object?>{
+        'id': 'ann-live-1',
+        'enabled': true,
+        'platforms': <String>['windows', 'android'],
+        'severity': 'warning',
+        'display_mode': 'banner',
+        'persistent': false,
+        'title': <String, String>{
+          'en': 'ISP Notice',
+          'fa': 'اطلاعیه شبکه',
+        },
+        'body': <String, String>{
+          'en': 'Fallback H2 mode active.',
+          'fa': 'حالت خودکار H2 فعال است.',
+        },
+        'cta_label': <String, String>{'en': 'Status', 'fa': 'وضعیت'},
+        'cta_url': 'https://azadivpn.me/status',
+      },
+    ],
+    'ads': <String, Object?>{
+      'popup': <String, Object?>{
+        'enabled': popupAdEnabled,
+        'campaign_id': 'camp-img-1',
+        'platforms': <String>['windows', 'android'],
+        'image_url': 'https://azadivpn.me/media/sponsor.png',
+        'title': <String, String>{'en': 'Partner', 'fa': 'حامی'},
+        'body': <String, String>{'en': 'Open web.', 'fa': 'حمایت'},
+        'cta_label': <String, String>{'en': 'Visit', 'fa': 'مشاهده'},
+        'click_url': 'https://sponsor.example.com',
+        'cooldown_hours': 24,
+        'max_per_day': 1,
+      },
+      'video': <String, Object?>{
+        'enabled': videoAdEnabled,
+        'campaign_id': 'camp-vid-1',
+        'platforms': <String>['windows', 'android'],
+        'video_url': 'https://azadivpn.me/media/promo.mp4',
+        'poster_url': 'https://azadivpn.me/media/poster.png',
+        'skip_after_seconds': 5,
+        'click_url': 'https://sponsor.example.com/video',
+        'cooldown_hours': 24,
+        'max_per_day': 1,
+      },
+    },
+  };
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Ed25519 Dual-Key Signature & Mirror Verification', () {
+    test('embedded dual public keys decode cleanly as 32-byte Ed25519 keys',
+        () {
+      expect(
+        base64Decode(RemoteConfigPublicKeys.primaryPublicKeyBase64).length,
+        32,
+      );
+      expect(
+        base64Decode(RemoteConfigPublicKeys.backupPublicKeyBase64).length,
+        32,
+      );
+    });
+
+    test(
+        'verifies primary & backup Ed25519 signatures, rejects 1-byte tamper, and rotates cache safely',
+        () async {
+      final ed = Ed25519();
+      final kp1 = await ed.newKeyPair();
+      final kp2 = await ed.newKeyPair();
+      final pub1B64 = base64Encode((await kp1.extractPublicKey()).bytes);
+      final pub2B64 = base64Encode((await kp2.extractPublicKey()).bytes);
+
+      final verifier = Ed25519ConfigVerifier(
+        primaryPublicKeyBase64: pub1B64,
+        backupPublicKeyBase64: pub2B64,
+      );
+
+      final jsonStr = jsonEncode(_sampleRemoteConfigMap());
+      final bytes = utf8.encode(jsonStr);
+
+      // 1. Primary signature passes.
+      final sig1 = await ed.sign(bytes, keyPair: kp1);
+      final res1 = await verifier.verifyPayloadBytes(
+        payloadBytes: bytes,
+        signatureFileText: base64Encode(sig1.bytes),
+      );
+      expect(res1.isValid, isTrue);
+      expect(res1.matchedKeyId, RemoteConfigPublicKeys.primaryKeyId);
+
+      // 2. Tampering a single character rejects payload completely.
+      final tamperedBytes = utf8.encode(
+        jsonStr.replaceFirst('donate-live', 'donate-evil'),
+      );
+      final resTampered = await verifier.verifyPayloadBytes(
+        payloadBytes: tamperedBytes,
+        signatureFileText: base64Encode(sig1.bytes),
+      );
+      expect(resTampered.isValid, isFalse);
+
+      // 3. Key rotation: JSON-enveloped signature using Backup Key #2 passes.
+      final sig2 = await ed.sign(bytes, keyPair: kp2);
+      final sigEnvelope = jsonEncode(<String, Object?>{
+        'algorithm': 'Ed25519',
+        'key_id': 'azadi-key-2-backup',
+        'signature_base64': base64Encode(sig2.bytes),
+      });
+      final res2 = await verifier.verifyPayloadBytes(
+        payloadBytes: bytes,
+        signatureFileText: sigEnvelope,
+      );
+      expect(res2.isValid, isTrue);
+      expect(res2.matchedKeyId, RemoteConfigPublicKeys.backupKeyId);
+    });
+
+    test(
+        'fetches via mirror after primary failure, rejects tampered mirror, and retries cleanly on VPN connect',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final ed = Ed25519();
+      final kp = await ed.newKeyPair();
+      final pubB64 = base64Encode((await kp.extractPublicKey()).bytes);
+
+      final jsonStr = jsonEncode(_sampleRemoteConfigMap(emergencyEnabled: true));
+      final sig = await ed.sign(utf8.encode(jsonStr), keyPair: kp);
+      final sigB64 = base64Encode(sig.bytes);
+
+      var primaryCensored = true;
+      final client = _FakeHttpClient((req, _) async {
+        if (primaryCensored) {
+          return http.Response('blocked', 451);
+        }
+        if (req.url.path.endsWith('.json')) {
+          return http.Response.bytes(
+            utf8.encode(jsonStr),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        return http.Response(sigB64, 200);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          ed25519ConfigVerifierProvider.overrideWithValue(
+            Ed25519ConfigVerifier(
+              primaryPublicKeyBase64: pubB64,
+              backupPublicKeyBase64: pubB64,
+            ),
+          ),
+          remoteConfigHttpClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Trigger lazy provider build, then allow startup microtask to attempt fetch while censored.
+      container.read(remoteConfigProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(container.read(remoteConfigProvider).source,
+          RemoteConfigSource.bundledDefault);
+      expect(
+        container.read(remoteConfigProvider).lastAttemptedFetchFailed,
+        isTrue,
+      );
+
+      // Simulate VPN connecting -> triggers automatic refresh inside tunnel.
+      primaryCensored = false;
+      await container.read(remoteConfigProvider.notifier).onVpnConnected();
+
+      final rcState = container.read(remoteConfigProvider);
+      expect(rcState.source, RemoteConfigSource.verifiedRemote);
+      expect(rcState.config.officialLinks.donate,
+          'https://azadivpn.me/donate-live');
+      // Non-HTTPS javascript: link stripped cleanly.
+      expect(rcState.config.officialLinks.telegram, isEmpty);
+      expect(rcState.config.vpnRouting.cleanWarpEndpoints,
+          <String>['162.159.198.72:443']);
+      expect(rcState.config.vpnRouting.emergencyNodes.length, 1);
+      expect(rcState.config.vpnRouting.emergencyNodes.first.id, 'ir-rescue-1');
+    });
+  });
+
+  group('7 Admin Controls, Play Flavor Guard & Ad Frequency Caps', () {
+    test('RemoteConfigPayload rejects unsafe URLs and checks routing flags',
+        () {
+      final parsed = RemoteConfigPayload.tryParse(
+        _sampleRemoteConfigMap(emergencyEnabled: true),
+      );
+      expect(parsed, isNotNull);
+
+      final routing = EffectiveRemoteRouting.resolve(
+        settings: const AppSettings(),
+        remoteConfig: parsed!,
+      );
+      expect(routing.priorityKeys, <String>['emergency_nodes', 'tor', 'aether_masque']);
+      expect(routing.cleanWarpEndpoint, '162.159.198.72:443');
+      expect(routing.emergencyNodes.length, 1);
+
+      expect(isSafeHttpsUrl('https://azadivpn.me/donate'), isTrue);
+      expect(isSafeHttpsUrl('http://azadivpn.me/donate'), isFalse);
+      expect(isSafeHttpsUrl('javascript:alert(1)'), isFalse);
+      expect(isSafeHttpsUrl('file:///C:/Windows/win.ini'), isFalse);
+    });
+
+    test('AdManager keeps popup & video ads off by default and enforces daily cap',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+      final now = DateTime.utc(2026, 11, 28, 12, 0);
+      final manager = AdManager(clock: () => now);
+
+      expect(
+        manager.selectNextPopup(
+          ads: RemoteConfigPayload.defaults().ads,
+          platformKey: 'windows',
+          readImpressionEpochs: repo.loadAdImpressionEpochs,
+        ),
+        isNull,
+      );
+
+      final parsed = RemoteConfigPayload.tryParse(
+        _sampleRemoteConfigMap(popupAdEnabled: true),
+      )!;
+      final first = manager.selectNextPopup(
+        ads: parsed.ads,
+        platformKey: 'windows',
+        readImpressionEpochs: repo.loadAdImpressionEpochs,
+      );
+      expect(first, isA<EligibleImagePopupAd>());
+
+      await repo.recordAdImpressionEpoch(
+        'camp-img-1',
+        now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
+      );
+      final second = manager.selectNextPopup(
+        ads: parsed.ads,
+        platformKey: 'windows',
+        readImpressionEpochs: repo.loadAdImpressionEpochs,
+      );
+      expect(second, isNull);
+    });
+
+    test(
+        'UpdateService enforces forced gate, Play vs Direct isolation, and Windows SHA-256 verification',
+        () async {
+      final rc = RemoteConfigPayload.tryParse(
+        _sampleRemoteConfigMap(
+          minRequiredWindows: '2.0.0',
+          latestWindows: '2.1.0',
+        ),
+      )!;
+      final service = UpdateService();
+      final eval = service.evaluate(
+        config: rc,
+        currentVersion: '1.0.0',
+        platformKey: 'windows',
+        isAndroidPlayFlavor: false,
+      );
+      expect(eval.level, UpdateGateLevel.forced);
+      expect(eval.isUpdateBlocked, isTrue);
+
+      // Verify Windows installer SHA-256 mismatch aborts without launching.
+      final fakeBytes = utf8.encode('fake-installer-binary');
+      final realHash = (await Sha256().hash(fakeBytes))
+          .bytes
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+      var launched = false;
+
+      final updateClient = _FakeHttpClient((req, body) async {
+        return http.Response.bytes(Uint8List.fromList(fakeBytes), 200);
+      });
+
+      final badService = UpdateService(
+        httpClient: updateClient,
+        authenticodeVerifier: (_) async => true,
+        installerLauncher: (_) async {
+          launched = true;
+          return true;
+        },
+      );
+      final mismatchRes = await badService.downloadVerifyAndRunWindowsUpdate(
+        windowsInfo: RemotePlatformVersionInfo(
+          windowsDownloadUrl: 'https://azadivpn.me/download/windows-setup.exe',
+          sha256: '0' * 64,
+        ),
+      );
+      expect(mismatchRes.ok, isFalse);
+      expect(launched, isFalse);
+
+      final goodRes = await badService.downloadVerifyAndRunWindowsUpdate(
+        windowsInfo: RemotePlatformVersionInfo(
+          windowsDownloadUrl: 'https://azadivpn.me/download/windows-setup.exe',
+          sha256: realHash,
+        ),
+      );
+      expect(goodRes.ok, isTrue);
+      expect(launched, isTrue);
+    });
+  });
+
+  group('Zero-IP Telemetry Scrubber & UI Gates', () {
+    test('scrubs IPs, Windows/Unix usernames, domains, and emails before egress',
+        () {
+      const rawStack =
+          'SocketException to https://secret-host.example.com:443 '
+          'from 192.168.1.55 / 2001:db8:85a3::8a2e:370:7334 '
+          r'at C:\Users\MerajSecret\AppData\Local\foo.txt (alice@test.org)';
+      final scrubbed = TelemetryScrubber.scrubText(rawStack);
+
+      expect(scrubbed.contains('192.168.1.55'), isFalse);
+      expect(scrubbed.contains('2001:db8'), isFalse);
+      expect(scrubbed.contains('MerajSecret'), isFalse);
+      expect(scrubbed.contains('secret-host.example.com'), isFalse);
+      expect(scrubbed.contains('alice@test.org'), isFalse);
+      expect(scrubbed.contains('<IP>'), isTrue);
+      expect(scrubbed.contains(r'C:\Users\<USER>'), isTrue);
+    });
+
+    test('TelemetryService honors anonymousDiagnosticsEnabled toggle', () async {
+      final client = _FakeHttpClient((req, body) async => http.Response('{}', 202));
+
+      var diagnosticsEnabled = false;
+      final telemetry = TelemetryService(
+        client: client,
+        readSettings: () =>
+            AppSettings(anonymousDiagnosticsEnabled: diagnosticsEnabled),
+        readLocaleCode: () => 'fa',
+      );
+
+      expect(await telemetry.sendAppActiveOnce(), isFalse);
+      expect(client.requests, isEmpty);
+
+      diagnosticsEnabled = true;
+      expect(await telemetry.sendAppActiveOnce(), isTrue);
+      expect(client.requests.length, 1);
+      final body = jsonDecode(client.requests.first.body) as Map<String, Object?>;
+      expect(body['event_type'], 'app_active');
+      expect(body.containsKey('ip'), isFalse);
+      expect(body['locale'], 'fa');
+    });
+
+    testWidgets(
+        'ForcedUpdateBlockingScreen & M1HomeShell announcements/Donate render without Material Icons',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+      final parsed = RemoteConfigPayload.tryParse(_sampleRemoteConfigMap())!;
+
+      final ed = Ed25519();
+      final kp = await ed.newKeyPair();
+      final pubB64 = base64Encode((await kp.extractPublicKey()).bytes);
+      final jsonStr = jsonEncode(_sampleRemoteConfigMap());
+      final sig = await ed.sign(utf8.encode(jsonStr), keyPair: kp);
+      await repo.saveVerifiedRemoteConfigCache(
+        configJson: jsonStr,
+        signatureText: base64Encode(sig.bytes),
+      );
+
+      final client = _FakeHttpClient(
+        (req, body) async => http.Response.bytes(
+          utf8.encode(jsonStr),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            platformAudioBridgeProvider.overrideWithValue(_NoopAudioBridge()),
+            ed25519ConfigVerifierProvider.overrideWithValue(
+              Ed25519ConfigVerifier(
+                primaryPublicKeyBase64: pubB64,
+                backupPublicKeyBase64: pubB64,
+              ),
+            ),
+            remoteConfigHttpClientProvider.overrideWithValue(client),
+            vpnEngineAdapterProvider
+                .overrideWithValue(const UnconfiguredVpnEngineAdapter()),
+          ],
+          child: MaterialApp(
+            locale: const Locale('fa'),
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('fa'),
+            ),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: M1HomeShell(onReplaySplash: () {}),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      // Pump frames cleanly without settling on AzadiConnectButton's infinite breathing loop.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // Verify announcement banner + Donate button render cleanly.
+      expect(find.byType(AnnouncementBannerCard), findsOneWidget);
+      expect(find.text('اطلاعیه شبکه'), findsOneWidget);
+      expect(find.byType(Icon), findsNothing);
+
+      // Verify ForcedUpdateBlockingScreen renders cleanly too.
+      final forcedEval = UpdateService().evaluate(
+        config: RemoteConfigPayload.tryParse(
+          _sampleRemoteConfigMap(minRequiredWindows: '9.9.9'),
+        )!,
+        currentVersion: '1.0.0',
+        platformKey: 'windows',
+        isAndroidPlayFlavor: false,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey<String>('forced-update-scope'),
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            remoteConfigHttpClientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('en'),
+            ),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            home: ForcedUpdateBlockingScreen(evaluation: forcedEval),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Required Security Update'), findsOneWidget);
+      expect(find.byType(Icon), findsNothing);
+
+      // Clean up temporary UpdateService object if unused.
+      expect(parsed.schemaVersion, 1);
+      expect(File('pubspec.yaml').existsSync(), isTrue);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+}

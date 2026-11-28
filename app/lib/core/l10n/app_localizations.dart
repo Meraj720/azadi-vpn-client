@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @milestoneBadge.
   ///
   /// In en, this message translates to:
-  /// **'Milestone 4 — Windows & Android VPN'**
+  /// **'Milestone 5 — Remote Control & Zero-IP Telemetry'**
   String get milestoneBadge;
 
   /// No description provided for @navHome.
@@ -697,6 +697,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'01:42:18 • 48 ms'**
   String get typographyTimerSample;
+
+  /// No description provided for @dismissLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismissLabel;
+
+  /// No description provided for @learnMoreLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn More'**
+  String get learnMoreLabel;
+
+  /// No description provided for @sponsoredBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sponsored'**
+  String get sponsoredBadge;
+
+  /// No description provided for @muteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get muteLabel;
+
+  /// No description provided for @unmuteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get unmuteLabel;
+
+  /// No description provided for @skipAdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Ad'**
+  String get skipAdLabel;
+
+  /// No description provided for @skipAdCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip in {seconds}s'**
+  String skipAdCountdown(int seconds);
+
+  /// No description provided for @forcedUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Required Security Update'**
+  String get forcedUpdateTitle;
+
+  /// No description provided for @forcedUpdateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {current} is no longer supported. Update to version {requiredVersion} or newer to keep using Azadi VPN safely.'**
+  String forcedUpdateBody(String current, String requiredVersion);
+
+  /// No description provided for @optionalUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Available ({version})'**
+  String optionalUpdateTitle(String version);
+
+  /// No description provided for @updateNowButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Now'**
+  String get updateNowButton;
+
+  /// No description provided for @updatingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating...'**
+  String get updatingLabel;
+
+  /// No description provided for @donateButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Support Azadi VPN (Donate)'**
+  String get donateButtonLabel;
+
+  /// No description provided for @diagnosticsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy, Config & Links'**
+  String get diagnosticsSectionTitle;
+
+  /// No description provided for @anonymousDiagnosticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Anonymous Diagnostics'**
+  String get anonymousDiagnosticsTitle;
+
+  /// No description provided for @anonymousDiagnosticsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send IP-free connection metrics & scrubbed crash traces without usernames or domains'**
+  String get anonymousDiagnosticsSubtitle;
+
+  /// No description provided for @remoteConfigStatusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed Remote Configuration'**
+  String get remoteConfigStatusTitle;
+
+  /// No description provided for @remoteConfigRefreshButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Now'**
+  String get remoteConfigRefreshButton;
+
+  /// No description provided for @remoteConfigSourceDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in Safe Defaults'**
+  String get remoteConfigSourceDefault;
+
+  /// No description provided for @remoteConfigSourceCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified Local Cache (Ed25519)'**
+  String get remoteConfigSourceCache;
+
+  /// No description provided for @remoteConfigSourceRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Verified Config (Ed25519)'**
+  String get remoteConfigSourceRemote;
+
+  /// No description provided for @officialLinksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Official Links'**
+  String get officialLinksTitle;
+
+  /// No description provided for @supportLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get supportLinkLabel;
+
+  /// No description provided for @privacyPolicyLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Policy'**
+  String get privacyPolicyLinkLabel;
+
+  /// No description provided for @websiteLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Official Website'**
+  String get websiteLinkLabel;
 }
 
 class _AppLocalizationsDelegate

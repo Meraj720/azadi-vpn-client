@@ -10,6 +10,11 @@ import 'core/audio/audio_service.dart';
 import 'core/audio/sound_effect.dart';
 import 'core/constants/brand_constants.dart';
 import 'core/l10n/app_localizations.dart';
+import 'core/remote_config/ad_manager.dart';
+import 'core/remote_config/announcement_service.dart';
+import 'core/remote_config/remote_config_models.dart';
+import 'core/remote_config/telemetry_service.dart';
+import 'core/remote_config/update_service.dart';
 import 'core/vpn/vpn_controller.dart';
 import 'core/vpn/vpn_state.dart';
 import 'platform/window/window_bridge.dart';
@@ -21,6 +26,10 @@ import 'ui/screens/m1_settings_shell.dart';
 import 'ui/screens/splash_screen.dart';
 import 'ui/theme/azadi_colors.dart';
 import 'ui/theme/azadi_theme.dart';
+import 'ui/widgets/remote/announcement_banner_card.dart';
+import 'ui/widgets/remote/popup_ad_dialog.dart';
+import 'ui/widgets/remote/update_gate_widgets.dart';
+import 'ui/widgets/remote/video_ad_modal.dart';
 
 class AzadiApp extends ConsumerStatefulWidget {
   const AzadiApp({
@@ -41,6 +50,8 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   WindowsTrayService? _trayService;
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
+  bool _postSplashPromptsScheduled = false;
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -106,6 +117,60 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
         unawaited(ref.read(vpnControllerProvider.notifier).handlePrimaryTap());
       });
     }
+
+    Future<void>.microtask(() {
+      if (!mounted) return;
+      unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
+    });
+  }
+
+  void _schedulePostSplashDialogsIfReady() {
+    if (_showSplash ||
+        widget.startedMinimized ||
+        _postSplashPromptsScheduled ||
+        !mounted) {
+      return;
+    }
+    final evaluation = ref.read(appUpdateEvaluationProvider);
+    if (evaluation.isUpdateBlocked) return;
+
+    _postSplashPromptsScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ctx = _navKey.currentContext;
+      if (!mounted || ctx == null || !ctx.mounted) return;
+
+      final announcements = ref.read(activeAnnouncementsProvider);
+      for (final ann in announcements) {
+        if (ann.displayMode == AnnouncementDisplayMode.modal) {
+          await showRemoteAnnouncementModal(
+            context: ctx,
+            ref: ref,
+            announcement: ann,
+          );
+          return;
+        }
+      }
+
+      if (!mounted || !ctx.mounted) return;
+      final eligibleAd = ref.read(nextEligiblePopupAdProvider);
+      if (eligibleAd == null) return;
+      ref.read(adManagerProvider).markShownInSession();
+
+      switch (eligibleAd) {
+        case EligibleImagePopupAd(:final ad):
+          await showDialog<void>(
+            context: ctx,
+            barrierDismissible: true,
+            builder: (_) => ImagePopupAdDialog(ad: ad),
+          );
+        case EligibleVideoPopupAd(:final ad):
+          await showDialog<void>(
+            context: ctx,
+            barrierDismissible: false,
+            builder: (_) => VideoPopupAdModal(ad: ad),
+          );
+      }
+    });
   }
 
   Future<void> _handleQuitFromTray() async {
@@ -145,9 +210,15 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
+    final updateEval = ref.watch(appUpdateEvaluationProvider);
     final locale = settings.locale;
 
+    if (!_showSplash) {
+      _schedulePostSplashDialogsIfReady();
+    }
+
     return MaterialApp(
+      navigatorKey: _navKey,
       title: BrandConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AzadiTheme.build(brightness: Brightness.light, locale: locale),
@@ -162,17 +233,20 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       home: Stack(
         fit: StackFit.expand,
         children: [
-          _M1ScaffoldShell(
-            selectedIndex: _selectedTab,
-            onSelectIndex: (index) {
-              ref.read(audioServiceProvider).playFireAndForget(
-                    AzadiSoundEffect.tap,
-                    settings: settings,
-                  );
-              setState(() => _selectedTab = index);
-            },
-            onReplaySplash: _replaySplash,
-          ),
+          if (updateEval.isUpdateBlocked)
+            ForcedUpdateBlockingScreen(evaluation: updateEval)
+          else
+            _M1ScaffoldShell(
+              selectedIndex: _selectedTab,
+              onSelectIndex: (index) {
+                ref.read(audioServiceProvider).playFireAndForget(
+                      AzadiSoundEffect.tap,
+                      settings: settings,
+                    );
+                setState(() => _selectedTab = index);
+              },
+              onReplaySplash: _replaySplash,
+            ),
           if (_showSplash)
             Positioned.fill(
               child: AzadiSplashOverlay(

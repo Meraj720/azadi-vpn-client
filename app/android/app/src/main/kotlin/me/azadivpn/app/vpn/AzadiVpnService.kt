@@ -70,6 +70,7 @@ data class CoreStartPayload(
     val torBridges: List<String>,
     val connectTimeoutMs: Int,
     val probeTimeoutMs: Int,
+    val cleanWarpEndpoint: String? = null,
 )
 
 data class CoreStartOutcome(
@@ -148,6 +149,7 @@ object VpnSessionCoordinator {
                 torBridges = payload.torBridges,
                 connectTimeoutMs = payload.connectTimeoutMs,
                 probeTimeoutMs = payload.probeTimeoutMs,
+                cleanWarpEndpoint = payload.cleanWarpEndpoint,
                 isCancelled = { cancelled.get() },
             ) ?: if (cancelled.get()) {
                 throw IllegalStateException("CANCELLED")

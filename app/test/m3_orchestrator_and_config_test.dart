@@ -94,6 +94,7 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool smartRouteEnabled,
+    String? cleanWarpEndpoint,
   }) async {
     connectedEngineKeys.add(engineKey);
     return AndroidCoreConnectResult(

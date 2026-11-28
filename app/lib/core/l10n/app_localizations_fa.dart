@@ -19,7 +19,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get statusBadge => 'بدون ثبت لاگ • متن‌باز';
 
   @override
-  String get milestoneBadge => 'فاز ۴ — موتور VPN ویندوز و اندروید';
+  String get milestoneBadge => 'فاز ۵ — کنترل از راه دور و آنالیتیکس Zero-IP';
 
   @override
   String get navHome => 'خانه';
@@ -328,4 +328,88 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get typographyTimerSample => '01:42:18 • 48 ms';
+
+  @override
+  String get dismissLabel => 'بستن';
+
+  @override
+  String get learnMoreLabel => 'اطلاعات بیشتر';
+
+  @override
+  String get sponsoredBadge => 'حامی پروژه';
+
+  @override
+  String get muteLabel => 'قطع صدا';
+
+  @override
+  String get unmuteLabel => 'پخش صدا';
+
+  @override
+  String get skipAdLabel => 'رد کردن';
+
+  @override
+  String skipAdCountdown(int seconds) {
+    return 'رد کردن تا $seconds ثانیه';
+  }
+
+  @override
+  String get forcedUpdateTitle => 'نیاز به بروزرسانی ضروری';
+
+  @override
+  String forcedUpdateBody(String current, String requiredVersion) {
+    return 'نسخهٔ $current دیگر پشتیبانی نمی‌شود. برای ادامهٔ ایمن در Azadi VPN، لطفاً به نسخهٔ $requiredVersion یا بالاتر ارتقا دهید.';
+  }
+
+  @override
+  String optionalUpdateTitle(String version) {
+    return 'نسخهٔ جدید در دسترس است ($version)';
+  }
+
+  @override
+  String get updateNowButton => 'بروزرسانی همین حالا';
+
+  @override
+  String get updatingLabel => 'در حال دریافت...';
+
+  @override
+  String get donateButtonLabel => 'حمایت مالی از Azadi VPN (Donate)';
+
+  @override
+  String get diagnosticsSectionTitle =>
+      'حریم خصوصی، پیکربندی امضاشده و لینک‌ها';
+
+  @override
+  String get anonymousDiagnosticsTitle =>
+      'عیب‌یابی کاملاً ناشناس (Anonymous Diagnostics)';
+
+  @override
+  String get anonymousDiagnosticsSubtitle =>
+      'ارسال آمار بدون IP و گزارش خطای پاک‌سازی‌شده بدون نام کاربری یا دامنه';
+
+  @override
+  String get remoteConfigStatusTitle => 'تنظیمات از راه دور امضاشده';
+
+  @override
+  String get remoteConfigRefreshButton => 'بروزرسانی اکنون';
+
+  @override
+  String get remoteConfigSourceDefault => 'پیش‌فرض امن داخلی';
+
+  @override
+  String get remoteConfigSourceCache => 'کش محلی تأییدشده (Ed25519)';
+
+  @override
+  String get remoteConfigSourceRemote => 'پیکربندی زندهٔ تأییدشده (Ed25519)';
+
+  @override
+  String get officialLinksTitle => 'لینک‌های رسمی';
+
+  @override
+  String get supportLinkLabel => 'پشتیبانی';
+
+  @override
+  String get privacyPolicyLinkLabel => 'حریم خصوصی';
+
+  @override
+  String get websiteLinkLabel => 'وب‌سایت رسمی';
 }

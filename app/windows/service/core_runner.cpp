@@ -91,6 +91,27 @@ bool IsSafeBridgeLine(const std::string& s) {
   return true;
 }
 
+bool IsValidEndpointHostPort(const std::string& s) {
+  if (s.empty() || s.size() > 128) return false;
+  const size_t colon = s.rfind(':');
+  if (colon == std::string::npos || colon == 0 || colon + 1 >= s.size()) {
+    return false;
+  }
+  for (const unsigned char c : s) {
+    if (!(std::isalnum(c) || c == '.' || c == ':' || c == '-' || c == '[' ||
+          c == ']')) {
+      return false;
+    }
+  }
+  int port = 0;
+  for (size_t i = colon + 1; i < s.size(); ++i) {
+    if (!std::isdigit(static_cast<unsigned char>(s[i]))) return false;
+    port = port * 10 + (s[i] - '0');
+    if (port > 65535) return false;
+  }
+  return port >= 1 && port <= 65535;
+}
+
 bool ValidateEmergencyOutbound(const JsonValue* obj) {
   if (obj == nullptr || obj->type != JsonValue::Type::kObject) {
     return false;
@@ -407,6 +428,10 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
   std::wstring cmd_line;
   std::vector<std::pair<std::wstring, std::wstring>> extra_env;
 
+  const std::string raw_clean_ep = req.GetString("cleanEndpoint");
+  const std::wstring clean_ep_wide =
+      IsValidEndpointHostPort(raw_clean_ep) ? Utf8ToWide(raw_clean_ep) : L"";
+
   if (engine_key == "aether_masque") {
     exe_path = cores_dir_ + L"\\aether.exe";
     if (!FileExists(exe_path)) {
@@ -421,8 +446,13 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       const std::wstring mode_flags =
           use_h2 ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 22"
                  : L"--masque -4 --turbo --noize firewall --startup-secs 9";
+      const std::wstring peer_flag =
+          clean_ep_wide.empty()
+              ? L""
+              : (use_h2 ? L" --h2-peer \"" + clean_ep_wide + L"\""
+                        : L" --peer \"" + clean_ep_wide + L"\"");
       const int wait_budget = use_h2 ? 24000 : 13000;
-      cmd_line = L"\"" + exe_path + L"\" " + mode_flags +
+      cmd_line = L"\"" + exe_path + L"\" " + mode_flags + peer_flag +
                  L" --bind 127.0.0.1:" + std::to_wstring(socks_port) +
                  L" --config \"" + cfg + L"\" --quick-reconnect --validate-secs 5";
       if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},
@@ -450,8 +480,11 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       return false;
     }
     const std::wstring cfg = runtime_dir_ + L"\\aether-wg.toml";
+    const std::wstring peer_flag =
+        clean_ep_wide.empty() ? L"" : (L" --peer \"" + clean_ep_wide + L"\"");
     cmd_line = L"\"" + exe_path +
-               L"\" --wg -4 --turbo --noize balanced --bind 127.0.0.1:" +
+               L"\" --wg -4 --turbo --noize balanced" + peer_flag +
+               L" --bind 127.0.0.1:" +
                std::to_wstring(socks_port) + L" --config \"" + cfg +
                L"\" --quick-reconnect --validate-secs 5";
   } else if (engine_key == "tor") {

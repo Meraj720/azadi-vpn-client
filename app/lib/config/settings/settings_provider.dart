@@ -93,6 +93,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(autoConnectOnLaunch: enabled);
     await ref.read(settingsRepositoryProvider).saveAutoConnectOnLaunch(enabled);
   }
+
+  Future<void> setAnonymousDiagnosticsEnabled(bool enabled) async {
+    state = state.copyWith(anonymousDiagnosticsEnabled: enabled);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveAnonymousDiagnosticsEnabled(enabled);
+  }
 }
 
 final settingsProvider =

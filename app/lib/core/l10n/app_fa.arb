@@ -3,7 +3,7 @@
   "appTitle": "Azadi VPN",
   "primaryTagline": "دروازه‌ای به آزادی دیجیتال",
   "statusBadge": "بدون ثبت لاگ • متن‌باز",
-  "milestoneBadge": "فاز ۴ — موتور VPN ویندوز و اندروید",
+  "milestoneBadge": "فاز ۵ — کنترل از راه دور و آنالیتیکس Zero-IP",
   "navHome": "خانه",
   "navSettings": "تنظیمات",
   "connectLabel": "اتصال",
@@ -99,5 +99,48 @@
   "typographyCheckTitle": "تأیید تمایز وزن‌های تایپوگرافی",
   "typographyRegularSample": "وزن عادی (Regular 400): دروازه‌ای به آزادی دیجیتال",
   "typographyBoldSample": "وزن ضخیم (Bold 700): دروازه‌ای به آزادی دیجیتال",
-  "typographyTimerSample": "01:42:18 • 48 ms"
+  "typographyTimerSample": "01:42:18 • 48 ms",
+  "dismissLabel": "بستن",
+  "learnMoreLabel": "اطلاعات بیشتر",
+  "sponsoredBadge": "حامی پروژه",
+  "muteLabel": "قطع صدا",
+  "unmuteLabel": "پخش صدا",
+  "skipAdLabel": "رد کردن",
+  "skipAdCountdown": "رد کردن تا {seconds} ثانیه",
+  "@skipAdCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "forcedUpdateTitle": "نیاز به بروزرسانی ضروری",
+  "forcedUpdateBody": "نسخهٔ {current} دیگر پشتیبانی نمی‌شود. برای ادامهٔ ایمن در Azadi VPN، لطفاً به نسخهٔ {requiredVersion} یا بالاتر ارتقا دهید.",
+  "@forcedUpdateBody": {
+    "placeholders": {
+      "current": { "type": "String" },
+      "requiredVersion": { "type": "String" }
+    }
+  },
+  "optionalUpdateTitle": "نسخهٔ جدید در دسترس است ({version})",
+  "@optionalUpdateTitle": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "updateNowButton": "بروزرسانی همین حالا",
+  "updatingLabel": "در حال دریافت...",
+  "donateButtonLabel": "حمایت مالی از Azadi VPN (Donate)",
+  "diagnosticsSectionTitle": "حریم خصوصی، پیکربندی امضاشده و لینک‌ها",
+  "anonymousDiagnosticsTitle": "عیب‌یابی کاملاً ناشناس (Anonymous Diagnostics)",
+  "anonymousDiagnosticsSubtitle": "ارسال آمار بدون IP و گزارش خطای پاک‌سازی‌شده بدون نام کاربری یا دامنه",
+  "remoteConfigStatusTitle": "تنظیمات از راه دور امضاشده",
+  "remoteConfigRefreshButton": "بروزرسانی اکنون",
+  "remoteConfigSourceDefault": "پیش‌فرض امن داخلی",
+  "remoteConfigSourceCache": "کش محلی تأییدشده (Ed25519)",
+  "remoteConfigSourceRemote": "پیکربندی زندهٔ تأییدشده (Ed25519)",
+  "officialLinksTitle": "لینک‌های رسمی",
+  "supportLinkLabel": "پشتیبانی",
+  "privacyPolicyLinkLabel": "حریم خصوصی",
+  "websiteLinkLabel": "وب‌سایت رسمی"
 }

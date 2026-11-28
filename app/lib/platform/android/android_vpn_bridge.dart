@@ -146,6 +146,19 @@ class AndroidVpnBridge {
     }
   }
 
+  /// Reads Android productFlavor metadata (`IS_PLAY_FLAVOR` in `BuildConfig`)
+  /// so Google Play In-App Updates only run on `play` builds and NEVER `direct`.
+  Future<bool> isPlayFlavor() async {
+    if (!_isAndroid) return false;
+    try {
+      final info = await _methodChannel
+          .invokeMapMethod<String, Object?>('getBuildFlavorInfo');
+      return info?['isPlayFlavor'] == true;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<void> openAndroidVpnSettings() async {
     if (!_isAndroid) return;
     try {
@@ -188,6 +201,7 @@ class AndroidVpnBridge {
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool smartRouteEnabled,
+    String? cleanWarpEndpoint,
   }) async {
     try {
       final result = await _methodChannel.invokeMapMethod<String, Object?>(
@@ -202,6 +216,8 @@ class AndroidVpnBridge {
           'connectTimeoutMs': connectTimeoutMs,
           'probeTimeoutMs': probeTimeoutMs,
           'smartRouteEnabled': smartRouteEnabled,
+          if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
+            'cleanWarpEndpoint': cleanWarpEndpoint,
         },
       );
       if (result == null) {

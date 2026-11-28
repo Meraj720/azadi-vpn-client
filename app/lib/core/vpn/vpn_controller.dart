@@ -8,6 +8,9 @@ import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../../platform/windows/windows_vpn_engine_adapter.dart';
 import '../audio/audio_service.dart';
 import '../audio/sound_effect.dart';
+import '../remote_config/remote_config_service.dart';
+import '../remote_config/telemetry_service.dart';
+import '../remote_config/update_service.dart';
 import 'core_orchestrator.dart';
 import 'vpn_state.dart';
 
@@ -83,6 +86,7 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
     return AndroidVpnEngineAdapter(
       bridge: ref.read(androidVpnBridgeProvider),
       readSettings: () => ref.read(settingsProvider),
+      readRemoteConfig: () => ref.read(remoteConfigProvider).config,
     );
   }
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -90,6 +94,7 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       pipeClient: ref.read(windowsServicePipeClientProvider),
       proxyManager: ref.read(windowsSystemProxyManagerProvider),
       readSettings: () => ref.read(settingsProvider),
+      readRemoteConfig: () => ref.read(remoteConfigProvider).config,
     );
   }
   return const UnconfiguredVpnEngineAdapter();
@@ -151,11 +156,23 @@ class VpnController extends Notifier<VpnSessionState> {
     _cancelTimers();
     _cancelRequested = false;
 
+    if (ref.read(appUpdateEvaluationProvider).isUpdateBlocked) {
+      _transitionTo(
+        VpnConnectionStatus.error,
+        errorCode: VpnErrorCode.coreEngineNotConnected,
+      );
+      _playEffect(AzadiSoundEffect.error);
+      return;
+    }
+
     final adapter = ref.read(vpnEngineAdapterProvider);
     if (!adapter.isConfigured && kDebugMode) {
       await debugRunSimulation(succeed: true, includePreIdle: false);
       return;
     }
+
+    final stopwatch = Stopwatch()..start();
+    var lastAttemptedStage = 'aether_masque';
 
     _transitionTo(
       VpnConnectionStatus.connecting,
@@ -166,6 +183,7 @@ class VpnController extends Notifier<VpnSessionState> {
     try {
       final result = await adapter.connect(
         onProgress: (transportLabel) {
+          lastAttemptedStage = transportLabel;
           if (_disposed || _cancelRequested || !state.isConnecting) return;
           state = state.copyWith(
             activeTransport: transportLabel,
@@ -173,6 +191,7 @@ class VpnController extends Notifier<VpnSessionState> {
           );
         },
       );
+      stopwatch.stop();
       if (_disposed || _cancelRequested) return;
       _transitionTo(
         VpnConnectionStatus.connected,
@@ -180,7 +199,17 @@ class VpnController extends Notifier<VpnSessionState> {
         latencyMs: result.latencyMs,
       );
       _playEffect(AzadiSoundEffect.connected);
+
+      unawaited(ref.read(remoteConfigProvider.notifier).onVpnConnected());
+      unawaited(
+        ref.read(telemetryServiceProvider).sendVpnConnectResult(
+              engineKey: result.transportLabel,
+              success: true,
+              durationMs: stopwatch.elapsedMilliseconds,
+            ),
+      );
     } on VpnOrchestrationAbortException catch (e) {
+      stopwatch.stop();
       if (_disposed) return;
       if (e.errorCode == VpnErrorCode.none || _cancelRequested) {
         if (!state.isIdle) {
@@ -193,13 +222,30 @@ class VpnController extends Notifier<VpnSessionState> {
         errorCode: e.errorCode,
       );
       _playEffect(AzadiSoundEffect.error);
+      unawaited(
+        ref.read(telemetryServiceProvider).sendVpnConnectResult(
+              engineKey: lastAttemptedStage,
+              success: false,
+              errorCode: e.errorCode.name,
+              durationMs: stopwatch.elapsedMilliseconds,
+            ),
+      );
     } on Object {
+      stopwatch.stop();
       if (_disposed || _cancelRequested) return;
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
       );
       _playEffect(AzadiSoundEffect.error);
+      unawaited(
+        ref.read(telemetryServiceProvider).sendVpnConnectResult(
+              engineKey: lastAttemptedStage,
+              success: false,
+              errorCode: VpnErrorCode.coreEngineNotConnected.name,
+              durationMs: stopwatch.elapsedMilliseconds,
+            ),
+      );
     }
   }
 

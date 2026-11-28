@@ -19,7 +19,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusBadge => 'No-Logs • Open Source';
 
   @override
-  String get milestoneBadge => 'Milestone 4 — Windows & Android VPN';
+  String get milestoneBadge =>
+      'Milestone 5 — Remote Control & Zero-IP Telemetry';
 
   @override
   String get navHome => 'Home';
@@ -327,4 +328,86 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get typographyTimerSample => '01:42:18 • 48 ms';
+
+  @override
+  String get dismissLabel => 'Dismiss';
+
+  @override
+  String get learnMoreLabel => 'Learn More';
+
+  @override
+  String get sponsoredBadge => 'Sponsored';
+
+  @override
+  String get muteLabel => 'Mute';
+
+  @override
+  String get unmuteLabel => 'Unmute';
+
+  @override
+  String get skipAdLabel => 'Skip Ad';
+
+  @override
+  String skipAdCountdown(int seconds) {
+    return 'Skip in ${seconds}s';
+  }
+
+  @override
+  String get forcedUpdateTitle => 'Required Security Update';
+
+  @override
+  String forcedUpdateBody(String current, String requiredVersion) {
+    return 'Version $current is no longer supported. Update to version $requiredVersion or newer to keep using Azadi VPN safely.';
+  }
+
+  @override
+  String optionalUpdateTitle(String version) {
+    return 'Update Available ($version)';
+  }
+
+  @override
+  String get updateNowButton => 'Update Now';
+
+  @override
+  String get updatingLabel => 'Updating...';
+
+  @override
+  String get donateButtonLabel => 'Support Azadi VPN (Donate)';
+
+  @override
+  String get diagnosticsSectionTitle => 'Privacy, Config & Links';
+
+  @override
+  String get anonymousDiagnosticsTitle => 'Anonymous Diagnostics';
+
+  @override
+  String get anonymousDiagnosticsSubtitle =>
+      'Send IP-free connection metrics & scrubbed crash traces without usernames or domains';
+
+  @override
+  String get remoteConfigStatusTitle => 'Signed Remote Configuration';
+
+  @override
+  String get remoteConfigRefreshButton => 'Refresh Now';
+
+  @override
+  String get remoteConfigSourceDefault => 'Built-in Safe Defaults';
+
+  @override
+  String get remoteConfigSourceCache => 'Verified Local Cache (Ed25519)';
+
+  @override
+  String get remoteConfigSourceRemote => 'Live Verified Config (Ed25519)';
+
+  @override
+  String get officialLinksTitle => 'Official Links';
+
+  @override
+  String get supportLinkLabel => 'Support';
+
+  @override
+  String get privacyPolicyLinkLabel => 'Privacy Policy';
+
+  @override
+  String get websiteLinkLabel => 'Official Website';
 }

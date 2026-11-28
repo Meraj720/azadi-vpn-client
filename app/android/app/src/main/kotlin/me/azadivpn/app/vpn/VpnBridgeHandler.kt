@@ -133,6 +133,15 @@ class VpnBridgeHandler(private val activity: Activity) {
                 )
             }
 
+            "getBuildFlavorInfo" -> {
+                result.success(
+                    hashMapOf<String, Any?>(
+                        "isPlayFlavor" to me.azadivpn.app.BuildConfig.IS_PLAY_FLAVOR,
+                        "flavor" to me.azadivpn.app.BuildConfig.FLAVOR,
+                    ),
+                )
+            }
+
             "openAndroidVpnSettings" -> {
                 val settingsIntent = Intent(Settings.ACTION_VPN_SETTINGS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -163,6 +172,7 @@ class VpnBridgeHandler(private val activity: Activity) {
                 val torBridges = call.argument<List<String>>("torBridges") ?: emptyList()
                 val connectTimeoutMs = call.argument<Int>("connectTimeoutMs") ?: 15000
                 val probeTimeoutMs = call.argument<Int>("probeTimeoutMs") ?: 7000
+                val cleanWarpEndpoint = call.argument<String>("cleanWarpEndpoint")
 
                 if (engineKey.isBlank() || singboxJson.isBlank()) {
                     result.error("INVALID_ARGUMENT", "Missing engineKey or singboxConfigJson", null)
@@ -183,6 +193,7 @@ class VpnBridgeHandler(private val activity: Activity) {
                                 torBridges = torBridges,
                                 connectTimeoutMs = connectTimeoutMs,
                                 probeTimeoutMs = probeTimeoutMs,
+                                cleanWarpEndpoint = cleanWarpEndpoint,
                             ),
                         )
                         mainHandler.post {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'app.dart';
 import 'config/settings/app_settings.dart';
 import 'config/settings/settings_provider.dart';
 import 'config/settings/settings_repository.dart';
+import 'core/remote_config/telemetry_service.dart';
 import 'platform/window/window_bridge.dart';
 import 'platform/windows/windows_system_proxy_manager.dart';
 import 'ui/theme/azadi_typography.dart';
@@ -33,12 +36,37 @@ Future<void> main() async {
 
   await AzadiFontLoader.loadIfPresent();
 
+  final container = ProviderContainer(
+    overrides: [
+      settingsRepositoryProvider.overrideWithValue(repository),
+      windowBridgeProvider.overrideWithValue(windowBridge),
+    ],
+  );
+
+  // Scrubbed IP/PII-free crash capture strictly gated behind user setting.
+  final originalFlutterError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    originalFlutterError?.call(details);
+    unawaited(
+      container.read(telemetryServiceProvider).sendCrashReport(
+            error: details.exception,
+            stackTrace: details.stack,
+          ),
+    );
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(
+      container.read(telemetryServiceProvider).sendCrashReport(
+            error: error,
+            stackTrace: stack,
+          ),
+    );
+    return false;
+  };
+
   runApp(
-    ProviderScope(
-      overrides: [
-        settingsRepositoryProvider.overrideWithValue(repository),
-        windowBridgeProvider.overrideWithValue(windowBridge),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: AzadiApp(startedMinimized: startedMinimized),
     ),
   );
