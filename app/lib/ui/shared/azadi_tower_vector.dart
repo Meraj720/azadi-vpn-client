@@ -159,6 +159,52 @@ abstract final class AzadiTowerVector {
     parseSvgPathData('M414,408 C366,318 316,236 288,193'),
     parseSvgPathData('M384,408 C353,322 313,244 277,196'),
   ];
+
+  static final Expando<List<PathMetric>> _metricsCache =
+      Expando<List<PathMetric>>('AzadiPathMetrics');
+
+  /// Returns cached [PathMetric] snapshots for a static [Path], computing them
+  /// at most once per [Path] instance so `paint()` never re-tessellates curves.
+  static List<PathMetric> metricsFor(Path path) {
+    final existing = _metricsCache[path];
+    if (existing != null) return existing;
+    final computed = path.computeMetrics().toList(growable: false);
+    _metricsCache[path] = computed;
+    return computed;
+  }
+
+  /// Eagerly initializes all static tower/wordmark paths and metric caches
+  /// before the first splash frame renders.
+  static void precomputeMetrics() {
+    metricsFor(borderTrackPath);
+    frontBody;
+    tunnelClip;
+    vaultClip;
+    tunnelFloor;
+    tunnelSteps;
+    leftWingBody;
+    rightWingBody;
+    wingPulsePaths;
+    vaultRibs;
+    crownWindows;
+    for (final rib in legRibPaths) {
+      metricsFor(rib);
+    }
+    AzadiWordmarkVector.a1Body;
+    AzadiWordmarkVector.a2Body;
+    AzadiWordmarkVector.aArches;
+    AzadiWordmarkVector.aDiamonds;
+    AzadiWordmarkVector.letterZ;
+    AzadiWordmarkVector.letterD;
+    AzadiWordmarkVector.letterIBody;
+    AzadiWordmarkVector.letterIKey;
+    for (final wave in AzadiWordmarkVector.signalWaves) {
+      metricsFor(wave);
+    }
+    AzadiWordmarkVector.letterV;
+    AzadiWordmarkVector.letterP;
+    AzadiWordmarkVector.letterN;
+  }
 }
 
 /// Shared verbatim paths for the `AZADI •))) VPN` wordmark (`-4 72 612 96`).

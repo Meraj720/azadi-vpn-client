@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -10,7 +11,9 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../platform/window/window_bridge.dart';
 import '../shared/azadi_tower_painter.dart';
+import '../shared/azadi_tower_vector.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 
@@ -67,14 +70,52 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
     }
   }
 
+  bool get _isLiveDesktopWindow =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.windows &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  Future<void> _waitPostFrame({int timeoutMs = 120}) async {
+    final c = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!c.isCompleted) c.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    await c.future.timeout(
+      Duration(milliseconds: timeoutMs),
+      onTimeout: () {},
+    );
+  }
+
   Future<void> _beginSequence() async {
+    if (_isLiveDesktopWindow) {
+      // Complete font registration, static vector metric caching, and Windows
+      // audio player/source warm-up before making the splash window visible.
+      AzadiTowerVector.precomputeMetrics();
+      await AzadiFontLoader.loadIfPresent();
+      await ref.read(audioServiceProvider).preloadSplash();
+      if (!mounted) return;
+
+      await _waitPostFrame(timeoutMs: 250);
+      if (!mounted) return;
+      await ref.read(windowBridgeProvider).ensureWindowVisibleForSplash();
+      if (!mounted) return;
+
+      // Wait for 3 consecutive calm frames via addPostFrameCallback so 60fps
+      // cadence is locked before launching sound + 1700ms motion simultaneously.
+      for (var i = 0; i < 3; i++) {
+        await _waitPostFrame(timeoutMs: 80);
+        if (!mounted) return;
+      }
+    }
+
     final settings = ref.read(settingsProvider);
-    ref.read(audioServiceProvider).playFireAndForget(
-          AzadiSoundEffect.splash,
-          settings: settings,
-        );
 
     if (_reduceMotion) {
+      ref.read(audioServiceProvider).playFireAndForget(
+            AzadiSoundEffect.splash,
+            settings: settings,
+          );
       _timeline.value = 1.0;
       _reducedTimer = Timer(const Duration(milliseconds: 150), () {
         if (!mounted) return;
@@ -83,8 +124,20 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
       return;
     }
 
-    await _timeline.forward(from: 0.0);
+    // Launch audio and the full 1700ms timeline together on the settled 60fps clock.
+    ref.read(audioServiceProvider).playFireAndForget(
+          AzadiSoundEffect.splash,
+          settings: settings,
+        );
+    final timelineFuture = _timeline.forward(from: 0.0);
+
+    await timelineFuture;
     if (!mounted) return;
+    if (_isLiveDesktopWindow) {
+      // Brief 350ms pause at 100% progress & full wordmark before smooth handoff.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+    }
     await _runHandoff();
   }
 
@@ -265,26 +318,53 @@ class _SplashCanvas extends StatelessWidget {
               offset: Offset(0, iconSpring.translateY),
               child: Transform.scale(
                 scale: iconSpring.scale,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(iconSize * (112 / 512)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: isLight
-                            ? AzadiColors.navy900.withValues(alpha: 0.22)
-                            : const Color(0xFF020617).withValues(alpha: 0.50),
-                        blurRadius: isLight ? 28 : 32,
-                        offset: Offset(0, isLight ? 14 : 16),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    // Soft multi-stop radial drop-shadow (shader-free alternative
+                    // to Gaussian BoxShadow blur so Windows frames stay at 60fps).
+                    Positioned(
+                      top: isLight ? 10 : 12,
+                      left: -20,
+                      right: -20,
+                      bottom: isLight ? -24 : -28,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                stops: const [0.0, 0.38, 0.72, 1.0],
+                                colors: [
+                                  (isLight
+                                          ? AzadiColors.navy900
+                                          : const Color(0xFF020617))
+                                      .withValues(alpha: isLight ? 0.24 : 0.52),
+                                  (isLight
+                                          ? AzadiColors.navy900
+                                          : const Color(0xFF020617))
+                                      .withValues(alpha: isLight ? 0.14 : 0.30),
+                                  (isLight
+                                          ? AzadiColors.navy900
+                                          : const Color(0xFF020617))
+                                      .withValues(alpha: isLight ? 0.04 : 0.10),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: CustomPaint(
-                    size: Size.square(iconSize),
-                    painter: _SplashTowerPainter(
-                      ms: ms,
-                      easeOutExpo: easeOutExpo,
                     ),
-                  ),
+                    CustomPaint(
+                      size: Size.square(iconSize),
+                      painter: _SplashTowerPainter(
+                        ms: ms,
+                        easeOutExpo: easeOutExpo,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -403,48 +483,52 @@ class _SplashCanvas extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Ambient portal canvas glow
+            // Ambient portal canvas glow (cached static layer via RepaintBoundary)
             if (glowProgress > 0.001)
               Opacity(
                 opacity: glowProgress,
                 child: Transform.scale(
                   scale: lerpDouble(0.92, 1.0, glowProgress)!,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: isLight
-                          ? RadialGradient(
-                              center: const Alignment(0.0, -0.12),
-                              radius: 1.0,
-                              stops: const [0.0, 0.56, 1.0],
-                              colors: [
-                                AzadiColors.primary500.withValues(alpha: 0.11),
-                                AzadiColors.marble300.withValues(alpha: 0.30),
-                                const Color(0x00FCF9F4),
-                              ],
-                            )
-                          : const RadialGradient(
-                              center: Alignment(0.0, 0.36),
-                              radius: 1.0,
-                              stops: [0.0, 0.55, 1.0],
-                              colors: [
-                                Color(0x6B0F766E),
-                                Color(0x291E3A8A),
-                                Color(0x00090E1C),
-                              ],
-                            ),
+                  child: RepaintBoundary(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: isLight
+                            ? RadialGradient(
+                                center: const Alignment(0.0, -0.12),
+                                radius: 1.0,
+                                stops: const [0.0, 0.56, 1.0],
+                                colors: [
+                                  AzadiColors.primary500.withValues(alpha: 0.11),
+                                  AzadiColors.marble300.withValues(alpha: 0.30),
+                                  const Color(0x00FCF9F4),
+                                ],
+                              )
+                            : const RadialGradient(
+                                center: Alignment(0.0, 0.36),
+                                radius: 1.0,
+                                stops: [0.0, 0.55, 1.0],
+                                colors: [
+                                  Color(0x6B0F766E),
+                                  Color(0x291E3A8A),
+                                  Color(0x00090E1C),
+                                ],
+                              ),
+                      ),
                     ),
                   ),
                 ),
               ),
 
-            // Architectural arch watermark lines
+            // Architectural arch watermark lines (cached static layer)
             if (watermarkOpacity > 0.001)
               Opacity(
                 opacity: watermarkOpacity,
-                child: CustomPaint(
-                  painter: _ArchWatermarkPainter(
-                    strokeColor:
-                        isLight ? AzadiColors.navy900 : AzadiColors.marble100,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _ArchWatermarkPainter(
+                      strokeColor:
+                          isLight ? AzadiColors.navy900 : AzadiColors.marble100,
+                    ),
                   ),
                 ),
               ),
@@ -645,6 +729,16 @@ class _ArchWatermarkPainter extends CustomPainter {
 
   final Color strokeColor;
 
+  static final Path _outerArch = Path()
+    ..moveTo(120, 400)
+    ..cubicTo(175, 240, 235, 120, 300, 68)
+    ..cubicTo(365, 120, 425, 240, 480, 400);
+
+  static final Path _innerArch = Path()
+    ..moveTo(180, 400)
+    ..cubicTo(215, 285, 258, 205, 300, 175)
+    ..cubicTo(342, 205, 385, 285, 420, 400);
+
   @override
   void paint(Canvas canvas, Size size) {
     final sx = size.width / 600.0;
@@ -652,24 +746,15 @@ class _ArchWatermarkPainter extends CustomPainter {
     canvas.save();
     canvas.scale(sx, sy);
 
-    final outer = Path()
-      ..moveTo(120, 400)
-      ..cubicTo(175, 240, 235, 120, 300, 68)
-      ..cubicTo(365, 120, 425, 240, 480, 400);
-    final inner = Path()
-      ..moveTo(180, 400)
-      ..cubicTo(215, 285, 258, 205, 300, 175)
-      ..cubicTo(342, 205, 385, 285, 420, 400);
-
     canvas.drawPath(
-      outer,
+      _outerArch,
       Paint()
         ..color = strokeColor.withValues(alpha: 0.045)
         ..strokeWidth = 1.5
         ..style = PaintingStyle.stroke,
     );
     canvas.drawPath(
-      inner,
+      _innerArch,
       Paint()
         ..color = strokeColor.withValues(alpha: 0.035)
         ..strokeWidth = 1.2
@@ -706,19 +791,29 @@ class _BootStatusRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 6,
-          height: 6,
+          width: 8,
+          height: 8,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: dotColor,
-            boxShadow: dotReady
-                ? [
-                    BoxShadow(
-                      color: AzadiColors.statusConnected.withValues(alpha: 0.70),
-                      blurRadius: 8,
-                    ),
-                  ]
+            gradient: dotReady
+                ? RadialGradient(
+                    colors: [
+                      AzadiColors.statusConnected,
+                      AzadiColors.statusConnected.withValues(alpha: 0.45),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.65, 1.0],
+                  )
                 : null,
+          ),
+          child: Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dotColor,
+            ),
           ),
         ),
         const SizedBox(width: 7),
@@ -784,14 +879,13 @@ class _ProgressTrack extends StatelessWidget {
                           AzadiColors.primary200,
                         ],
                 ),
-                boxShadow: isLight
+                // Soft shader-free highlight edge (avoids per-frame Gaussian blur).
+                border: isLight
                     ? null
-                    : [
-                        BoxShadow(
-                          color: AzadiColors.primary300.withValues(alpha: 0.55),
-                          blurRadius: 12,
-                        ),
-                      ],
+                    : Border.all(
+                        color: AzadiColors.primary300.withValues(alpha: 0.25),
+                        width: 0.5,
+                      ),
               ),
             ),
           ),

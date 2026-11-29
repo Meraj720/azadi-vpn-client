@@ -40,16 +40,27 @@ abstract final class AzadiFormatters {
     return localizeDigits('$h:$m:$s', isFa: isFa);
   }
 
-  static String formatSpeedMbps(
+  /// Formats real-time download/upload throughput strictly in real bytes/sec
+  /// (`KB/s`, `MB/s`, `GB/s`) so speed matches `formatTotalBytes` (`Total MB`).
+  static String formatSpeedBytesPerSec(
     double bytesPerSec, {
     required bool isFa,
     required bool connected,
   }) {
-    if (!connected) return '-- Mbps';
-    final mbps = (bytesPerSec * 8) / 1000000.0;
-    final str = mbps < 0.05 && bytesPerSec > 0
-        ? '${(bytesPerSec / 1024).toStringAsFixed(0)} KB/s'
-        : '${mbps.toStringAsFixed(1)} Mbps';
+    if (!connected) return '-- MB/s';
+    final safeBytes = bytesPerSec < 0 ? 0.0 : bytesPerSec;
+    final String str;
+    if (safeBytes >= 1024.0 * 1024.0 * 1024.0) {
+      str = '${(safeBytes / (1024.0 * 1024.0 * 1024.0)).toStringAsFixed(2)} GB/s';
+    } else if (safeBytes >= 1024.0 * 1024.0) {
+      str = '${(safeBytes / (1024.0 * 1024.0)).toStringAsFixed(2)} MB/s';
+    } else if (safeBytes >= 1024.0) {
+      str = '${(safeBytes / 1024.0).toStringAsFixed(0)} KB/s';
+    } else if (safeBytes > 0) {
+      str = '${safeBytes.toStringAsFixed(0)} B/s';
+    } else {
+      str = '0 KB/s';
+    }
     return localizeDigits(str, isFa: isFa);
   }
 

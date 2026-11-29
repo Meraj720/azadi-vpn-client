@@ -733,7 +733,11 @@ abstract final class AzadiTowerRenderer {
     final s = startFraction.clamp(0.0, 1.0);
     final e = endFraction.clamp(0.0, 1.0);
     if (e <= s) return;
-    for (final metric in path.computeMetrics()) {
+    if (s <= 0.0 && e >= 1.0) {
+      canvas.drawPath(path, paint);
+      return;
+    }
+    for (final metric in AzadiTowerVector.metricsFor(path)) {
       final len = metric.length;
       canvas.drawPath(metric.extractPath(s * len, e * len), paint);
     }
@@ -752,7 +756,7 @@ abstract final class AzadiTowerRenderer {
     final normStart = startFraction - startFraction.floorToDouble();
     final clampedLen = math.min(lengthFraction, 1.0);
 
-    for (final metric in path.computeMetrics()) {
+    for (final metric in AzadiTowerVector.metricsFor(path)) {
       final len = metric.length;
       final dStart = normStart * len;
       final dEnd = dStart + clampedLen * len;

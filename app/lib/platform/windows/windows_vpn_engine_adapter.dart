@@ -32,6 +32,8 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
     _userProxyRunner = WindowsUserProxyRunner(
       proxyManager: proxyManager,
       onUnexpectedExit: (code) {
+        if (_isStopping || _inConnect || !_connectedInUserProxy) return;
+        _connectedInUserProxy = false;
         _emitStatus(
           VpnEngineStatusUpdate(
             status: VpnConnectionStatus.error,
@@ -60,6 +62,9 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
       StreamController<VpnEngineStatusUpdate>.broadcast();
   Timer? _tunWatchdogTimer;
   bool _isStopping = false;
+  bool _inConnect = false;
+  bool _connectedInUserProxy = false;
+  String _preferMasqueVariant = 'quic';
 
   @override
   bool get isConfigured => true;
@@ -88,115 +93,123 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
     void Function(String transportLabel)? onProgress,
   }) async {
     _isStopping = false;
+    _inConnect = true;
+    _connectedInUserProxy = false;
     _stopTunWatchdog();
-    final settings = readSettings();
-    final mode = settings.windowsConnectionMode;
+    try {
+      final settings = readSettings();
+      final mode = settings.windowsConnectionMode;
 
-    // Clear any stale WinINET backup left behind if UI was force-killed.
-    await proxyManager.restoreBackupIfPresent();
+      // Clear any stale WinINET backup left behind if UI was force-killed.
+      await proxyManager.restoreBackupIfPresent();
 
-    final inboundMode = switch (mode) {
-      WindowsConnectionMode.tun => SingBoxInboundMode.tun,
-      WindowsConnectionMode.systemProxy => SingBoxInboundMode.systemProxy,
-      WindowsConnectionMode.localProxy => SingBoxInboundMode.localProxy,
-    };
+      final inboundMode = switch (mode) {
+        WindowsConnectionMode.tun => SingBoxInboundMode.tun,
+        WindowsConnectionMode.systemProxy => SingBoxInboundMode.systemProxy,
+        WindowsConnectionMode.localProxy => SingBoxInboundMode.localProxy,
+      };
 
-    if (inboundMode == SingBoxInboundMode.tun) {
-      final ready = await pipeClient.ensureServiceReady(
-        allowElevationPrompt: true,
-      );
-      if (!ready) {
-        throw const VpnOrchestrationAbortException(
-          errorCode: VpnErrorCode.vpnPermissionDenied,
-          reason:
-              'AzadiVpnService could not be started or elevation was declined.',
+      if (inboundMode == SingBoxInboundMode.tun) {
+        final ready = await pipeClient.ensureServiceReady(
+          allowElevationPrompt: true,
         );
-      }
-    }
-
-    final rules = WindowsUserProxyRunner.resolveRulesPaths();
-    final routing = EffectiveRemoteRouting.resolve(
-      settings: settings,
-      remoteConfig: _readRemoteConfig(),
-    );
-
-    final outcome = await _orchestrator.connectWithFallback(
-      androidSdkInt: 0,
-      hasPsiphonCredentials: _hasPsiphonCredentials,
-      smartRouteEnabled: routing.smartRouteEnabled,
-      geoipIrRulePath: rules.geoipPath,
-      geositeIrRulePath: rules.geositePath,
-      emergencyNodes: routing.emergencyNodes,
-      customPriorityKeys: routing.priorityKeys,
-      dnsServer: routing.dnsServer,
-      clashApiPort: EndpointConstants.clashApiPort,
-      inboundMode: inboundMode,
-      localProxyPort: EndpointConstants.windowsMixedProxyPort,
-      tunInterfaceName: 'AzadiVPN',
-      strictRoute: inboundMode == SingBoxInboundMode.tun,
-      processNamesBypass: const <String>[
-        'aether.exe',
-        'psiphon-tunnel-core.exe',
-        'lyrebird.exe',
-        'AzadiVpnService.exe',
-      ],
-      onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
-      startTransport: ({
-        required engine,
-        required singboxConfigJson,
-        required hevSocks5Yaml,
-        required socksPort,
-        required mtu,
-        required connectTimeoutMs,
-      }) async {
-        if (inboundMode == SingBoxInboundMode.tun) {
-          return _connectViaServicePipe(
-            engine: engine,
-            singboxConfigJson: singboxConfigJson,
-            socksPort: socksPort,
-            mtu: mtu,
-            smartRouteEnabled: routing.smartRouteEnabled,
-            connectTimeoutMs: connectTimeoutMs,
-            cleanWarpEndpoint: routing.cleanWarpEndpoint,
+        if (!ready) {
+          throw const VpnOrchestrationAbortException(
+            errorCode: VpnErrorCode.vpnPermissionDenied,
+            reason:
+                'AzadiVpnService could not be started or elevation was declined.',
           );
         }
+      }
 
-        final latencyMs = await _userProxyRunner.startCandidate(
-          engine: engine,
-          inboundMode: inboundMode,
-          singboxConfigJson: singboxConfigJson,
-          socksPort: socksPort,
-          mixedPort: EndpointConstants.windowsMixedProxyPort,
-          torBridges: EndpointConstants.defaultTorBridges,
-          psiphonPropagationChannelId: _psiphonPropagationChannelId,
-          psiphonSponsorId: _psiphonSponsorId,
-          connectTimeoutMs: connectTimeoutMs,
-          probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
-          isCancelled: () => _orchestrator.isCancelled || _isStopping,
-          cleanWarpEndpoint: routing.cleanWarpEndpoint,
-        );
-        if (latencyMs == null) {
-          throw StateError('${engine.displayName} handshake or probe failed.');
-        }
-        final modeSuffix = inboundMode == SingBoxInboundMode.systemProxy
-            ? 'System Proxy'
-            : 'Local Proxy';
-        return CoreAttemptOutcome(
-          engine: engine,
-          transportLabel: '${engine.displayName} ($modeSuffix)',
-          latencyMs: latencyMs,
-        );
-      },
-    );
+      final rules = WindowsUserProxyRunner.resolveRulesPaths();
+      final routing = EffectiveRemoteRouting.resolve(
+        settings: settings,
+        remoteConfig: _readRemoteConfig(),
+      );
 
-    if (inboundMode == SingBoxInboundMode.tun) {
-      _startTunWatchdog();
+      final outcome = await _orchestrator.connectWithFallback(
+        androidSdkInt: 0,
+        hasPsiphonCredentials: _hasPsiphonCredentials,
+        smartRouteEnabled: routing.smartRouteEnabled,
+        geoipIrRulePath: rules.geoipPath,
+        geositeIrRulePath: rules.geositePath,
+        emergencyNodes: routing.emergencyNodes,
+        customPriorityKeys: routing.priorityKeys,
+        dnsServer: routing.dnsServer,
+        clashApiPort: EndpointConstants.clashApiPort,
+        inboundMode: inboundMode,
+        localProxyPort: EndpointConstants.windowsMixedProxyPort,
+        tunInterfaceName: 'AzadiVPN',
+        strictRoute: inboundMode == SingBoxInboundMode.tun,
+        processNamesBypass: const <String>[
+          'aether.exe',
+          'psiphon-tunnel-core.exe',
+          'lyrebird.exe',
+          'AzadiVpnService.exe',
+        ],
+        onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
+        startTransport: ({
+          required engine,
+          required singboxConfigJson,
+          required hevSocks5Yaml,
+          required socksPort,
+          required mtu,
+          required connectTimeoutMs,
+        }) async {
+          if (inboundMode == SingBoxInboundMode.tun) {
+            return _connectViaServicePipe(
+              engine: engine,
+              singboxConfigJson: singboxConfigJson,
+              socksPort: socksPort,
+              mtu: mtu,
+              smartRouteEnabled: routing.smartRouteEnabled,
+              connectTimeoutMs: connectTimeoutMs,
+              cleanWarpEndpoint: routing.cleanWarpEndpoint,
+            );
+          }
+
+          final latencyMs = await _userProxyRunner.startCandidate(
+            engine: engine,
+            inboundMode: inboundMode,
+            singboxConfigJson: singboxConfigJson,
+            socksPort: socksPort,
+            mixedPort: EndpointConstants.windowsMixedProxyPort,
+            torBridges: EndpointConstants.defaultTorBridges,
+            psiphonPropagationChannelId: _psiphonPropagationChannelId,
+            psiphonSponsorId: _psiphonSponsorId,
+            connectTimeoutMs: connectTimeoutMs,
+            probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
+            isCancelled: () => _orchestrator.isCancelled || _isStopping,
+            cleanWarpEndpoint: routing.cleanWarpEndpoint,
+          );
+          if (latencyMs == null) {
+            throw StateError('${engine.displayName} handshake or probe failed.');
+          }
+          final modeSuffix = inboundMode == SingBoxInboundMode.systemProxy
+              ? 'System Proxy'
+              : 'Local Proxy';
+          return CoreAttemptOutcome(
+            engine: engine,
+            transportLabel: '${engine.displayName} ($modeSuffix)',
+            latencyMs: latencyMs,
+          );
+        },
+      );
+
+      if (inboundMode == SingBoxInboundMode.tun) {
+        _startTunWatchdog();
+      } else {
+        _connectedInUserProxy = true;
+      }
+
+      return VpnConnectResult(
+        transportLabel: outcome.transportLabel,
+        latencyMs: outcome.latencyMs,
+      );
+    } finally {
+      _inConnect = false;
     }
-
-    return VpnConnectResult(
-      transportLabel: outcome.transportLabel,
-      latencyMs: outcome.latencyMs,
-    );
   }
 
   Future<CoreAttemptOutcome> _connectViaServicePipe({
@@ -211,32 +224,58 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
     int? latencyMs;
 
     if (engine != VpnCoreEngine.emergencyNodes) {
-      final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
-        'op': 'start_core',
-        'engineKey': engine.remoteKey,
-        'socksPort': socksPort,
-        'connectTimeoutMs': connectTimeoutMs,
-        if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
-          'cleanEndpoint': cleanWarpEndpoint,
-        if (engine == VpnCoreEngine.tor)
-          'torBridges': EndpointConstants.defaultTorBridges,
-        if (engine == VpnCoreEngine.psiphon) ...<String, Object?>{
-          'psiphonPropagationChannelId': _psiphonPropagationChannelId,
-          'psiphonSponsorId': _psiphonSponsorId,
-        },
-      });
-      if (!coreStartRes.ok) {
-        throw StateError(
-          coreStartRes.message ?? '${engine.displayName} core failed to start.',
+      final variants = engine == VpnCoreEngine.aetherMasque
+          ? switch (_preferMasqueVariant) {
+              'h2' => const <String>['h2', 'h2_frag', 'quic'],
+              'h2_frag' => const <String>['h2_frag', 'h2', 'quic'],
+              _ => const <String>['quic', 'h2', 'h2_frag'],
+            }
+          : const <String>['default'];
+
+      for (final variant in variants) {
+        if (_orchestrator.isCancelled || _isStopping) break;
+        final variantWaitMs = switch (variant) {
+          'quic' => 11000,
+          'h2' => 24000,
+          'h2_frag' => 26000,
+          _ => connectTimeoutMs.clamp(3000, 60000),
+        };
+        final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
+          'op': 'start_core',
+          'engineKey': engine.remoteKey,
+          'socksPort': socksPort,
+          'connectTimeoutMs': variantWaitMs,
+          'asyncStart': true,
+          if (engine == VpnCoreEngine.aetherMasque) 'masqueVariant': variant,
+          if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
+            'cleanEndpoint': cleanWarpEndpoint,
+          if (engine == VpnCoreEngine.tor)
+            'torBridges': EndpointConstants.defaultTorBridges,
+          if (engine == VpnCoreEngine.psiphon) ...<String, Object?>{
+            'psiphonPropagationChannelId': _psiphonPropagationChannelId,
+            'psiphonSponsorId': _psiphonSponsorId,
+          },
+        });
+        if (!coreStartRes.ok) {
+          continue;
+        }
+
+        latencyMs = await Socks5HealthProber.waitForSocks5Ready(
+          socksPort: socksPort,
+          timeoutMs: variantWaitMs,
+          perAttemptTimeoutMs: 6000,
+          isCancelled: () => _orchestrator.isCancelled || _isStopping,
         );
+        if (latencyMs != null && !_orchestrator.isCancelled && !_isStopping) {
+          if (engine == VpnCoreEngine.aetherMasque) {
+            _preferMasqueVariant = variant;
+          }
+          break;
+        }
+        latencyMs = null;
+        await _safeStopService();
       }
 
-      latencyMs = await Socks5HealthProber.waitForSocks5Ready(
-        socksPort: socksPort,
-        timeoutMs: EndpointConstants.healthProbeTimeoutMs,
-        perAttemptTimeoutMs: 4000,
-        isCancelled: () => _orchestrator.isCancelled || _isStopping,
-      );
       if (latencyMs == null || _orchestrator.isCancelled || _isStopping) {
         await _safeStopService();
         throw StateError('${engine.displayName} SOCKS5 204 health probe failed.');
@@ -312,6 +351,7 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
   @override
   Future<void> cancelConnect() async {
     _isStopping = true;
+    _connectedInUserProxy = false;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
@@ -321,6 +361,7 @@ class WindowsVpnEngineAdapter implements VpnEngineAdapter {
   @override
   Future<void> disconnect() async {
     _isStopping = true;
+    _connectedInUserProxy = false;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();

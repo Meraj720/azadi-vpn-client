@@ -567,7 +567,7 @@ class _DesktopLogsScreenState extends ConsumerState<DesktopLogsScreen> {
                               AzadiLogLevel.debug => palette.textSub,
                             };
 
-                            return InkWell(
+                            return AzadiHoverRegion(
                               onTap: () => setState(() {
                                 if (!expanded) {
                                   _expandedIds.add(row.id);
@@ -575,7 +575,11 @@ class _DesktopLogsScreenState extends ConsumerState<DesktopLogsScreen> {
                                   _expandedIds.remove(row.id);
                                 }
                               }),
-                              child: Padding(
+                              builder: (context, hovered) => AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                color: hovered
+                                    ? palette.cardHover.withValues(alpha: 0.60)
+                                    : Colors.transparent,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 8,
@@ -652,25 +656,42 @@ class _DesktopLogsScreenState extends ConsumerState<DesktopLogsScreen> {
                                           ),
                                         ),
                                       ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 26,
-                                          minHeight: 22,
-                                        ),
-                                        tooltip: isFa
+                                      Tooltip(
+                                        message: isFa
                                             ? 'کپی این خط'
                                             : 'Copy line',
-                                        onPressed: () {
-                                          Clipboard.setData(
-                                            ClipboardData(
-                                              text: row.formatLine(),
+                                        child: AzadiHoverRegion(
+                                          onTap: () {
+                                            Clipboard.setData(
+                                              ClipboardData(
+                                                text: row.formatLine(),
+                                              ),
+                                            );
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          builder: (context, copyHovered) =>
+                                              AnimatedOpacity(
+                                            duration: const Duration(
+                                              milliseconds: 150,
                                             ),
-                                          );
-                                        },
-                                        icon: const AzadiIcon(
-                                          AzadiIconId.copy,
-                                          size: 13,
+                                            opacity: hovered || copyHovered
+                                                ? 1.0
+                                                : 0.35,
+                                            child: SizedBox(
+                                              width: 26,
+                                              height: 22,
+                                              child: Center(
+                                                child: AzadiIcon(
+                                                  AzadiIconId.copy,
+                                                  size: 13,
+                                                  color: copyHovered
+                                                      ? palette.accent
+                                                      : palette.iconDefault,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],

@@ -324,6 +324,7 @@ void main() {
         () async {
       SharedPreferences.setMockInitialValues({
         'vpn.disclosureAccepted': true,
+        'audio.tactileClicks': true,
       });
       final prefs = await SharedPreferences.getInstance();
       final audioBridge = _RecordingAudioBridge();

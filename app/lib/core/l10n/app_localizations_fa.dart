@@ -210,7 +210,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get windowsSplashModeTitle => 'حالت نمایش Splash در ویندوز';
 
   @override
-  String get windowsSplashInWindow => 'بوت داخل پنجره کامل (960×640)';
+  String get windowsSplashInWindow => 'بوت داخل پنجره کامل (1140×740)';
 
   @override
   String get windowsSplashFloatingCard => 'کارت شناور فشرده (460×312)';
@@ -278,7 +278,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get audioSplashChimeSubtitle =>
-      'پخش نوای طلوع دروازه هنگام باز شدن برنامه (خاموش به‌طور پیش‌فرض)';
+      'پخش نوای طلوع دروازه هنگام باز شدن برنامه';
 
   @override
   String get audioTactileClicksTitle => 'صدای لمسی دکمه‌ها و سوییچ‌ها';
@@ -412,4 +412,75 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get websiteLinkLabel => 'وب‌سایت رسمی';
+
+  @override
+  String get closeButtonBehaviorTitle => 'رفتار دکمه بستن (×)';
+
+  @override
+  String get closeButtonBehaviorSubtitle =>
+      'عملکرد هنگام کلیک روی دکمه بستن پنجره';
+
+  @override
+  String get closeBehaviorAskEveryTime => 'هر بار بپرس';
+
+  @override
+  String get closeBehaviorMinimizeToTray => 'انتقال به سینی';
+
+  @override
+  String get closeBehaviorQuitCompletely => 'خروج کامل';
+
+  @override
+  String get closeConfirmTitle => 'بستن آزادی وی‌پی‌ان؟';
+
+  @override
+  String get closeConfirmKeepOpenTooltip => 'انصراف و باز ماندن پنجره';
+
+  @override
+  String get closeConfirmTunnelIs => 'تونل';
+
+  @override
+  String get closeConfirmStatusProtected => 'محافظت‌شده';
+
+  @override
+  String get closeConfirmStatusConnecting => 'در حال اتصال...';
+
+  @override
+  String get closeConfirmStatusDisconnected => 'غیرمتصل';
+
+  @override
+  String get closeConfirmStatusError => 'خطای اتصال';
+
+  @override
+  String get closeConfirmTrayTitle => 'انتقال به سینی سیستم';
+
+  @override
+  String get closeConfirmRecommendedBadge => 'پیشنهادی';
+
+  @override
+  String get closeConfirmTraySubtitle =>
+      'پنجره بسته شود اما اتصال وی‌پی‌ان در پس‌زمینه فعال بماند.';
+
+  @override
+  String get closeConfirmQuitTitle => 'خروج کامل از برنامه';
+
+  @override
+  String get closeConfirmQuitSubtitle =>
+      'تونل فعال قطع شود و برنامه از سینی سیستم نیز به صورت کامل بسته شود.';
+
+  @override
+  String get closeConfirmRememberLabel =>
+      'انتخابم را به خاطر بسپار و دیگر نپرس';
+
+  @override
+  String get closeConfirmRememberHint =>
+      'همیشه از تنظیمات ← عمومی قابل تغییر است.';
+
+  @override
+  String get closeConfirmCancelButton => 'انصراف';
+
+  @override
+  String get closeConfirmActionMinimize => 'انتقال به سینی';
+
+  @override
+  String get closeConfirmActionQuit => 'خروج کامل';
 }

@@ -211,7 +211,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowsSplashModeTitle => 'Windows Splash Style';
 
   @override
-  String get windowsSplashInWindow => 'In-Window Seamless (960×640)';
+  String get windowsSplashInWindow => 'In-Window Seamless (1140×740)';
 
   @override
   String get windowsSplashFloatingCard => 'Floating Card (460×312)';
@@ -279,7 +279,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioSplashChimeSubtitle =>
-      'Play Portal Awakening sound on cold launch (off by default)';
+      'Play Portal Awakening sound on cold launch';
 
   @override
   String get audioTactileClicksTitle => 'Subtle UI toggle clicks';
@@ -410,4 +410,75 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get websiteLinkLabel => 'Official Website';
+
+  @override
+  String get closeButtonBehaviorTitle => 'Close Button Behavior';
+
+  @override
+  String get closeButtonBehaviorSubtitle =>
+      'Action when clicking window × close button';
+
+  @override
+  String get closeBehaviorAskEveryTime => 'Ask every time';
+
+  @override
+  String get closeBehaviorMinimizeToTray => 'Minimize to System Tray';
+
+  @override
+  String get closeBehaviorQuitCompletely => 'Quit completely';
+
+  @override
+  String get closeConfirmTitle => 'Close Azadi VPN?';
+
+  @override
+  String get closeConfirmKeepOpenTooltip => 'Cancel and keep window open';
+
+  @override
+  String get closeConfirmTunnelIs => 'Tunnel is';
+
+  @override
+  String get closeConfirmStatusProtected => 'Protected';
+
+  @override
+  String get closeConfirmStatusConnecting => 'Connecting...';
+
+  @override
+  String get closeConfirmStatusDisconnected => 'Disconnected';
+
+  @override
+  String get closeConfirmStatusError => 'Connection Error';
+
+  @override
+  String get closeConfirmTrayTitle => 'Minimize to System Tray';
+
+  @override
+  String get closeConfirmRecommendedBadge => 'Recommended';
+
+  @override
+  String get closeConfirmTraySubtitle =>
+      'Close this window and keep your VPN tunnel active in the background.';
+
+  @override
+  String get closeConfirmQuitTitle => 'Quit Azadi VPN completely';
+
+  @override
+  String get closeConfirmQuitSubtitle =>
+      'Disconnect the active tunnel and exit the app from the System Tray.';
+
+  @override
+  String get closeConfirmRememberLabel =>
+      'Remember my choice and don\'t ask again';
+
+  @override
+  String get closeConfirmRememberHint =>
+      'Changeable anytime in Settings → General.';
+
+  @override
+  String get closeConfirmCancelButton => 'Cancel';
+
+  @override
+  String get closeConfirmActionMinimize => 'Minimize to Tray';
+
+  @override
+  String get closeConfirmActionQuit => 'Quit Azadi VPN';
 }

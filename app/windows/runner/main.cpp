@@ -70,7 +70,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project, start_minimized, restore_msg);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(960, 640);
+  Win32Window::Size size(1140, 740);
   if (!window.Create(L"Azadi VPN", origin, size)) {
     if (instance_mutex != nullptr) {
       ::CloseHandle(instance_mutex);

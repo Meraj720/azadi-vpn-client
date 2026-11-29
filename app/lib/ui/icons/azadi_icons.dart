@@ -499,7 +499,7 @@ abstract final class AzadiIcons {
       brandDna: false,
       rtlMirror: false,
       svgBody:
-          '<circle cx="12" cy="12" r="9.2"/><path d="M12 16.2V11.6"/><path d="M12 8.2H12.01"/>',
+          '<circle cx="12" cy="12" r="9.2"/><path d="M12 11.2V16"/><circle cx="12" cy="8" r="0.6" fill="currentColor"/>',
     ),
     AzadiIconId.bell: AzadiIconSpec(
       id: AzadiIconId.bell,

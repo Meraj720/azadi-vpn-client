@@ -14,22 +14,30 @@ enum WindowsConnectionMode {
   localProxy,
 }
 
+/// Behavior when clicking the desktop window close (`×`) button.
+enum CloseButtonBehavior {
+  askEveryTime,
+  minimizeToTray,
+  quitCompletely,
+}
+
 /// Local-only persisted user settings for Azadi VPN.
 ///
 /// Strictly device-local (per `docs/05-security-privacy-threat-model.md`).
 @immutable
 class AppSettings {
   const AppSettings({
-    this.themeMode = ThemeMode.dark,
-    this.localeCode = 'fa',
+    this.themeMode = ThemeMode.system,
+    this.localeCode = 'en',
     this.audioConnectionAndAlerts = true,
-    this.audioSplashChime = false,
-    this.audioTactileClicks = true,
+    this.audioSplashChime = true,
+    this.audioTactileClicks = false,
     this.windowsSplashMode = WindowsSplashMode.inWindowSeamless,
     this.skipSplashScreen = false,
     this.smartRouteEnabled = true,
     this.vpnDisclosureAccepted = false,
     this.windowsConnectionMode = WindowsConnectionMode.tun,
+    this.closeButtonBehavior = CloseButtonBehavior.askEveryTime,
     this.launchOnStartup = false,
     this.autoConnectOnLaunch = false,
     this.anonymousDiagnosticsEnabled = true,
@@ -44,13 +52,13 @@ class AppSettings {
   /// Connection, disconnection, error, and notification sounds (default: true).
   final bool audioConnectionAndAlerts;
 
-  /// Cold-start 1.7s splash chime (default: false).
+  /// Cold-start 1.7s splash chime (default: true).
   final bool audioSplashChime;
 
-  /// Subtle UI toggle & server switch clicks (default: true).
+  /// Subtle UI toggle & server switch clicks (default: false).
   final bool audioTactileClicks;
 
-  /// Windows splash window style (default: inWindowSeamless 960x640).
+  /// Windows splash window style (default: inWindowSeamless 1140x740).
   final WindowsSplashMode windowsSplashMode;
 
   /// When true, bypasses the 1.7s Flutter Portal Awakening overlay on startup.
@@ -64,6 +72,9 @@ class AppSettings {
 
   /// Windows traffic capture mode: TUN (default), System Proxy, or Local Proxy.
   final WindowsConnectionMode windowsConnectionMode;
+
+  /// Action taken when the user clicks the desktop `×` close button.
+  final CloseButtonBehavior closeButtonBehavior;
 
   /// Registers `AzadiVPN --minimized` under `HKCU\...\Run` on Windows.
   final bool launchOnStartup;
@@ -98,6 +109,7 @@ class AppSettings {
     bool? smartRouteEnabled,
     bool? vpnDisclosureAccepted,
     WindowsConnectionMode? windowsConnectionMode,
+    CloseButtonBehavior? closeButtonBehavior,
     bool? launchOnStartup,
     bool? autoConnectOnLaunch,
     bool? anonymousDiagnosticsEnabled,
@@ -119,6 +131,7 @@ class AppSettings {
           vpnDisclosureAccepted ?? this.vpnDisclosureAccepted,
       windowsConnectionMode:
           windowsConnectionMode ?? this.windowsConnectionMode,
+      closeButtonBehavior: closeButtonBehavior ?? this.closeButtonBehavior,
       launchOnStartup: launchOnStartup ?? this.launchOnStartup,
       autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
       anonymousDiagnosticsEnabled:
@@ -143,6 +156,7 @@ class AppSettings {
             other.smartRouteEnabled == smartRouteEnabled &&
             other.vpnDisclosureAccepted == vpnDisclosureAccepted &&
             other.windowsConnectionMode == windowsConnectionMode &&
+            other.closeButtonBehavior == closeButtonBehavior &&
             other.launchOnStartup == launchOnStartup &&
             other.autoConnectOnLaunch == autoConnectOnLaunch &&
             other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled &&
@@ -163,6 +177,7 @@ class AppSettings {
         smartRouteEnabled,
         vpnDisclosureAccepted,
         windowsConnectionMode,
+        closeButtonBehavior,
         launchOnStartup,
         autoConnectOnLaunch,
         anonymousDiagnosticsEnabled,

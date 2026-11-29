@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/constants/brand_constants.dart';
@@ -18,8 +19,10 @@ import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_dialogs.dart';
 import '../shared/azadi_formatters.dart';
+import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../theme/azadi_colors.dart';
+import 'desktop_close_confirmation_dialog.dart';
 
 enum DesktopNavTab {
   home,
@@ -95,30 +98,40 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
             UpdateGateLevel.upToDate;
     final windowBridge = ref.read(windowBridgeProvider);
 
-    final navItems = <({DesktopNavTab tab, AzadiIconId icon, String label})>[
+    final navItems = <({
+      DesktopNavTab tab,
+      AzadiIconId? icon,
+      String? stitchSvgBody,
+      String label,
+    })>[
       (
         tab: DesktopNavTab.home,
         icon: AzadiIconId.homePortal,
+        stitchSvgBody: null,
         label: l10n.navHome,
       ),
       (
         tab: DesktopNavTab.servers,
         icon: AzadiIconId.serversGlobe,
+        stitchSvgBody: null,
         label: isFa ? 'سرورها' : 'Servers',
       ),
       (
         tab: DesktopNavTab.settings,
         icon: AzadiIconId.settings,
+        stitchSvgBody: null,
         label: l10n.navSettings,
       ),
       (
         tab: DesktopNavTab.logs,
-        icon: AzadiIconId.speedChart,
+        icon: null,
+        stitchSvgBody: _stitchLogsSvgBody,
         label: isFa ? 'گزارش‌ها' : 'Logs',
       ),
       (
         tab: DesktopNavTab.about,
         icon: AzadiIconId.infoCircle,
+        stitchSvgBody: null,
         label: isFa ? 'درباره ما' : 'About',
       ),
     ];
@@ -137,12 +150,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         fit: StackFit.expand,
         children: [
           Container(
-            decoration: BoxDecoration(
-              color: palette.canvas,
-              border: Border.all(
-                color: palette.borderSubtle.withValues(alpha: 0.7),
-              ),
-            ),
+            color: palette.canvas,
             child: Row(
               children: [
                 // Collapsible Desktop Sidebar (auto-places Left in EN / Right in FA)
@@ -158,16 +166,16 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   ),
                   child: Column(
                     children: [
-                      // Brand row (60px)
+                      // Brand row (60px) — seamless transparent vector lockup matching Stitch
                       Container(
                         height: 60,
                         padding: EdgeInsets.symmetric(
-                          horizontal: _sidebarCollapsed ? 0 : 16,
+                          horizontal: _sidebarCollapsed ? 0 : 18,
                         ),
                         decoration: BoxDecoration(
                           border: Border(
                             bottom: BorderSide(
-                              color: palette.borderSubtle.withValues(alpha: 0.65),
+                              color: palette.borderSubtle,
                             ),
                           ),
                         ),
@@ -177,33 +185,30 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                         child: _sidebarCollapsed
                             ? SvgPicture.asset(
                                 AssetPaths.iconConnected,
-                                width: 40,
-                                height: 40,
+                                width: 38,
+                                height: 38,
                               )
                             : Directionality(
                                 textDirection: TextDirection.ltr,
-                                child: palette.isDark
-                                    ? SvgPicture.asset(
-                                        AssetPaths.lockupHorizontalDark,
-                                        height: 34,
-                                      )
-                                    : Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          SvgPicture.asset(
-                                            AssetPaths.iconConnected,
-                                            width: 32,
-                                            height: 32,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Flexible(
-                                            child: SvgPicture.asset(
-                                              AssetPaths.wordmarkLight,
-                                              height: 20,
-                                            ),
-                                          ),
-                                        ],
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SvgPicture.asset(
+                                      AssetPaths.iconConnected,
+                                      width: 32,
+                                      height: 32,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Flexible(
+                                      child: CustomPaint(
+                                        size: const Size(128, 20),
+                                        painter: AzadiWordmarkPainter(
+                                          isLight: !palette.isDark,
+                                        ),
                                       ),
+                                    ),
+                                  ],
+                                ),
                               ),
                       ),
 
@@ -218,6 +223,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                             for (final item in navItems) ...[
                               _SidebarNavButton(
                                 icon: item.icon,
+                                stitchSvgBody: item.stitchSvgBody,
                                 label: item.label,
                                 collapsed: _sidebarCollapsed,
                                 active: widget.selectedTab == item.tab,
@@ -236,10 +242,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                           message: isFa
                               ? 'طرح رایگان • نسخه حرفه‌ای در مرحله ۲ اضافه می‌شود'
                               : 'Free Plan • Stage 2 Pro tier coming soon',
-                          child: InkWell(
+                          child: AzadiHoverRegion(
                             onTap: () => _showPlanInfo(context, isFa),
                             borderRadius: BorderRadius.circular(12),
-                            child: Container(
+                            builder: (context, hovered) => AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
                               height: _sidebarCollapsed ? 48 : null,
                               padding: _sidebarCollapsed
                                   ? EdgeInsets.zero
@@ -248,7 +255,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                                 color: palette.cardSurface,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: palette.borderSubtle,
+                                  color: hovered
+                                      ? palette.accent.withValues(alpha: 0.40)
+                                      : palette.borderSubtle,
                                 ),
                               ),
                               child: Row(
@@ -263,9 +272,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                                       color: palette.activeTint,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: Center(
+                                    child: const Center(
                                       child: AzadiIcon(
-                                        AzadiIconId.proCrown,
+                                        AzadiIconId.userAccount,
                                         size: 18,
                                         state: AzadiIconState.active,
                                       ),
@@ -311,29 +320,39 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                         ),
                       ),
 
-                      // Collapse / Expand Button
+                      // Collapse / Expand Button (exact Stitch SVG)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: InkWell(
+                        child: AzadiHoverRegion(
                           onTap: () => setState(
                             () => _sidebarCollapsed = !_sidebarCollapsed,
                           ),
                           borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
+                          builder: (context, hovered) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
                             height: 42,
+                            decoration: BoxDecoration(
+                              color: hovered
+                                  ? palette.cardSurface
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             child: Row(
                               mainAxisAlignment: _sidebarCollapsed
                                   ? MainAxisAlignment.center
                                   : MainAxisAlignment.start,
                               children: [
-                                if (!_sidebarCollapsed) const SizedBox(width: 12),
-                                Transform.flip(
-                                  flipX: _sidebarCollapsed,
-                                  child: const AzadiIcon(
-                                    AzadiIconId.arrowBack,
-                                    size: 18,
-                                    state: AzadiIconState.inactive,
-                                  ),
+                                if (!_sidebarCollapsed)
+                                  const SizedBox(width: 12),
+                                _StitchSvgIcon(
+                                  svgBody: _sidebarCollapsed
+                                      ? _stitchCollapseClosedSvgBody
+                                      : _stitchCollapseOpenSvgBody,
+                                  size: 20,
+                                  color: hovered
+                                      ? palette.textMain
+                                      : palette.textSub,
+                                  mirrorInRtl: true,
                                 ),
                                 if (!_sidebarCollapsed) ...[
                                   const SizedBox(width: 12),
@@ -345,7 +364,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w600,
-                                        color: palette.textSub,
+                                        color: hovered
+                                            ? palette.textMain
+                                            : palette.textSub,
                                       ),
                                     ),
                                   ),
@@ -363,7 +384,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                         decoration: BoxDecoration(
                           border: Border(
                             top: BorderSide(
-                              color: palette.borderSubtle.withValues(alpha: 0.65),
+                              color: palette.borderSubtle,
                             ),
                           ),
                         ),
@@ -397,7 +418,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                           color: palette.canvas.withValues(alpha: 0.94),
                           border: Border(
                             bottom: BorderSide(
-                              color: palette.borderSubtle.withValues(alpha: 0.65),
+                              color: palette.borderSubtle,
                             ),
                           ),
                         ),
@@ -527,7 +548,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                                     onMinimize: windowBridge.minimizeWindow,
                                     onToggleMaximize:
                                         windowBridge.toggleMaximizeWindow,
-                                    onCloseToTray: windowBridge.hideToTray,
+                                    onClosePressed: () =>
+                                        _handleClosePressed(context),
                                   ),
                                 ],
                               ),
@@ -548,6 +570,25 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         ],
       ),
     );
+  }
+
+  Future<void> _handleClosePressed(BuildContext context) async {
+    final behavior = ref.read(settingsProvider).closeButtonBehavior;
+    final windowBridge = ref.read(windowBridgeProvider);
+    switch (behavior) {
+      case CloseButtonBehavior.minimizeToTray:
+        await windowBridge.hideToTray();
+      case CloseButtonBehavior.quitCompletely:
+        await widget.onQuitRequested();
+      case CloseButtonBehavior.askEveryTime:
+        if (!context.mounted) return;
+        await showAzadiCloseConfirmationModal(
+          context,
+          ref,
+          onMinimizeToTray: windowBridge.hideToTray,
+          onQuitCompletely: widget.onQuitRequested,
+        );
+    }
   }
 
   Future<void> _showPlanInfo(BuildContext context, bool isFa) {
@@ -572,14 +613,14 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           style: TextStyle(color: palette.textSub, fontSize: 13.5),
         ),
         actions: [
-          if (ref.read(settingsProvider).themeMode == ThemeMode.dark)
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                notifier.toggleTheme();
-              },
-              child: Text(isFa ? 'تغییر تم' : 'Switch Theme'),
-            ),
+          TextButton(
+            onPressed: () {
+              final brightness = Theme.of(context).brightness;
+              Navigator.of(context).pop();
+              notifier.toggleTheme(resolvedBrightness: brightness);
+            },
+            child: Text(isFa ? 'تغییر تم' : 'Switch Theme'),
+          ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(isFa ? 'متوجه شدم' : 'Got it'),
@@ -590,16 +631,65 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 }
 
+const String _stitchLogsSvgBody =
+    '<path d="M7 3.5H14.5L19 8V18.5C19 19.6 18.1 20.5 17 20.5H7C5.9 20.5 5 19.6 5 18.5V5.5C5 4.4 5.9 3.5 7 3.5Z"/>'
+    '<path d="M14 3.5V8.5H19"/>'
+    '<path d="M8.5 12.5H15.5"/>'
+    '<path d="M8.5 16H13.5"/>';
+
+const String _stitchCollapseOpenSvgBody =
+    '<rect x="3" y="4" width="18" height="16" rx="2.5"/>'
+    '<path d="M9 4V20"/>'
+    '<path d="M15.5 9.5L13 12L15.5 14.5"/>';
+
+const String _stitchCollapseClosedSvgBody =
+    '<rect x="3" y="4" width="18" height="16" rx="2.5"/>'
+    '<path d="M9 4V20"/>'
+    '<path d="M13.5 9.5L16 12L13.5 14.5"/>';
+
+class _StitchSvgIcon extends StatelessWidget {
+  const _StitchSvgIcon({
+    required this.svgBody,
+    required this.size,
+    required this.color,
+    this.mirrorInRtl = false,
+  });
+
+  final String svgBody;
+  final double size;
+  final Color color;
+  final bool mirrorInRtl;
+
+  @override
+  Widget build(BuildContext context) {
+    final hex =
+        '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    Widget icon = SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+      'width="$size" height="$size" fill="none" stroke="$hex" stroke-width="1.75" '
+      'stroke-linecap="round" stroke-linejoin="round">$svgBody</svg>',
+      width: size,
+      height: size,
+    );
+    if (mirrorInRtl && Directionality.of(context) == TextDirection.rtl) {
+      icon = Transform.flip(flipX: true, child: icon);
+    }
+    return SizedBox(width: size, height: size, child: Center(child: icon));
+  }
+}
+
 class _SidebarNavButton extends StatelessWidget {
   const _SidebarNavButton({
     required this.icon,
+    required this.stitchSvgBody,
     required this.label,
     required this.collapsed,
     required this.active,
     required this.onTap,
   });
 
-  final AzadiIconId icon;
+  final AzadiIconId? icon;
+  final String? stitchSvgBody;
   final String label;
   final bool collapsed;
   final bool active;
@@ -610,66 +700,81 @@ class _SidebarNavButton extends StatelessWidget {
     final palette = context.azadiColors;
     return Tooltip(
       message: collapsed ? label : '',
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          height: 46,
-          decoration: BoxDecoration(
-            color: active ? palette.activeTint : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (active)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Container(
-                    width: 4,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: palette.accent,
-                      borderRadius: BorderRadius.circular(999),
+        builder: (context, hovered) {
+          final bg = active
+              ? palette.activeTint
+              : (hovered ? palette.cardSurface : Colors.transparent);
+          final fgColor = active
+              ? palette.accent
+              : (hovered ? palette.textMain : palette.textSub);
+
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 46,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (active)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Container(
+                      width: 4,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                   ),
-                ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
-                child: Row(
-                  mainAxisAlignment: collapsed
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    AzadiIcon(
-                      icon,
-                      size: 22,
-                      state: active
-                          ? AzadiIconState.active
-                          : AzadiIconState.inactive,
-                    ),
-                    if (!collapsed) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight:
-                                active ? FontWeight.w700 : FontWeight.w600,
-                            color: active ? palette.accent : palette.textSub,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
+                  child: Row(
+                    mainAxisAlignment: collapsed
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      if (stitchSvgBody != null)
+                        _StitchSvgIcon(
+                          svgBody: stitchSvgBody!,
+                          size: 22,
+                          color: fgColor,
+                        )
+                      else
+                        AzadiIcon(
+                          icon!,
+                          size: 22,
+                          color: fgColor,
+                        ),
+                      if (!collapsed) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w600,
+                              color: fgColor,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -693,21 +798,30 @@ class _HeaderIconSquareButton extends StatelessWidget {
     final palette = context.azadiColors;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        child: Container(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           width: 32,
           height: 32,
           decoration: BoxDecoration(
             color: palette.cardSurface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: palette.borderSubtle),
+            border: Border.all(
+              color: hovered
+                  ? palette.accent.withValues(alpha: 0.50)
+                  : palette.borderSubtle,
+            ),
           ),
           child: Stack(
             alignment: Alignment.center,
             children: [
-              AzadiIcon(icon, size: 16, state: AzadiIconState.inactive),
+              AzadiIcon(
+                icon,
+                size: 16,
+                color: hovered ? palette.textMain : palette.iconDefault,
+              ),
               if (badgeDot)
                 PositionedDirectional(
                   top: 6,
@@ -729,27 +843,20 @@ class _HeaderIconSquareButton extends StatelessWidget {
   }
 }
 
-class _WindowChromeControls extends StatefulWidget {
+class _WindowChromeControls extends StatelessWidget {
   const _WindowChromeControls({
     required this.isFa,
     required this.isMaximized,
     required this.onMinimize,
     required this.onToggleMaximize,
-    required this.onCloseToTray,
+    required this.onClosePressed,
   });
 
   final bool isFa;
   final bool isMaximized;
   final VoidCallback onMinimize;
   final VoidCallback onToggleMaximize;
-  final VoidCallback onCloseToTray;
-
-  @override
-  State<_WindowChromeControls> createState() => _WindowChromeControlsState();
-}
-
-class _WindowChromeControlsState extends State<_WindowChromeControls> {
-  bool _closeHovered = false;
+  final VoidCallback onClosePressed;
 
   @override
   Widget build(BuildContext context) {
@@ -758,55 +865,54 @@ class _WindowChromeControlsState extends State<_WindowChromeControls> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _ChromeGlyphButton(
-          tooltip: widget.isFa ? 'کوچک کردن' : 'Minimize',
-          onTap: widget.onMinimize,
-          child: CustomPaint(
+          tooltip: isFa ? 'کوچک کردن' : 'Minimize',
+          onTap: onMinimize,
+          builder: (hovered) => CustomPaint(
             size: const Size(11, 11),
             painter: _WinChromePainter(
               kind: _WinChromeKind.minimize,
-              color: palette.textSub,
+              color: hovered ? palette.textMain : palette.textSub,
             ),
           ),
         ),
         _ChromeGlyphButton(
-          tooltip: widget.isFa
-              ? (widget.isMaximized ? 'بازگردانی' : 'بزرگ کردن')
-              : (widget.isMaximized ? 'Restore' : 'Maximize'),
-          onTap: widget.onToggleMaximize,
-          child: CustomPaint(
+          tooltip: isFa
+              ? (isMaximized ? 'بازگردانی' : 'بزرگ کردن')
+              : (isMaximized ? 'Restore' : 'Maximize'),
+          onTap: onToggleMaximize,
+          builder: (hovered) => CustomPaint(
             size: const Size(11, 11),
             painter: _WinChromePainter(
               kind: _WinChromeKind.maximize,
-              color: palette.textSub,
+              color: hovered ? palette.textMain : palette.textSub,
             ),
           ),
         ),
         Tooltip(
-          message: widget.isFa ? 'بستن به سینی سیستم' : 'Close to Tray',
-          child: MouseRegion(
-            onEnter: (_) => setState(() => _closeHovered = true),
-            onExit: (_) => setState(() => _closeHovered = false),
-            child: InkWell(
-              onTap: widget.onCloseToTray,
-              borderRadius: BorderRadius.circular(8),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
+          message: isFa ? 'بستن' : 'Close',
+          child: AzadiHoverRegion(
+            onTap: onClosePressed,
+            borderRadius: BorderRadius.circular(8),
+            builder: (context, hovered) {
+              final hoverRed = palette.isDark
+                  ? AzadiColors.statusError
+                  : const Color(0xFFDC2626);
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
                 width: 32,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: _closeHovered
-                      ? AzadiColors.statusError
-                      : Colors.transparent,
+                  color: hovered ? hoverRed : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
                 child: AzadiIcon(
                   AzadiIconId.close,
                   size: 14,
-                  color: _closeHovered ? Colors.white : palette.textSub,
+                  color: hovered ? Colors.white : palette.textSub,
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ],
@@ -818,26 +924,30 @@ class _ChromeGlyphButton extends StatelessWidget {
   const _ChromeGlyphButton({
     required this.tooltip,
     required this.onTap,
-    required this.child,
+    required this.builder,
   });
 
   final String tooltip;
   final VoidCallback onTap;
-  final Widget child;
+  final Widget Function(bool hovered) builder;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
-        hoverColor: palette.cardHover,
         borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           width: 32,
           height: 28,
-          child: Center(child: child),
+          decoration: BoxDecoration(
+            color: hovered ? palette.cardSurface : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Center(child: builder(hovered)),
         ),
       ),
     );

@@ -25,6 +25,8 @@ class AzadiAudioService {
     };
   }
 
+  Future<void> preloadSplash() => _bridge.preloadEffect(AzadiSoundEffect.splash);
+
   Future<bool> play(
     AzadiSoundEffect effect, {
     required AppSettings settings,

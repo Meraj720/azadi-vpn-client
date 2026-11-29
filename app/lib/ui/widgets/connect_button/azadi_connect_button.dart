@@ -192,44 +192,52 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
             child: SizedBox(
               width: stageRadius,
               height: stageRadius,
-              child: AnimatedBuilder(
-                animation: Listenable.merge(<Listenable>[
-                  _loopClock,
-                  _colorCtrl,
-                  _burstCtrl,
-                  _pressCtrl,
-                ]),
-                builder: (context, _) {
-                  final elapsedSec =
-                      (_loopClock.lastElapsedDuration?.inMicroseconds ?? 0) /
-                          1000000.0;
-                  final colorT = Curves.easeInOut.transform(_colorCtrl.value);
-                  final palette = AzadiTowerPalette.lerp(
-                    _fromPalette,
-                    _toPalette,
-                    colorT,
-                  );
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  AnimatedBuilder(
+                    animation: Listenable.merge(<Listenable>[
+                      _loopClock,
+                      _colorCtrl,
+                      _burstCtrl,
+                      _pressCtrl,
+                    ]),
+                    builder: (context, _) {
+                      final elapsedSec =
+                          (_loopClock.lastElapsedDuration?.inMicroseconds ?? 0) /
+                              1000000.0;
+                      final colorT =
+                          Curves.easeInOut.transform(_colorCtrl.value);
+                      final palette = AzadiTowerPalette.lerp(
+                        _fromPalette,
+                        _toPalette,
+                        colorT,
+                      );
 
-                  final burstMs = _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
-                  final buttonScale = _computeInteractiveScale();
+                      final burstMs =
+                          _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
+                      final buttonScale = _computeInteractiveScale();
 
-                  return CustomPaint(
-                    size: Size.square(stageRadius),
-                    painter: _ConnectStagePainter(
-                      status: widget.status,
-                      isLight: isLight,
-                      isHovered: _isHovered,
-                      isFocused: _isFocused,
-                      reduceMotion: _reduceMotion,
-                      elapsedSec: elapsedSec,
-                      burstMs: burstMs,
-                      colorBlend: colorT,
-                      buttonScale: buttonScale,
-                      buttonSize: buttonSize,
-                      palette: palette,
-                    ),
-                  );
-                },
+                      return CustomPaint(
+                        size: Size.square(stageRadius),
+                        painter: _ConnectStagePainter(
+                          status: widget.status,
+                          isLight: isLight,
+                          isHovered: _isHovered,
+                          isFocused: _isFocused,
+                          reduceMotion: _reduceMotion,
+                          elapsedSec: elapsedSec,
+                          burstMs: burstMs,
+                          colorBlend: colorT,
+                          buttonScale: buttonScale,
+                          buttonSize: buttonSize,
+                          palette: palette,
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ),
@@ -304,21 +312,23 @@ class _ConnectStagePainter extends CustomPainter {
     );
 
     // Ambient elevation shadow matching drop-shadow(0 16px 32px ...)
-    final shadowRRect = RRect.fromRectAndRadius(
-      btnRect.shift(Offset(0, (isLight ? 14 : 16) * stageScale * buttonScale)),
-      Radius.circular(scaledBtn * (112.0 / 512.0)),
-    );
-    canvas.drawRRect(
-      shadowRRect,
-      Paint()
-        ..color = (isLight
-                ? const Color(0xFF090E1C).withValues(alpha: 0.22)
-                : const Color(0xFF020617).withValues(alpha: 0.52))
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          (isLight ? 14.0 : 16.0) * stageScale,
+    final baseShadowColor =
+        isLight ? const Color(0xFF090E1C) : const Color(0xFF020617);
+    final baseShadowAlpha = isLight ? 0.20 : 0.46;
+    final shadowBaseOffset = Offset(0, (isLight ? 12 : 14) * stageScale * buttonScale);
+    final baseCornerRadius = scaledBtn * (112.0 / 512.0);
+    // Soft shader-free 3-layer elevation shadow (avoids MaskFilter.blur shader stalls).
+    for (int i = 2; i >= 0; i--) {
+      final spread = (4.0 + i * 5.0) * stageScale;
+      final layerAlpha = baseShadowAlpha * (0.42 - i * 0.13);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          btnRect.shift(shadowBaseOffset + Offset(0, i * 2.5 * stageScale)).inflate(spread),
+          Radius.circular(baseCornerRadius + spread * 0.55),
         ),
-    );
+        Paint()..color = baseShadowColor.withValues(alpha: layerAlpha),
+      );
+    }
 
     if (isFocused) {
       final focusRRect = RRect.fromRectAndRadius(
@@ -345,78 +355,79 @@ class _ConnectStagePainter extends CustomPainter {
   }
 
   void _paintExteriorAura(Canvas canvas, Size size, double stageScale) {
-    double auraScale = 1.0;
-    double auraOpacity;
-    List<Color> colors;
+    final center = Offset(size.width / 2, size.height / 2);
+    // Balanced, understated Stitch `.ext-aura` halo: 280–320px on hero stages
+    // (`inset: -42px` on 224px = ~308px), soft 0.14–0.26 atmospheric depth
+    // without harsh neon hotspots.
+    final double baseDiameter = size.width >= 160.0
+        ? (308.0 * (size.width / 224.0)).clamp(280.0, 320.0)
+        : size.width * 1.48;
+
+    final double auraScale;
+    final double auraOpacity;
+    final double peakAlpha;
+    final Color coreColor;
+    final Color midColor;
+    final Color outerColor;
 
     switch (status) {
       case VpnConnectionStatus.idle:
         final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 5.5);
         auraScale = lerpDouble(0.96, 1.06, wave)!;
-        final base = isLight ? 0.18 : 0.45;
-        auraOpacity = base * lerpDouble(0.48, 0.78, wave)!;
-        colors = <Color>[
-          const Color(0xFF334E82).withValues(alpha: 0.42 * auraOpacity),
-          const Color(0x00000000),
-        ];
+        auraOpacity = lerpDouble(0.48, 0.78, wave)!;
+        peakAlpha = (isLight ? 0.16 : 0.22) * auraOpacity; // max ~0.17 dark / 0.12 light
+        coreColor = const Color(0xFF334E82);
+        midColor = const Color(0xFF1A294B);
+        outerColor = const Color(0xFF1A294B);
       case VpnConnectionStatus.connecting:
         final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 1.8);
-        auraScale = lerpDouble(0.95, 1.12, wave)!;
-        final base = isLight ? 0.45 : 0.78;
-        auraOpacity = base * lerpDouble(0.52, 0.90, wave)!;
-        colors = <Color>[
-          const Color(0xFFF59E0B).withValues(alpha: 0.52 * auraOpacity),
-          const Color(0xFFB45309).withValues(alpha: 0.18 * auraOpacity),
-          const Color(0x00000000),
-        ];
+        auraScale = lerpDouble(0.95, 1.10, wave)!;
+        auraOpacity = lerpDouble(0.52, 0.90, wave)!;
+        peakAlpha = (isLight ? 0.20 : 0.28) * auraOpacity; // max ~0.25 dark / 0.18 light
+        coreColor = const Color(0xFFF59E0B);
+        midColor = const Color(0xFFB45309);
+        outerColor = const Color(0xFFB45309);
       case VpnConnectionStatus.connected:
         final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 4.2);
         auraScale = lerpDouble(0.96, 1.06, wave)!;
-        final base = isLight ? 0.42 : 0.72;
-        auraOpacity = base * lerpDouble(0.48, 0.78, wave)!;
-        colors = <Color>[
-          const Color(0xFF2DD4BF).withValues(alpha: 0.48 * auraOpacity),
-          const Color(0xFF0D9488).withValues(alpha: 0.22 * auraOpacity),
-          const Color(0x00000000),
-        ];
+        auraOpacity = lerpDouble(0.50, 0.84, wave)!;
+        peakAlpha = (isLight ? 0.18 : 0.26) * auraOpacity; // max ~0.22 dark / 0.15 light
+        coreColor =
+            isLight ? const Color(0xFF0F766E) : const Color(0xFF2DD4BF);
+        midColor = const Color(0xFF10B981);
+        outerColor = const Color(0xFF10B981);
       case VpnConnectionStatus.error:
-        final wave = reduceMotion ? 0.35 : _sine01(elapsedSec, 1.8);
+        final wave = reduceMotion ? 0.45 : _sine01(elapsedSec, 1.8);
         auraScale = lerpDouble(0.96, 1.08, wave)!;
-        final base = isLight ? 0.42 : 0.75;
-        auraOpacity = base * lerpDouble(0.45, 0.82, wave)!;
-        colors = <Color>[
-          const Color(0xFFEF4444).withValues(alpha: 0.52 * auraOpacity),
-          const Color(0xFF991B1B).withValues(alpha: 0.18 * auraOpacity),
-          const Color(0x00000000),
-        ];
+        auraOpacity = lerpDouble(0.45, 0.82, wave)!;
+        peakAlpha = (isLight ? 0.20 : 0.28) * auraOpacity; // max ~0.23 dark / 0.16 light
+        coreColor = const Color(0xFFEF4444);
+        midColor = const Color(0xFF991B1B);
+        outerColor = const Color(0xFF991B1B);
     }
 
-    final stops = colors.length == 2
-        ? const <double>[0.0, 0.72]
-        : const <double>[0.0, 0.55, 0.74];
+    // Smooth atmospheric falloff without MaskFilter.blur shaders or neon glow.
+    const stops = <double>[0.0, 0.36, 0.58, 0.78, 0.92, 1.0];
+    final colors = <Color>[
+      coreColor.withValues(alpha: (peakAlpha * 1.0).clamp(0.0, 1.0)),
+      coreColor.withValues(alpha: (peakAlpha * 0.78).clamp(0.0, 1.0)),
+      midColor.withValues(alpha: (peakAlpha * 0.42).clamp(0.0, 1.0)),
+      outerColor.withValues(alpha: (peakAlpha * 0.16).clamp(0.0, 1.0)),
+      outerColor.withValues(alpha: (peakAlpha * 0.04).clamp(0.0, 1.0)),
+      const Color(0x00000000),
+    ];
 
-    final inset = 14.0 * stageScale;
-    final rect = Rect.fromLTWH(
-      inset,
-      inset,
-      size.width - inset * 2,
-      size.height - inset * 2,
-    );
-
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(auraScale, auraScale);
-    canvas.translate(-size.width / 2, -size.height / 2);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(rect.width * 0.34)),
+    final radius = (baseDiameter * 0.5) * auraScale;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
       Paint()
         ..shader = RadialGradient(
           stops: stops,
           colors: colors,
-        ).createShader(rect)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 26.0 * stageScale),
+        ).createShader(rect),
     );
-    canvas.restore();
   }
 
   void _paintExteriorRings(Canvas canvas) {
@@ -840,6 +851,8 @@ class _ConnectStagePainter extends CustomPainter {
     );
   }
 
+  static final Map<String, Path> _dashedRRectCache = <String, Path>{};
+
   static void _drawDashedRRect(
     Canvas canvas,
     RRect rrect, {
@@ -847,15 +860,23 @@ class _ConnectStagePainter extends CustomPainter {
     required double gapLength,
     required Paint paint,
   }) {
-    final path = Path()..addRRect(rrect);
-    for (final metric in path.computeMetrics()) {
-      var dist = 0.0;
-      while (dist < metric.length) {
-        final next = math.min(dist + dashLength, metric.length);
-        canvas.drawPath(metric.extractPath(dist, next), paint);
-        dist += dashLength + gapLength;
+    final cacheKey =
+        '${rrect.left.toStringAsFixed(1)}_${rrect.width.toStringAsFixed(1)}_${rrect.tlRadiusX.toStringAsFixed(1)}_${dashLength.toStringAsFixed(1)}_${gapLength.toStringAsFixed(1)}';
+    var dashed = _dashedRRectCache[cacheKey];
+    if (dashed == null) {
+      dashed = Path();
+      final source = Path()..addRRect(rrect);
+      for (final metric in source.computeMetrics()) {
+        var dist = 0.0;
+        while (dist < metric.length) {
+          final next = math.min(dist + dashLength, metric.length);
+          dashed.addPath(metric.extractPath(dist, next), Offset.zero);
+          dist += dashLength + gapLength;
+        }
       }
+      _dashedRRectCache[cacheKey] = dashed;
     }
+    canvas.drawPath(dashed, paint);
   }
 
   @override

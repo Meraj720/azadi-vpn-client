@@ -2,8 +2,8 @@
 
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
-* **Last Updated:** `2026-11-28`  
-* **Current Phase:** **M1–M6 Pushed (`9e09e76`) + Connection Hotfix Ready (`HealthProber` SOCKS5h + Aether HTTP/2 Failover Verified on Real Android Phone)** — Next: Complete Live Windows Desktop QA & Fixes, Then Android UI Fixes, Then Milestone 7 (M7) Release Packaging  
+* **Last Updated:** `2026-11-29`  
+* **Current Phase:** **M1–M6 Pushed (`9e09e76`) + Windows Desktop QA Polish & Close Modal Ready (Uncommitted per Owner QA Review)** — Next: Owner Live Desktop QA on Updated `azadi_vpn.exe`, Commit/Push Desktop Fixes, Then Android UI Fixes & Milestone 7 (M7)  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -32,7 +32,7 @@
 
 # **3\. Immediate Next Action (For AI Agent)**
 
-1. **Windows Desktop Live QA & Bug Fixes (Active Focus):** Verify `azadi_vpn.exe` & `AzadiVpnService.exe` across `TUN` (`Wintun`), `System Proxy`, and `Local Proxy (:10808)`, Tray Popover (`372×560`), Dark/Light × FA/EN UI, and fix any desktop issues discovered.  
+1. **Windows Desktop Live QA (Updated Build Ready):** Verify the updated `azadi_vpn.exe` (`1140×740`, 6-priority fixes applied) across `Local Proxy`, `System Proxy`, `TUN` (`Wintun`), Splash timing, Tray right-click Quit, Normal/Maximized layout, and Dark/Light × FA/EN UI, then confirm Commit & Push before moving to Android UI fixes.  
 2. **Android UI Polish & Leak Checks (After Desktop):** Apply founder-reported Android mobile UI fixes and complete live DNS/IPv6 leak checks (`dnsleaktest.com`, `ipleak.net`), `.ir` Smart Route bypass, and Wi-Fi <-> Cellular handoff checks (then delete temporary `/sdcard/Download/AzadiVPN-v1.0.0-arm64.apk`).  
 3. **Founder Offline Backup & Ops Repo Deployment:** Keep offline Ed25519 private keys (`F:\AzadiVPN-Offline-Keys\ed25519_private.key` and `ed25519_backup_private.key`) backed up to encrypted USB storage, and push `admin-tool/` + `cloudflare-worker/` strictly to the private `azadi-vpn-ops` repository.  
 4. **Milestone 7 (M7 — Full QA, Leak Testing & Google Play / Windows Release):** Obtain founder approval on the M7 plan (Inno Setup `AzadiVPN-Setup-1.0.0-x64.exe`, Portable `.zip`, Android `key.properties` signing & final QA matrix) and execute release packaging.

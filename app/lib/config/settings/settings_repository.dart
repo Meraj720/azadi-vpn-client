@@ -20,6 +20,7 @@ class SettingsRepository {
   static const String _keySmartRouteEnabled = 'vpn.smartRouteEnabled';
   static const String _keyVpnDisclosureAccepted = 'vpn.disclosureAccepted';
   static const String _keyWindowsConnectionMode = 'windows.connectionMode';
+  static const String _keyCloseButtonBehavior = 'windows.closeButtonBehavior';
   static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
   static const String _keyAutoConnectOnLaunch = 'vpn.autoConnectOnLaunch';
   static const String _keyAnonymousDiagnostics =
@@ -37,12 +38,12 @@ class SettingsRepository {
     final themeString = _prefs.getString(_keyThemeMode);
     final themeMode = switch (themeString) {
       'light' => ThemeMode.light,
-      'system' => ThemeMode.system,
-      _ => ThemeMode.dark,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
     };
 
     final localeCode = _prefs.getString(_keyLocaleCode);
-    final normalizedLocale = localeCode == 'en' ? 'en' : 'fa';
+    final normalizedLocale = localeCode == 'fa' ? 'fa' : 'en';
 
     final splashModeString = _prefs.getString(_keyWindowsSplashMode);
     final windowsSplashMode = splashModeString == 'floating-card'
@@ -56,18 +57,26 @@ class SettingsRepository {
       _ => WindowsConnectionMode.tun,
     };
 
+    final closeBehaviorString = _prefs.getString(_keyCloseButtonBehavior);
+    final closeButtonBehavior = switch (closeBehaviorString) {
+      'minimize_to_tray' => CloseButtonBehavior.minimizeToTray,
+      'quit_completely' => CloseButtonBehavior.quitCompletely,
+      _ => CloseButtonBehavior.askEveryTime,
+    };
+
     return AppSettings(
       themeMode: themeMode,
       localeCode: normalizedLocale,
       audioConnectionAndAlerts:
           _prefs.getBool(_keyAudioConnectionAndAlerts) ?? true,
-      audioSplashChime: _prefs.getBool(_keyAudioSplashChime) ?? false,
-      audioTactileClicks: _prefs.getBool(_keyAudioTactileClicks) ?? true,
+      audioSplashChime: _prefs.getBool(_keyAudioSplashChime) ?? true,
+      audioTactileClicks: _prefs.getBool(_keyAudioTactileClicks) ?? false,
       windowsSplashMode: windowsSplashMode,
       skipSplashScreen: _prefs.getBool(_keySkipSplashScreen) ?? false,
       smartRouteEnabled: _prefs.getBool(_keySmartRouteEnabled) ?? true,
       vpnDisclosureAccepted: _prefs.getBool(_keyVpnDisclosureAccepted) ?? false,
       windowsConnectionMode: windowsConnectionMode,
+      closeButtonBehavior: closeButtonBehavior,
       launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
       autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
       anonymousDiagnosticsEnabled:
@@ -89,7 +98,7 @@ class SettingsRepository {
   }
 
   Future<void> saveLocaleCode(String localeCode) async {
-    await _prefs.setString(_keyLocaleCode, localeCode == 'en' ? 'en' : 'fa');
+    await _prefs.setString(_keyLocaleCode, localeCode == 'fa' ? 'fa' : 'en');
   }
 
   Future<void> saveAudioConnectionAndAlerts(bool enabled) async {
@@ -155,6 +164,15 @@ class SettingsRepository {
 
   Future<void> saveCustomDnsServer(String dnsServer) async {
     await _prefs.setString(_keyCustomDnsServer, dnsServer);
+  }
+
+  Future<void> saveCloseButtonBehavior(CloseButtonBehavior behavior) async {
+    final value = switch (behavior) {
+      CloseButtonBehavior.askEveryTime => 'ask_every_time',
+      CloseButtonBehavior.minimizeToTray => 'minimize_to_tray',
+      CloseButtonBehavior.quitCompletely => 'quit_completely',
+    };
+    await _prefs.setString(_keyCloseButtonBehavior, value);
   }
 
   ({String configJson, String signatureText})? loadVerifiedRemoteConfigCache() {

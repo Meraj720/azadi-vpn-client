@@ -15,6 +15,7 @@ import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
+import 'package:azadi_vpn/platform/windows/socks5_health_prober.dart';
 import 'package:azadi_vpn/platform/windows/windows_tray_service.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_settings_screen.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
@@ -352,20 +353,20 @@ void main() {
       expect(repo.load().windowsConnectionMode, WindowsConnectionMode.systemProxy);
 
       await tester.scrollUntilVisible(
-        find.text('اجرا هنگام روشن شدن ویندوز'),
+        find.text('Launch on Windows Startup'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('اجرا هنگام روشن شدن ویندوز'));
+      await tester.ensureVisible(find.text('Launch on Windows Startup'));
       await tester.pumpAndSettle();
-      expect(find.text('اجرا هنگام روشن شدن ویندوز'), findsOneWidget);
-      expect(find.text('اتصال خودکار هنگام باز شدن برنامه'), findsOneWidget);
+      expect(find.text('Launch on Windows Startup'), findsOneWidget);
+      expect(find.text('Auto-Connect on Launch'), findsOneWidget);
 
       await tester.tap(
         find.byWidgetPredicate(
           (w) =>
               w is AzadiSwitchPill &&
-              w.semanticLabel == 'اجرا هنگام روشن شدن ویندوز',
+              w.semanticLabel == 'Launch on Windows Startup',
         ),
       );
       await tester.pumpAndSettle();
@@ -377,4 +378,113 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   });
+
+  group('Priority 1 SOCKS5 Prober & Controller Guard', () {
+    test('Socks5HealthProber validates RFC1928 ATYP=0x03 HTTP 204 cleanly',
+        () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      unawaited(server.forEach((client) async {
+        final req = <int>[];
+        await for (final chunk in client) {
+          req.addAll(chunk);
+          if (req.length >= 3 && client.remotePort > 0) {
+            // 1. Greeting [5, 1, 0] -> [5, 0]
+            if (req.length == 3 && req[0] == 5 && req[1] == 1) {
+              client.add(const <int>[0x05, 0x00]);
+              await client.flush();
+              req.clear();
+            } else if (req.length >= 7 &&
+                req[0] == 5 &&
+                req[1] == 1 &&
+                req[3] == 3) {
+              final hostLen = req[4];
+              if (req.length >= 5 + hostLen + 2) {
+                client.add(const <int>[
+                  0x05,
+                  0x00,
+                  0x00,
+                  0x01,
+                  127,
+                  0,
+                  0,
+                  1,
+                  0,
+                  80,
+                ]);
+                await client.flush();
+                req.clear();
+              }
+            } else if (latin1
+                .decode(req, allowInvalid: true)
+                .contains('\r\n\r\n')) {
+              client.write(
+                'HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n',
+              );
+              await client.flush();
+              await client.close();
+              break;
+            }
+          }
+        }
+      }));
+
+      final latency = await Socks5HealthProber.probeViaSocks5(
+        socksPort: server.port,
+        probeUrls: const <String>['http://cp.cloudflare.com/generate_204'],
+        timeoutMs: 3000,
+      );
+      expect(latency, isNotNull);
+      expect(latency, greaterThanOrEqualTo(1));
+    });
+
+    test('VpnController never lets unexpected VpnErrorCode.none reset to IDLE',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(repo),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(_FailingNoneAdapter()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+      final state = container.read(vpnControllerProvider);
+      expect(state.status, VpnConnectionStatus.error);
+      expect(state.errorCode, VpnErrorCode.handshakeTimeout);
+    });
+  });
+}
+
+class _FailingNoneAdapter implements VpnEngineAdapter {
+  final StreamController<VpnEngineStatusUpdate> _ctrl =
+      StreamController<VpnEngineStatusUpdate>.broadcast();
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => _ctrl.stream;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    throw const VpnOrchestrationAbortException(
+      errorCode: VpnErrorCode.none,
+      reason: 'Simulated unexpected none abort without cancel',
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
 }

@@ -135,6 +135,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
       liveLatencyMs: vpn.latencyMs,
+      vpnStatus: vpn.status,
+      activeTransport: vpn.activeTransport,
     );
 
     final announcements = ref
@@ -165,46 +167,51 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
+            final heroStageSize =
+                constraints.maxHeight >= 640 ? 224.0 : 196.0;
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 32).clamp(0.0, 2000.0),
+                  minHeight: (constraints.maxHeight - 36).clamp(0.0, 740.0),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (!_optionalUpdateDismissed &&
-                            updateEval.level == UpdateGateLevel.optional ||
-                        announcements.isNotEmpty)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 940),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!_optionalUpdateDismissed &&
-                                updateEval.level == UpdateGateLevel.optional)
-                              OptionalUpdateBannerCard(
-                                evaluation: updateEval,
-                                onDismissed: () => setState(
-                                  () => _optionalUpdateDismissed = true,
-                                ),
-                              ),
-                            for (final ann in announcements)
-                              AnnouncementBannerCard(announcement: ann),
-                          ],
-                        ),
-                      ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 980),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        if (!_optionalUpdateDismissed &&
+                                updateEval.level == UpdateGateLevel.optional ||
+                            announcements.isNotEmpty)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 980),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (!_optionalUpdateDismissed &&
+                                    updateEval.level == UpdateGateLevel.optional)
+                                  OptionalUpdateBannerCard(
+                                    evaluation: updateEval,
+                                    onDismissed: () => setState(
+                                      () => _optionalUpdateDismissed = true,
+                                    ),
+                                  ),
+                                for (final ann in announcements)
+                                  AnnouncementBannerCard(announcement: ann),
+                              ],
+                            ),
+                          ),
 
-                    // Hero Squircle Stage
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AzadiConnectButton(
-                            stageSize: 196,
-                            status: vpn.status,
+                        // Hero Squircle Stage
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AzadiConnectButton(
+                                stageSize: heroStageSize,
+                                status: vpn.status,
                             transitionSeq: vpn.transitionSeq,
                             semanticLabel: vpn.isConnected
                                 ? l10n.connectButtonDisconnectSemantic
@@ -321,16 +328,18 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                       ),
                     ),
 
-                    // Bottom 2-Section Control Dock
+                    const SizedBox(height: 16),
+
+                    // Bottom 2-Section Control Dock (50/50 split matching Stitch 6 cols / 6 cols)
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 940),
+                      constraints: const BoxConstraints(maxWidth: 980),
                       child: IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                           // Left/Start Telemetry + Edge-to-Edge Live Chart
                           Expanded(
-                            flex: 9,
+                            flex: 1,
                             child: AzadiSurfaceCard(
                               padding: EdgeInsets.zero,
                               child: Column(
@@ -340,14 +349,13 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   // IP Header row
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
+                                      horizontal: 16,
+                                      vertical: 11,
                                     ),
                                     decoration: BoxDecoration(
                                       border: Border(
                                         bottom: BorderSide(
-                                          color: palette.borderSubtle
-                                              .withValues(alpha: 0.65),
+                                          color: palette.borderSubtle,
                                         ),
                                       ),
                                     ),
@@ -369,7 +377,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                             color: palette.textSub,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(width: 10),
                                         Expanded(
                                           child: Directionality(
                                             textDirection: (vpn.isConnected &&
@@ -384,6 +392,14 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                                 displayIp,
                                                 isFa: isFa && vpn.isConnected,
                                               ),
+                                              textAlign: (vpn.isConnected &&
+                                                      telemetry.exitIp ==
+                                                          null &&
+                                                      !telemetry.ipMasked)
+                                                  ? TextAlign.start
+                                                  : (isFa
+                                                      ? TextAlign.right
+                                                      : TextAlign.left),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: (vpn.isConnected &&
@@ -404,6 +420,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                             ),
                                           ),
                                         ),
+                                        const SizedBox(width: 10),
                                         _MiniTelemetryIconButton(
                                           tooltip: telemetry.ipMasked
                                               ? (isFa ? 'نمایش IP' : 'Show IP')
@@ -468,7 +485,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                         Expanded(
                                           child: _DesktopSpeedMetricTile(
                                             label: isFa ? 'دانلود' : 'Download',
-                                            speed: AzadiFormatters.formatSpeedMbps(
+                                            speed: AzadiFormatters
+                                                .formatSpeedBytesPerSec(
                                               telemetry.downBytesPerSec,
                                               isFa: isFa,
                                               connected: vpn.isConnected,
@@ -494,7 +512,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                         Expanded(
                                           child: _DesktopSpeedMetricTile(
                                             label: isFa ? 'آپلود' : 'Upload',
-                                            speed: AzadiFormatters.formatSpeedMbps(
+                                            speed: AzadiFormatters
+                                                .formatSpeedBytesPerSec(
                                               telemetry.upBytesPerSec,
                                               isFa: isFa,
                                               connected: vpn.isConnected,
@@ -516,7 +535,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   AzadiBandwidthChart(
                                     samples: telemetry.history,
                                     connected: vpn.isConnected,
-                                    height: 76,
+                                    height: 82,
                                   ),
                                 ],
                               ),
@@ -526,7 +545,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
 
                           // Right/End Relay Selector + Windows Mode Switcher + Quick Toggles
                           Expanded(
-                            flex: 11,
+                            flex: 1,
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
@@ -614,6 +633,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                     ),
                   ),
                 ],
+              ),
+              ),
               ),
               ),
             );
@@ -706,22 +727,29 @@ class _MiniTelemetryIconButton extends StatelessWidget {
     final palette = context.azadiColors;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: Container(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           width: 28,
           height: 28,
           decoration: BoxDecoration(
             color: palette.canvas.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: palette.borderSubtle),
+            border: Border.all(
+              color: hovered
+                  ? palette.accent.withValues(alpha: 0.50)
+                  : palette.borderSubtle,
+            ),
           ),
           alignment: Alignment.center,
           child: AzadiIcon(
             icon,
             size: 14,
-            color: iconColor ?? palette.iconDefault,
+            color: hovered
+                ? (iconColor ?? palette.textMain)
+                : (iconColor ?? palette.iconDefault),
           ),
         ),
       ),

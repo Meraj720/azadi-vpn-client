@@ -53,6 +53,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   DesktopNavTab _desktopTab = DesktopNavTab.home;
   MobileNavTab _mobileTab = MobileNavTab.home;
   late bool _showSplash;
+  late bool _mountMainSurface;
   int _splashRunKey = 0;
   WindowsTrayService? _trayService;
   ProviderSubscription<VpnSessionState>? _vpnSub;
@@ -60,6 +61,10 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
   bool _postSplashPromptsScheduled = false;
+  bool _isQuitting = false;
+  bool _autoConnectTriggered = false;
+  bool _deferredServicesStarted = false;
+  Timer? _deferredServicesTimer;
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
   @override
@@ -68,18 +73,40 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     final initialSettings = ref.read(settingsProvider);
     _showSplash =
         !widget.startedMinimized && !initialSettings.skipSplashScreen;
+    _mountMainSurface = !_showSplash;
 
     final windowBridge = ref.read(windowBridgeProvider);
     _surfaceMode = windowBridge.currentSurfaceMode;
     _windowModeSub = windowBridge.windowModeChanges.listen((mode) {
       if (!mounted) return;
-      setState(() => _surfaceMode = mode);
+      setState(() {
+        _surfaceMode = mode;
+        if (mode != DesktopWindowSurfaceMode.mainWindow) {
+          _mountMainSurface = true;
+        }
+      });
     });
 
-    _initDesktopAndAutoConnect(initialSettings);
+    if (!_showSplash) {
+      _startDeferredStartupServices();
+      _triggerAutoConnectIfEnabled();
+    } else {
+      // Fallback safeguard so deferred services always run even if splash
+      // handoff is interrupted in an automated harness.
+      _deferredServicesTimer = Timer(
+        const Duration(milliseconds: 2400),
+        _startDeferredStartupServices,
+      );
+    }
   }
 
-  void _initDesktopAndAutoConnect(AppSettings initialSettings) {
+  void _startDeferredStartupServices() {
+    if (_deferredServicesStarted || !mounted) return;
+    _deferredServicesStarted = true;
+    _deferredServicesTimer?.cancel();
+    _deferredServicesTimer = null;
+
+    final initialSettings = ref.read(settingsProvider);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       final windowBridge = ref.read(windowBridgeProvider);
       final tray = WindowsTrayService(
@@ -88,7 +115,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
             ref.read(vpnControllerProvider.notifier).handlePrimaryTap(),
         onSelectMode: (mode) =>
             ref.read(settingsProvider.notifier).setWindowsConnectionMode(mode),
-        onQuitRequested: _handleQuitFromTray,
+        onQuitRequested: _forceQuit,
       );
       _trayService = tray;
 
@@ -124,20 +151,25 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       );
     }
 
-    if (initialSettings.autoConnectOnLaunch &&
+    Future<void>.microtask(() {
+      if (!mounted) return;
+      unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
+    });
+  }
+
+  void _triggerAutoConnectIfEnabled() {
+    if (_autoConnectTriggered || !mounted) return;
+    final settings = ref.read(settingsProvider);
+    if (settings.autoConnectOnLaunch &&
         ref.read(vpnEngineAdapterProvider).isConfigured &&
         (defaultTargetPlatform != TargetPlatform.android ||
-            initialSettings.vpnDisclosureAccepted)) {
+            settings.vpnDisclosureAccepted)) {
+      _autoConnectTriggered = true;
       Future<void>.microtask(() {
         if (!mounted) return;
         unawaited(ref.read(vpnControllerProvider.notifier).handlePrimaryTap());
       });
     }
-
-    Future<void>.microtask(() {
-      if (!mounted) return;
-      unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
-    });
   }
 
   void _schedulePostSplashDialogsIfReady() {
@@ -189,15 +221,31 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     });
   }
 
-  Future<void> _handleQuitFromTray() async {
-    await ref.read(vpnControllerProvider.notifier).disconnect();
-    await _trayService?.dispose();
-    _trayService = null;
+  Future<void> _forceQuit() async {
+    if (_isQuitting) return;
+    _isQuitting = true;
+    try {
+      await ref
+          .read(vpnControllerProvider.notifier)
+          .disconnect()
+          .timeout(const Duration(seconds: 4));
+    } on Object {
+      // Never block user-requested exit if tunnel teardown stalls.
+    }
+    try {
+      await _trayService?.dispose();
+    } on Object {
+      // Ignore native tray teardown exceptions on exit.
+    } finally {
+      _trayService = null;
+    }
     await ref.read(windowBridgeProvider).quitApp();
   }
 
   @override
   void dispose() {
+    _deferredServicesTimer?.cancel();
+    _deferredServicesTimer = null;
     _vpnSub?.close();
     _settingsSub?.close();
     unawaited(_windowModeSub?.cancel());
@@ -213,11 +261,15 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     if (!mounted) return;
     setState(() {
       _splashRunKey++;
+      _mountMainSurface = false;
       _showSplash = true;
     });
   }
 
   Future<void> _handleBeforeSplashHandoff() async {
+    if (mounted && !_mountMainSurface) {
+      setState(() => _mountMainSurface = true);
+    }
     final settings = ref.read(settingsProvider);
     if (settings.windowsSplashMode == WindowsSplashMode.floatingCard) {
       await ref.read(windowBridgeProvider).enterMainWindow();
@@ -233,7 +285,6 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
-    final updateEval = ref.watch(appUpdateEvaluationProvider);
     final locale = settings.locale;
 
     if (!_showSplash) {
@@ -241,6 +292,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     }
 
     Widget buildMainSurface() {
+      final updateEval = ref.watch(appUpdateEvaluationProvider);
       if (updateEval.isUpdateBlocked) {
         return ForcedUpdateBlockingScreen(evaluation: updateEval);
       }
@@ -251,7 +303,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
             onOpenSettingsInMainWindow: () {
               setState(() => _desktopTab = DesktopNavTab.settings);
             },
-            onQuitRequested: _handleQuitFromTray,
+            onQuitRequested: _forceQuit,
           );
         }
         return DesktopShell(
@@ -265,7 +317,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
             setState(() => _desktopTab = tab);
           },
           onReplaySplash: _replaySplash,
-          onQuitRequested: _handleQuitFromTray,
+          onQuitRequested: _forceQuit,
           child: IndexedStack(
             index: _desktopTab.index,
             children: [
@@ -316,7 +368,17 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       home: Stack(
         fit: StackFit.expand,
         children: [
-          buildMainSurface(),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (_showSplash &&
+                  (!_mountMainSurface ||
+                      (constraints.maxWidth < 720 &&
+                          constraints.maxHeight < 480))) {
+                return const ColoredBox(color: Color(0xFF090E1C));
+              }
+              return buildMainSurface();
+            },
+          ),
           if (_showSplash)
             Positioned.fill(
               child: AzadiSplashOverlay(
@@ -324,7 +386,12 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
                 onBeforeHandoff: _handleBeforeSplashHandoff,
                 onCompleted: () {
                   if (!mounted) return;
-                  setState(() => _showSplash = false);
+                  setState(() {
+                    _mountMainSurface = true;
+                    _showSplash = false;
+                  });
+                  _startDeferredStartupServices();
+                  _triggerAutoConnectIfEnabled();
                 },
               ),
             ),

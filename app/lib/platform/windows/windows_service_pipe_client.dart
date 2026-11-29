@@ -71,6 +71,8 @@ class WindowsServicePipeClient {
   static const int _serviceStart = 0x0010;
   static const int _serviceRunning = 4;
 
+  Future<bool>? _pendingEnsureReady;
+
   static String? resolveServiceExecutablePath() {
     final exeDir = File(Platform.resolvedExecutable).parent;
     final adjacent = File(
@@ -107,6 +109,26 @@ class WindowsServicePipeClient {
   /// 3. Otherwise launches `AzadiVpnService.exe --standalone-pipe --parent-pid`
   ///    with a single OS elevation prompt (or returns false if cancelled).
   Future<bool> ensureServiceReady({bool allowElevationPrompt = true}) async {
+    final existing = _pendingEnsureReady;
+    if (existing != null) {
+      return existing;
+    }
+    final future = _ensureServiceReadyImpl(
+      allowElevationPrompt: allowElevationPrompt,
+    );
+    _pendingEnsureReady = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pendingEnsureReady, future)) {
+        _pendingEnsureReady = null;
+      }
+    }
+  }
+
+  Future<bool> _ensureServiceReadyImpl({
+    required bool allowElevationPrompt,
+  }) async {
     if (await isPipeAvailable()) {
       return true;
     }
@@ -268,7 +290,7 @@ class WindowsServicePipeClient {
       HANDLE? handle;
       WIN32_ERROR lastError = NO_ERROR;
 
-      for (var attempt = 0; attempt < 20; attempt++) {
+      for (var attempt = 0; attempt < 35; attempt++) {
         final Win32Result(value: hPipe, error: err) = CreateFile(
           pipePtr,
           GENERIC_READ | GENERIC_WRITE,

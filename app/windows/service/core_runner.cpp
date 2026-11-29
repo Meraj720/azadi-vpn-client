@@ -417,6 +417,8 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
   const int timeout_ms =
       static_cast<int>(std::clamp<int64_t>(req.GetInt("connectTimeoutMs", 15000),
                                            3000, 60000));
+  const bool async_start = req.GetBool("asyncStart", false);
+  const std::string requested_variant = req.GetString("masqueVariant");
 
   status_.status = "connecting";
   status_.engine_key = engine_key;
@@ -441,20 +443,27 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
     }
     const std::wstring cfg = runtime_dir_ + L"\\aether-masque.toml";
     enum class MasqueVariant { kQuic, kH2, kH2Frag };
-    const MasqueVariant order[3] = {
-        prefer_masque_h2_ ? MasqueVariant::kH2 : MasqueVariant::kQuic,
-        prefer_masque_h2_ ? MasqueVariant::kH2Frag : MasqueVariant::kH2,
-        prefer_masque_h2_ ? MasqueVariant::kQuic : MasqueVariant::kH2Frag,
-    };
-    for (MasqueVariant variant : order) {
+    std::vector<MasqueVariant> variants;
+    if (requested_variant == "quic") {
+      variants = {MasqueVariant::kQuic};
+    } else if (requested_variant == "h2") {
+      variants = {MasqueVariant::kH2};
+    } else if (requested_variant == "h2_frag") {
+      variants = {MasqueVariant::kH2Frag};
+    } else if (prefer_masque_h2_) {
+      variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
+    } else {
+      variants = {MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag};
+    }
+    for (MasqueVariant variant : variants) {
       StopProcessesLocked();
       const bool use_h2 = variant != MasqueVariant::kQuic;
       const bool use_fragment = variant == MasqueVariant::kH2Frag;
       const std::wstring mode_flags =
           use_fragment
-              ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 18"
+              ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 17"
               : (use_h2
-                     ? L"--masque --h2 -4 --turbo --noize gfw --startup-secs 16"
+                     ? L"--masque --h2 -4 --turbo --noize gfw --startup-secs 17"
                      : L"--masque -4 --turbo --noize firewall --startup-secs 9");
       const std::wstring peer_flag =
           clean_ep_wide.empty()
@@ -465,13 +474,22 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
           use_fragment ? L" --no-quick-reconnect --validate-secs 8"
                        : (use_h2 ? L" --quick-reconnect --validate-secs 8"
                                  : L" --quick-reconnect --validate-secs 7");
-      const int wait_budget = use_fragment ? 21000 : (use_h2 ? 19000 : 11000);
+      const int wait_budget = use_fragment ? 26000 : (use_h2 ? 24000 : 11000);
       cmd_line = L"\"" + exe_path + L"\" " + mode_flags + peer_flag +
                  L" --bind 127.0.0.1:" + std::to_wstring(socks_port) +
                  L" --config \"" + cfg + L"\"" + reconnect_flag;
       if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},
                                  job_object_, false, &upstream_proc_,
                                  &upstream_pid_)) {
+        continue;
+      }
+      if (async_start) {
+        ::Sleep(120);
+        if (IsProcessRunning(upstream_proc_)) {
+          prefer_masque_h2_ = use_h2;
+          return true;
+        }
+        StopProcessesLocked();
         continue;
       }
       if (WaitForLoopbackTcpReady(socks_port, wait_budget, upstream_proc_)) {
@@ -593,6 +611,18 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
     *err_msg = "Failed to spawn upstream core process.";
     status_.status = "idle";
     return false;
+  }
+
+  if (async_start) {
+    ::Sleep(120);
+    if (!IsProcessRunning(upstream_proc_)) {
+      StopProcessesLocked();
+      *err_code = "CORE_UNAVAILABLE";
+      *err_msg = "Upstream core exited immediately after launch.";
+      status_.status = "idle";
+      return false;
+    }
+    return true;
   }
 
   if (!WaitForLoopbackTcpReady(socks_port, timeout_ms, upstream_proc_)) {

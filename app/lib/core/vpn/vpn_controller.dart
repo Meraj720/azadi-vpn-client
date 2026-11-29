@@ -108,6 +108,7 @@ class VpnController extends Notifier<VpnSessionState> {
   DateTime Function() _clock = DateTime.now;
   bool _disposed = false;
   bool _cancelRequested = false;
+  int _connectAttemptSeq = 0;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
   @override
@@ -154,6 +155,7 @@ class VpnController extends Notifier<VpnSessionState> {
       case VpnConnectionStatus.connecting:
         // Cancel handshake in flight: play ONLY tap (never disconnected cue).
         _cancelRequested = true;
+        ++_connectAttemptSeq;
         _cancelTimers();
         _transitionTo(VpnConnectionStatus.idle);
         await ref.read(vpnEngineAdapterProvider).cancelConnect();
@@ -165,6 +167,7 @@ class VpnController extends Notifier<VpnSessionState> {
   Future<void> _initiateConnect() async {
     _cancelTimers();
     _cancelRequested = false;
+    final attemptId = ++_connectAttemptSeq;
 
     if (ref.read(appUpdateEvaluationProvider).isUpdateBlocked) {
       _transitionTo(
@@ -198,13 +201,18 @@ class VpnController extends Notifier<VpnSessionState> {
     try {
       final result = await adapter.connect(
         onProgress: (transportLabel) {
+          if (_disposed ||
+              _cancelRequested ||
+              attemptId != _connectAttemptSeq ||
+              !state.isConnecting) {
+            return;
+          }
           lastAttemptedStage = transportLabel;
           _addLog(
             AzadiLogLevel.debug,
             'probe',
             'Probing transport candidate: $transportLabel',
           );
-          if (_disposed || _cancelRequested || !state.isConnecting) return;
           state = state.copyWith(
             activeTransport: transportLabel,
             connectingStage: transportLabel,
@@ -212,7 +220,9 @@ class VpnController extends Notifier<VpnSessionState> {
         },
       );
       stopwatch.stop();
-      if (_disposed || _cancelRequested) return;
+      if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+        return;
+      }
       _transitionTo(
         VpnConnectionStatus.connected,
         activeTransport: result.transportLabel,
@@ -235,34 +245,39 @@ class VpnController extends Notifier<VpnSessionState> {
       );
     } on VpnOrchestrationAbortException catch (e) {
       stopwatch.stop();
-      if (_disposed) return;
-      if (e.errorCode == VpnErrorCode.none || _cancelRequested) {
+      if (_disposed || attemptId != _connectAttemptSeq) return;
+      if (_cancelRequested && e.errorCode == VpnErrorCode.none) {
         if (!state.isIdle) {
           _transitionTo(VpnConnectionStatus.idle);
         }
         return;
       }
+      final resolvedCode = e.errorCode == VpnErrorCode.none
+          ? VpnErrorCode.handshakeTimeout
+          : e.errorCode;
       _transitionTo(
         VpnConnectionStatus.error,
-        errorCode: e.errorCode,
+        errorCode: resolvedCode,
       );
       _addLog(
         AzadiLogLevel.error,
         'core',
-        'Tunnel handshake failed (${e.errorCode.name})',
+        'Tunnel handshake failed (${resolvedCode.name})',
       );
       _playEffect(AzadiSoundEffect.error);
       unawaited(
         ref.read(telemetryServiceProvider).sendVpnConnectResult(
               engineKey: lastAttemptedStage,
               success: false,
-              errorCode: e.errorCode.name,
+              errorCode: resolvedCode.name,
               durationMs: stopwatch.elapsedMilliseconds,
             ),
       );
     } on Object {
       stopwatch.stop();
-      if (_disposed || _cancelRequested) return;
+      if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+        return;
+      }
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
@@ -289,6 +304,10 @@ class VpnController extends Notifier<VpnSessionState> {
 
     switch (update.status) {
       case VpnConnectionStatus.idle:
+        if (state.isConnecting && !_cancelRequested) {
+          // Ignore stale watchdog idle notices during active handshakes.
+          return;
+        }
         final wasConnected = state.isConnected;
         _cancelTimers();
         if (!state.isIdle) {
@@ -332,6 +351,7 @@ class VpnController extends Notifier<VpnSessionState> {
   Future<void> disconnect() async {
     final wasConnected = state.isConnected;
     _cancelRequested = true;
+    ++_connectAttemptSeq;
     _cancelTimers();
     await ref.read(vpnEngineAdapterProvider).disconnect();
     _transitionTo(VpnConnectionStatus.idle);

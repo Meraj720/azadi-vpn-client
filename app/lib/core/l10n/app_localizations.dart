@@ -473,7 +473,7 @@ abstract class AppLocalizations {
   /// No description provided for @windowsSplashInWindow.
   ///
   /// In en, this message translates to:
-  /// **'In-Window Seamless (960×640)'**
+  /// **'In-Window Seamless (1140×740)'**
   String get windowsSplashInWindow;
 
   /// No description provided for @windowsSplashFloatingCard.
@@ -605,7 +605,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioSplashChimeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Play Portal Awakening sound on cold launch (off by default)'**
+  /// **'Play Portal Awakening sound on cold launch'**
   String get audioSplashChimeSubtitle;
 
   /// No description provided for @audioTactileClicksTitle.
@@ -847,6 +847,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Official Website'**
   String get websiteLinkLabel;
+
+  /// No description provided for @closeButtonBehaviorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close Button Behavior'**
+  String get closeButtonBehaviorTitle;
+
+  /// No description provided for @closeButtonBehaviorSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Action when clicking window × close button'**
+  String get closeButtonBehaviorSubtitle;
+
+  /// No description provided for @closeBehaviorAskEveryTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask every time'**
+  String get closeBehaviorAskEveryTime;
+
+  /// No description provided for @closeBehaviorMinimizeToTray.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize to System Tray'**
+  String get closeBehaviorMinimizeToTray;
+
+  /// No description provided for @closeBehaviorQuitCompletely.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit completely'**
+  String get closeBehaviorQuitCompletely;
+
+  /// No description provided for @closeConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close Azadi VPN?'**
+  String get closeConfirmTitle;
+
+  /// No description provided for @closeConfirmKeepOpenTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel and keep window open'**
+  String get closeConfirmKeepOpenTooltip;
+
+  /// No description provided for @closeConfirmTunnelIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Tunnel is'**
+  String get closeConfirmTunnelIs;
+
+  /// No description provided for @closeConfirmStatusProtected.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected'**
+  String get closeConfirmStatusProtected;
+
+  /// No description provided for @closeConfirmStatusConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get closeConfirmStatusConnecting;
+
+  /// No description provided for @closeConfirmStatusDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get closeConfirmStatusDisconnected;
+
+  /// No description provided for @closeConfirmStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Error'**
+  String get closeConfirmStatusError;
+
+  /// No description provided for @closeConfirmTrayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize to System Tray'**
+  String get closeConfirmTrayTitle;
+
+  /// No description provided for @closeConfirmRecommendedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get closeConfirmRecommendedBadge;
+
+  /// No description provided for @closeConfirmTraySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close this window and keep your VPN tunnel active in the background.'**
+  String get closeConfirmTraySubtitle;
+
+  /// No description provided for @closeConfirmQuitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Azadi VPN completely'**
+  String get closeConfirmQuitTitle;
+
+  /// No description provided for @closeConfirmQuitSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect the active tunnel and exit the app from the System Tray.'**
+  String get closeConfirmQuitSubtitle;
+
+  /// No description provided for @closeConfirmRememberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my choice and don\'t ask again'**
+  String get closeConfirmRememberLabel;
+
+  /// No description provided for @closeConfirmRememberHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Changeable anytime in Settings → General.'**
+  String get closeConfirmRememberHint;
+
+  /// No description provided for @closeConfirmCancelButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get closeConfirmCancelButton;
+
+  /// No description provided for @closeConfirmActionMinimize.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize to Tray'**
+  String get closeConfirmActionMinimize;
+
+  /// No description provided for @closeConfirmActionQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Azadi VPN'**
+  String get closeConfirmActionQuit;
 }
 
 class _AppLocalizationsDelegate

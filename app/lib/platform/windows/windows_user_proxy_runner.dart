@@ -23,6 +23,7 @@ class WindowsUserProxyRunner {
   Process? _upstreamProcess;
   Process? _singboxProcess;
   bool _stopping = false;
+  int _sessionEpoch = 0;
   String _preferMasqueVariant = 'quic';
   bool _systemProxyApplied = false;
 
@@ -87,6 +88,7 @@ class WindowsUserProxyRunner {
   }) async {
     await stopAll();
     _stopping = false;
+    final epoch = ++_sessionEpoch;
 
     final coresDir = resolveCoresDirPath();
     if (coresDir == null) {
@@ -140,8 +142,8 @@ class WindowsUserProxyRunner {
 
         final variantWaitMs = switch (variant) {
           'quic' => 11000,
-          'h2' => 19000,
-          'h2_frag' => 21000,
+          'h2' => 24000,
+          'h2_frag' => 26000,
           _ => connectTimeoutMs.clamp(3000, 60000),
         };
 
@@ -159,8 +161,10 @@ class WindowsUserProxyRunner {
         unawaited(
           proc.exitCode.then((_) {
             upstreamExited = true;
-            if (!_stopping && _singboxProcess != null) {
-              unawaited(_handleChildDied());
+            if (epoch == _sessionEpoch &&
+                !_stopping &&
+                _singboxProcess != null) {
+              unawaited(_handleChildDied(epoch));
             }
           }),
         );
@@ -168,7 +172,7 @@ class WindowsUserProxyRunner {
         verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
           socksPort: socksPort,
           timeoutMs: variantWaitMs,
-          perAttemptTimeoutMs: probeTimeoutMs.clamp(3000, 5000),
+          perAttemptTimeoutMs: probeTimeoutMs.clamp(4500, 6500),
           isProcessAlive: () => !upstreamExited,
           isCancelled: isCancelled,
         );
@@ -211,8 +215,8 @@ class WindowsUserProxyRunner {
     unawaited(
       sbProc.exitCode.then((_) {
         sbExited = true;
-        if (!_stopping) {
-          unawaited(_handleChildDied());
+        if (epoch == _sessionEpoch && !_stopping) {
+          unawaited(_handleChildDied(epoch));
         }
       }),
     );
@@ -233,34 +237,37 @@ class WindowsUserProxyRunner {
       await proxyManager.applySystemProxy(port: mixedPort);
     }
 
-    if (engine == VpnCoreEngine.emergencyNodes) {
-      verifiedLatencyMs = await Socks5HealthProber.probeViaSocks5(
-        socksPort: mixedPort,
-        timeoutMs: probeTimeoutMs,
-        isCancelled: isCancelled,
-      );
-      if (verifiedLatencyMs == null || isCancelled()) {
-        await stopAll();
-        return null;
-      }
+    // Verify end-to-end sing-box mixed inbound -> upstream tunnel HTTPS 204.
+    final e2eLatency = await Socks5HealthProber.waitForSocks5Ready(
+      socksPort: mixedPort,
+      timeoutMs: engine == VpnCoreEngine.emergencyNodes ? probeTimeoutMs : 10000,
+      perAttemptTimeoutMs: 6000,
+      isProcessAlive: () => !sbExited,
+      isCancelled: isCancelled,
+    );
+    if (e2eLatency == null || isCancelled()) {
+      await stopAll();
+      return null;
     }
+    verifiedLatencyMs ??= e2eLatency;
 
-    return verifiedLatencyMs ?? 1;
+    return verifiedLatencyMs;
   }
 
-  Future<void> _handleChildDied() async {
+  Future<void> _handleChildDied(int epoch) async {
+    if (epoch != _sessionEpoch) return;
     await stopAll();
     onUnexpectedExit?.call('HANDSHAKE_TIMEOUT');
   }
 
   Future<void> stopAll() async {
     _stopping = true;
+    ++_sessionEpoch;
     final sb = _singboxProcess;
     _singboxProcess = null;
-    await _terminateProcessGracefully(sb);
-
     final up = _upstreamProcess;
     _upstreamProcess = null;
+    await _terminateProcessGracefully(sb);
     await _terminateProcessGracefully(up);
 
     if (_systemProxyApplied) {

@@ -360,9 +360,11 @@ class _Stage1GroupCard extends ConsumerWidget {
       highlighted: hasActive,
       child: Column(
         children: [
-          InkWell(
+          AzadiHoverRegion(
             onTap: () => relaysNotifier.toggleGroupExpanded(group.id),
-            child: Padding(
+            builder: (context, hovered) => AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              color: hovered ? palette.cardHover : Colors.transparent,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
@@ -488,12 +490,17 @@ class _RelayRowItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    return InkWell(
+    return AzadiHoverRegion(
       onTap: onSelect,
-      child: Container(
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
         constraints: const BoxConstraints(minHeight: 50),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        color: selected ? palette.activeTint.withValues(alpha: 0.6) : null,
+        color: selected
+            ? palette.activeTint.withValues(alpha: 0.6)
+            : (hovered
+                ? palette.cardHover.withValues(alpha: 0.60)
+                : Colors.transparent),
         child: Row(
           children: [
             Expanded(
@@ -552,17 +559,34 @@ class _RelayRowItem extends StatelessWidget {
               ),
             ],
             const SizedBox(width: 4),
-            IconButton(
-              tooltip: favorite
+            Tooltip(
+              message: favorite
                   ? (isFa ? 'حذف از محبوب‌ها' : 'Remove favorite')
                   : (isFa ? 'افزودن به محبوب‌ها' : 'Add favorite'),
-              onPressed: onToggleFavorite,
-              icon: AzadiIcon(
-                AzadiIconId.starFavorite,
-                size: 16,
-                color: favorite
-                    ? AzadiColors.statusConnecting
-                    : palette.iconDefault,
+              child: AzadiHoverRegion(
+                onTap: onToggleFavorite,
+                borderRadius: BorderRadius.circular(8),
+                builder: (context, starHovered) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: starHovered
+                        ? palette.cardHover
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: AzadiIcon(
+                    AzadiIconId.starFavorite,
+                    size: 16,
+                    color: favorite
+                        ? AzadiColors.statusConnecting
+                        : (starHovered
+                            ? palette.textMain
+                            : palette.iconDefault),
+                  ),
+                ),
               ),
             ),
           ],

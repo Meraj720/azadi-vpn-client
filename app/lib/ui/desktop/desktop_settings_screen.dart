@@ -190,6 +190,48 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 },
                 trailing: const AzadiIcon(AzadiIconId.chevronForward, size: 16),
               ),
+              _rowDivider(palette),
+
+              // Close Button Behavior (Ask every time / Minimize to Tray / Quit completely)
+              _DesktopSettingRow(
+                icon: AzadiIconId.close,
+                title: l10n.closeButtonBehaviorTitle,
+                subtitle: switch (settings.closeButtonBehavior) {
+                  CloseButtonBehavior.askEveryTime =>
+                    l10n.closeBehaviorAskEveryTime,
+                  CloseButtonBehavior.minimizeToTray =>
+                    l10n.closeBehaviorMinimizeToTray,
+                  CloseButtonBehavior.quitCompletely =>
+                    l10n.closeBehaviorQuitCompletely,
+                },
+                onTap: () {
+                  playTap();
+                  showSettingsChoiceModal<CloseButtonBehavior>(
+                    context: context,
+                    title: l10n.closeButtonBehaviorTitle,
+                    selectedValue: settings.closeButtonBehavior,
+                    onSelected: notifier.setCloseButtonBehavior,
+                    options: [
+                      (
+                        value: CloseButtonBehavior.askEveryTime,
+                        label: l10n.closeBehaviorAskEveryTime,
+                        description: l10n.closeButtonBehaviorSubtitle,
+                      ),
+                      (
+                        value: CloseButtonBehavior.minimizeToTray,
+                        label: l10n.closeBehaviorMinimizeToTray,
+                        description: l10n.closeConfirmTraySubtitle,
+                      ),
+                      (
+                        value: CloseButtonBehavior.quitCompletely,
+                        label: l10n.closeBehaviorQuitCompletely,
+                        description: l10n.closeConfirmQuitSubtitle,
+                      ),
+                    ],
+                  );
+                },
+                trailing: const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+              ),
             ],
           ),
         ),
@@ -633,10 +675,15 @@ class _DesktopSettingRow extends StatelessWidget {
     );
 
     if (onTap == null) return row;
-    return InkWell(
+    return AzadiHoverRegion(
       onTap: onTap,
-      hoverColor: palette.cardHover.withValues(alpha: 0.65),
-      child: row,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        color: hovered
+            ? palette.cardHover.withValues(alpha: 0.70)
+            : Colors.transparent,
+        child: row,
+      ),
     );
   }
 }

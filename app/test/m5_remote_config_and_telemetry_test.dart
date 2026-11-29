@@ -492,7 +492,9 @@ void main() {
         'ForcedUpdateBlockingScreen & M1HomeShell announcements/Donate render without Material Icons',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'appearance.localeCode': 'fa',
+      });
       final prefs = await SharedPreferences.getInstance();
       final repo = SettingsRepository(prefs);
       final parsed = RemoteConfigPayload.tryParse(_sampleRemoteConfigMap())!;

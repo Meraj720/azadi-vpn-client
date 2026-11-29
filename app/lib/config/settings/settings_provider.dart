@@ -23,10 +23,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(settingsRepositoryProvider).saveThemeMode(mode);
   }
 
-  Future<void> toggleTheme() async {
-    final next =
-        state.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    await setThemeMode(next);
+  Future<void> toggleTheme({Brightness? resolvedBrightness}) async {
+    final isCurrentlyDark = switch (state.themeMode) {
+      ThemeMode.dark => true,
+      ThemeMode.light => false,
+      ThemeMode.system => (resolvedBrightness ?? Brightness.dark) == Brightness.dark,
+    };
+    await setThemeMode(isCurrentlyDark ? ThemeMode.light : ThemeMode.dark);
   }
 
   Future<void> setLocaleCode(String localeCode) async {
@@ -81,6 +84,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setWindowsConnectionMode(WindowsConnectionMode mode) async {
     state = state.copyWith(windowsConnectionMode: mode);
     await ref.read(settingsRepositoryProvider).saveWindowsConnectionMode(mode);
+  }
+
+  Future<void> setCloseButtonBehavior(CloseButtonBehavior behavior) async {
+    state = state.copyWith(closeButtonBehavior: behavior);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveCloseButtonBehavior(behavior);
   }
 
   Future<void> setLaunchOnStartup(bool enabled) async {

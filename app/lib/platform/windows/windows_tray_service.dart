@@ -72,21 +72,17 @@ class WindowsTrayService {
 
   TrayIcon? _trayIcon;
   Menu? _menu;
+  final List<Menu> _retainedMenus = <Menu>[];
+  final List<MenuItem> _retainedItems = <MenuItem>[];
+  final List<(MenuItem, ListenerId)> _retainedItemListeners =
+      <(MenuItem, ListenerId)>[];
   ListenerId? _trayListenerId;
-  ListenerId? _menuListenerId;
   StreamSubscription<bool>? _taskbarThemeSub;
 
   VpnSessionState _lastVpnState = const VpnSessionState();
   AppSettings _lastSettings = const AppSettings();
   bool _isTaskbarLight = false;
   String? _currentIconAsset;
-
-  int? _actionItemId;
-  int? _modeTunItemId;
-  int? _modeSystemProxyItemId;
-  int? _modeLocalProxyItemId;
-  int? _openItemId;
-  int? _quitItemId;
 
   bool get isTaskbarLight => _isTaskbarLight;
   String? get currentIconAsset => _currentIconAsset;
@@ -186,15 +182,72 @@ class WindowsTrayService {
     };
   }
 
-  void _rebuildMenu(TrayIcon tray, bool isFa) {
-    if (_menuListenerId != null && _menu != null) {
-      _menu!.removeListener(_menuListenerId!);
-      _menuListenerId = null;
+  void _bindItemClick(MenuItem item, FutureOr<void> Function() action) {
+    final lid = item.addListener((MenuEvent event) {
+      if (event is! MenuItemClickedEvent) return;
+      // Defer outside cnativeapi's synchronous MenuItem callback so Win32
+      // TrackPopupMenu unwinds before mutating state or tearing down tray/app.
+      Timer.run(() {
+        unawaited(Future<void>.sync(action));
+      });
+    });
+    _retainedItemListeners.add((item, lid));
+  }
+
+  void _disposeRetainedMenus({
+    required Menu? oldMenu,
+    required List<Menu> oldMenus,
+    required List<MenuItem> oldItems,
+    required List<(MenuItem, ListenerId)> oldListeners,
+  }) {
+    for (final (item, lid) in oldListeners) {
+      try {
+        item.removeListener(lid);
+      } on Object {
+        // Ignore listener removal errors during rebuild/teardown.
+      }
     }
-    _menu?.dispose();
+    for (final item in oldItems) {
+      try {
+        item.dispose();
+      } on Object {
+        // Ignore native MenuItem dispose error during rebuild/teardown.
+      }
+    }
+    for (final sub in oldMenus) {
+      try {
+        sub.dispose();
+      } on Object {
+        // Ignore native submenu dispose error during rebuild/teardown.
+      }
+    }
+    try {
+      oldMenu?.dispose();
+    } on Object {
+      // Ignore native menu dispose error during rebuild/teardown.
+    }
+  }
+
+  void _rebuildMenu(TrayIcon tray, bool isFa) {
+    final prevMenu = _menu;
+    final prevMenus = List<Menu>.from(_retainedMenus);
+    final prevItems = List<MenuItem>.from(_retainedItems);
+    final prevListeners = List<(MenuItem, ListenerId)>.from(_retainedItemListeners);
+    _menu = null;
+    _retainedMenus.clear();
+    _retainedItems.clear();
+    _retainedItemListeners.clear();
 
     final menu = Menu.create();
-    if (menu == null) return;
+    if (menu == null) {
+      _disposeRetainedMenus(
+        oldMenu: prevMenu,
+        oldMenus: prevMenus,
+        oldItems: prevItems,
+        oldListeners: prevListeners,
+      );
+      return;
+    }
 
     final headerItem = MenuItem.createWithLabelAndType(
       _buildTooltip(isFa),
@@ -202,6 +255,7 @@ class WindowsTrayService {
     );
     if (headerItem != null) {
       headerItem.isEnabled = false;
+      _retainedItems.add(headerItem);
       menu.addItem(headerItem);
     }
 
@@ -217,7 +271,8 @@ class WindowsTrayService {
     final actionItem =
         MenuItem.createWithLabelAndType(actionLabel, MenuItemType.normal);
     if (actionItem != null) {
-      _actionItemId = actionItem.id;
+      _retainedItems.add(actionItem);
+      _bindItemClick(actionItem, onPrimaryAction);
       menu.addItem(actionItem);
     }
 
@@ -238,7 +293,8 @@ class WindowsTrayService {
         tunItem.state = cur == WindowsConnectionMode.tun
             ? MenuItemState.checked
             : MenuItemState.unchecked;
-        _modeTunItemId = tunItem.id;
+        _retainedItems.add(tunItem);
+        _bindItemClick(tunItem, () => onSelectMode(WindowsConnectionMode.tun));
         modeSubmenu.addItem(tunItem);
       }
 
@@ -251,7 +307,11 @@ class WindowsTrayService {
         sysProxyItem.state = cur == WindowsConnectionMode.systemProxy
             ? MenuItemState.checked
             : MenuItemState.unchecked;
-        _modeSystemProxyItemId = sysProxyItem.id;
+        _retainedItems.add(sysProxyItem);
+        _bindItemClick(
+          sysProxyItem,
+          () => onSelectMode(WindowsConnectionMode.systemProxy),
+        );
         modeSubmenu.addItem(sysProxyItem);
       }
 
@@ -264,11 +324,17 @@ class WindowsTrayService {
         localProxyItem.state = cur == WindowsConnectionMode.localProxy
             ? MenuItemState.checked
             : MenuItemState.unchecked;
-        _modeLocalProxyItemId = localProxyItem.id;
+        _retainedItems.add(localProxyItem);
+        _bindItemClick(
+          localProxyItem,
+          () => onSelectMode(WindowsConnectionMode.localProxy),
+        );
         modeSubmenu.addItem(localProxyItem);
       }
 
       modeParent.submenu = modeSubmenu;
+      _retainedMenus.add(modeSubmenu);
+      _retainedItems.add(modeParent);
       menu.addItem(modeParent);
     }
 
@@ -279,7 +345,8 @@ class WindowsTrayService {
       MenuItemType.normal,
     );
     if (openItem != null) {
-      _openItemId = openItem.id;
+      _retainedItems.add(openItem);
+      _bindItemClick(openItem, windowBridge.showWindow);
       menu.addItem(openItem);
     }
 
@@ -288,46 +355,67 @@ class WindowsTrayService {
       MenuItemType.normal,
     );
     if (quitItem != null) {
-      _quitItemId = quitItem.id;
+      _retainedItems.add(quitItem);
+      _bindItemClick(quitItem, onQuitRequested);
       menu.addItem(quitItem);
     }
 
-    _menuListenerId = menu.addListener((MenuEvent event) {
-      if (event is! MenuItemClickedEvent) return;
-      final id = event.itemId;
-      if (id == _actionItemId) {
-        unawaited(onPrimaryAction());
-      } else if (id == _modeTunItemId) {
-        unawaited(onSelectMode(WindowsConnectionMode.tun));
-      } else if (id == _modeSystemProxyItemId) {
-        unawaited(onSelectMode(WindowsConnectionMode.systemProxy));
-      } else if (id == _modeLocalProxyItemId) {
-        unawaited(onSelectMode(WindowsConnectionMode.localProxy));
-      } else if (id == _openItemId) {
-        unawaited(windowBridge.showWindow());
-      } else if (id == _quitItemId) {
-        unawaited(onQuitRequested());
-      }
-    });
-
     _menu = menu;
     tray.setContextMenu(menu);
+
+    // Dispose the previous menu objects after the active native menu callback unwinds.
+    Timer.run(() {
+      _disposeRetainedMenus(
+        oldMenu: prevMenu,
+        oldMenus: prevMenus,
+        oldItems: prevItems,
+        oldListeners: prevListeners,
+      );
+    });
   }
 
   Future<void> dispose() async {
-    await _taskbarThemeSub?.cancel();
+    try {
+      await _taskbarThemeSub?.cancel();
+    } on Object {
+      // Ignore stream cancellation error during shutdown.
+    }
     _taskbarThemeSub = null;
-    if (_trayListenerId != null && _trayIcon != null) {
-      _trayIcon!.removeListener(_trayListenerId!);
-      _trayListenerId = null;
+    try {
+      _trayIcon?.setVisible(false);
+    } on Object {
+      // Ignore native tray visibility teardown errors.
     }
-    if (_menuListenerId != null && _menu != null) {
-      _menu!.removeListener(_menuListenerId!);
-      _menuListenerId = null;
+    try {
+      if (_trayListenerId != null && _trayIcon != null) {
+        _trayIcon!.removeListener(_trayListenerId!);
+      }
+    } on Object {
+      // Ignore listener removal errors on exit.
     }
-    _menu?.dispose();
+    _trayListenerId = null;
+
+    final prevMenu = _menu;
+    final prevMenus = List<Menu>.from(_retainedMenus);
+    final prevItems = List<MenuItem>.from(_retainedItems);
+    final prevListeners =
+        List<(MenuItem, ListenerId)>.from(_retainedItemListeners);
     _menu = null;
-    _trayIcon?.dispose();
+    _retainedMenus.clear();
+    _retainedItems.clear();
+    _retainedItemListeners.clear();
+    _disposeRetainedMenus(
+      oldMenu: prevMenu,
+      oldMenus: prevMenus,
+      oldItems: prevItems,
+      oldListeners: prevListeners,
+    );
+
+    try {
+      _trayIcon?.dispose();
+    } on Object {
+      // Ignore native tray icon dispose error on exit.
+    }
     _trayIcon = null;
   }
 }

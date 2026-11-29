@@ -196,17 +196,23 @@ void main() {
   });
 
   group('Audio Toggles & Settings Persistence', () {
-    test('defaults match docs/02 Section 10.1', () async {
+    test('defaults match updated System/EN/audio defaults', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final repo = SettingsRepository(prefs);
       final defaults = repo.load();
 
-      expect(defaults.themeMode, ThemeMode.dark);
-      expect(defaults.localeCode, 'fa');
+      expect(defaults.themeMode, ThemeMode.system);
+      expect(defaults.localeCode, 'en');
       expect(defaults.audioConnectionAndAlerts, true);
-      expect(defaults.audioSplashChime, false);
-      expect(defaults.audioTactileClicks, true);
+      expect(defaults.audioSplashChime, true);
+      expect(defaults.audioTactileClicks, false);
+      expect(defaults.closeButtonBehavior, CloseButtonBehavior.askEveryTime);
+
+      await repo.saveCloseButtonBehavior(CloseButtonBehavior.quitCompletely);
+      expect(repo.load().closeButtonBehavior, CloseButtonBehavior.quitCompletely);
+      await repo.saveCloseButtonBehavior(CloseButtonBehavior.minimizeToTray);
+      expect(repo.load().closeButtonBehavior, CloseButtonBehavior.minimizeToTray);
     });
 
     test('AzadiAudioService gates all 6 effects by the 3 user toggles',
@@ -217,7 +223,7 @@ void main() {
       const defaultSettings = AppSettings();
       expect(
         await service.play(AzadiSoundEffect.splash, settings: defaultSettings),
-        false,
+        true,
       );
       expect(
         await service.play(
@@ -228,32 +234,32 @@ void main() {
       );
       expect(
         await service.play(AzadiSoundEffect.tap, settings: defaultSettings),
-        true,
+        false,
       );
 
-      final splashEnabled = defaultSettings.copyWith(
-        audioSplashChime: true,
+      final tactileOnly = defaultSettings.copyWith(
+        audioSplashChime: false,
         audioConnectionAndAlerts: false,
-        audioTactileClicks: false,
+        audioTactileClicks: true,
       );
       expect(
-        await service.play(AzadiSoundEffect.splash, settings: splashEnabled),
+        await service.play(AzadiSoundEffect.splash, settings: tactileOnly),
+        false,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.error, settings: tactileOnly),
+        false,
+      );
+      expect(
+        await service.play(AzadiSoundEffect.tap, settings: tactileOnly),
         true,
-      );
-      expect(
-        await service.play(AzadiSoundEffect.error, settings: splashEnabled),
-        false,
-      );
-      expect(
-        await service.play(AzadiSoundEffect.tap, settings: splashEnabled),
-        false,
       );
       expect(
         bridge.playedEffects,
         [
+          AzadiSoundEffect.splash,
           AzadiSoundEffect.connected,
           AzadiSoundEffect.tap,
-          AzadiSoundEffect.splash,
         ],
       );
     });
@@ -303,29 +309,29 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Default locale is FA (RTL) and Dark mode.
+      // Default locale is EN (LTR) and System theme.
       expect(find.byType(Icon), findsNothing);
-      final rtlDir = Directionality.of(
-        tester.element(find.text('برای اتصال روی برج آزادی کلیک کنید')),
-      );
-      expect(rtlDir, TextDirection.rtl);
-
-      // Navigate to Settings tab in Desktop sidebar and toggle Language & Theme.
-      await tester.tap(find.text('تنظیمات'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      await tester.tap(find.text('English'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Language'), findsOneWidget);
       final ltrDir = Directionality.of(
-        tester.element(find.text('Language')),
+        tester.element(find.text('Click Azadi to Connect')),
       );
       expect(ltrDir, TextDirection.ltr);
 
+      // Navigate to Settings tab in Desktop sidebar and toggle Language & Theme.
+      await tester.tap(find.text('Settings'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('فارسی'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('زبان برنامه'), findsOneWidget);
+      final rtlDir = Directionality.of(
+        tester.element(find.text('زبان برنامه')),
+      );
+      expect(rtlDir, TextDirection.rtl);
+
       // Toggle theme to Light Marble.
-      await tester.tap(find.text('Light'));
+      await tester.tap(find.text('روشن'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);

@@ -4,14 +4,66 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/telemetry/live_traffic_monitor.dart';
 import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_state.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 import 'azadi_formatters.dart';
 
+/// Reusable pointer-hover & click-cursor wrapper for desktop Stitch states
+/// (`150ms` smooth transitions + `SystemMouseCursors.click`).
+class AzadiHoverRegion extends StatefulWidget {
+  const AzadiHoverRegion({
+    super.key,
+    required this.builder,
+    this.onTap,
+    this.borderRadius,
+  });
+
+  final Widget Function(BuildContext context, bool hovered) builder;
+  final VoidCallback? onTap;
+  final BorderRadius? borderRadius;
+
+  @override
+  State<AzadiHoverRegion> createState() => _AzadiHoverRegionState();
+}
+
+class _AzadiHoverRegionState extends State<AzadiHoverRegion> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    final child = widget.builder(context, _hovered && enabled);
+    if (!enabled) return child;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: widget.borderRadius,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: widget.borderRadius,
+          mouseCursor: SystemMouseCursors.click,
+          hoverColor: Colors.transparent,
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 /// Surface container card matching Stitch geometry (`16px` radius, hairline
-/// outline, optional turquoise highlight border).
+/// outline, optional turquoise highlight border, and `150ms` pointer hover).
 class AzadiSurfaceCard extends StatelessWidget {
   const AzadiSurfaceCard({
     super.key,
@@ -38,26 +90,36 @@ class AzadiSurfaceCard extends StatelessWidget {
     final bg = backgroundColor ?? palette.cardSurface;
     final borderColor =
         highlighted ? palette.activeBorder : palette.borderSubtle;
+    final radius = BorderRadius.circular(borderRadius);
 
-    final inner = Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(borderRadius),
+    Widget buildCard(bool hovered) {
+      final resolvedBg =
+          hovered && !highlighted && backgroundColor == null
+              ? palette.cardHover
+              : bg;
+      final resolvedBorder = hovered && !highlighted
+          ? palette.accent.withValues(alpha: 0.50)
+          : borderColor;
+
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        decoration: BoxDecoration(
+          color: resolvedBg,
+          borderRadius: radius,
+          border: Border.all(color: resolvedBorder, width: 1),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: onTap != null
-            ? InkWell(
-                onTap: onTap,
-                hoverColor: palette.cardHover.withValues(alpha: 0.7),
-                child: Padding(padding: padding, child: child),
-              )
-            : Padding(padding: padding, child: child),
-      ),
-    );
+        child: Padding(padding: padding, child: child),
+      );
+    }
+
+    final inner = onTap != null
+        ? AzadiHoverRegion(
+            onTap: onTap,
+            borderRadius: radius,
+            builder: (context, hovered) => buildCard(hovered),
+          )
+        : buildCard(false);
 
     if (semanticLabel == null) return inner;
     return Semantics(
@@ -199,11 +261,11 @@ class AzadiSwitchPill extends StatelessWidget {
     return Semantics(
       toggled: value,
       label: semanticLabel,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
           width: width,
           height: height,
@@ -212,14 +274,17 @@ class AzadiSwitchPill extends StatelessWidget {
             color: value ? palette.ctaBackground : palette.cardHover,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: value ? palette.ctaBackground : palette.borderStrong,
+              color: hovered
+                  ? palette.accent.withValues(alpha: 0.55)
+                  : (value ? palette.ctaBackground : palette.borderStrong),
             ),
           ),
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
-            alignment:
-                value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+            alignment: value
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
             child: Container(
               width: thumbSize,
               height: thumbSize,
@@ -254,24 +319,26 @@ class AzadiDonatePillButton extends StatelessWidget {
     final fg = palette.isDark
         ? AzadiColors.statusConnecting
         : const Color(0xFF92400E);
-    final bg = AzadiColors.statusConnecting.withValues(
+    final baseBg = AzadiColors.statusConnecting.withValues(
       alpha: palette.isDark ? 0.12 : 0.10,
     );
+    final hoverBg = AzadiColors.statusConnecting.withValues(alpha: 0.20);
     final border = AzadiColors.statusConnecting.withValues(alpha: 0.34);
 
     return Tooltip(
       message: label,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
         borderRadius: BorderRadius.circular(compact ? 10 : 12),
-        child: Container(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           height: compact ? 40 : 32,
           width: compact ? 40 : null,
           padding: compact
               ? EdgeInsets.zero
               : const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: bg,
+            color: hovered ? hoverBg : baseBg,
             borderRadius: BorderRadius.circular(compact ? 10 : 12),
             border: Border.all(color: border),
           ),
@@ -326,7 +393,7 @@ class AzadiBandwidthChart extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: Opacity(
-        opacity: connected ? 1.0 : 0.25,
+        opacity: connected ? 1.0 : 0.42,
         child: CustomPaint(
           painter: _BandwidthChartPainter(
             samples: samples,
@@ -336,7 +403,7 @@ class AzadiBandwidthChart extends StatelessWidget {
                 palette.isDark ? AzadiColors.statusConnected : const Color(0xFF059669),
             upColor:
                 palette.isDark ? AzadiColors.statusInfo : const Color(0xFF0284C7),
-            baselineColor: palette.borderSubtle,
+            baselineColor: palette.borderStrong,
           ),
         ),
       ),
@@ -368,19 +435,36 @@ class _BandwidthChartPainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = baselineColor.withValues(alpha: 0.45)
       ..strokeWidth = 1;
-    canvas.drawLine(
-      Offset(0, size.height * 0.5),
-      Offset(size.width, size.height * 0.5),
-      gridPaint,
-    );
+    for (final ratio in const <double>[0.26, 0.57, 0.86]) {
+      final y = size.height * ratio;
+      for (double x = 0; x < size.width; x += 8) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + 4, size.width), y),
+          gridPaint,
+        );
+      }
+    }
 
     if (!connected || samples.length < 2) {
-      final flatY = size.height * 0.82;
-      final flatPaint = Paint()
-        ..color = downColor.withValues(alpha: 0.45)
-        ..strokeWidth = 1.6
-        ..style = PaintingStyle.stroke;
-      canvas.drawLine(Offset(0, flatY), Offset(size.width, flatY), flatPaint);
+      final idleValues = const <double>[
+        0.10,
+        0.13,
+        0.11,
+        0.15,
+        0.12,
+        0.16,
+        0.13,
+        0.17,
+      ];
+      _drawSeries(
+        canvas,
+        size,
+        values: idleValues,
+        peak: 1.0,
+        color: downColor.withValues(alpha: 0.65),
+        fillAlpha: 0.16,
+      );
       return;
     }
 
@@ -510,15 +594,17 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
               ? palette.textSub
               : (filledActive ? palette.onCta : palette.accent);
 
-          final item = InkWell(
+          final item = AzadiHoverRegion(
             onTap: () => onSelected(opt.value),
             borderRadius: BorderRadius.circular(7),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+            builder: (context, hovered) => AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
               padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 10),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: bgColor,
+                color: !isSelected && hovered
+                    ? palette.cardHover.withValues(alpha: 0.45)
+                    : bgColor,
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Text(
@@ -528,7 +614,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
                 style: TextStyle(
                   fontSize: expanded ? 11.5 : 12,
                   fontWeight: FontWeight.w700,
-                  color: textColor,
+                  color: !isSelected && hovered ? palette.textMain : textColor,
                 ),
               ),
             ),
@@ -627,7 +713,7 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   }
 }
 
-/// Resolves subtitle & country/emblem key for the currently selected Stage 1 relay.
+/// Resolves subtitle & country/emblem key for the currently active or selected Stage 1 relay.
 ({String title, String subtitle, String countryCode, int? pingMs})
     resolveActiveRelayDisplay({
   required String preferredRelayId,
@@ -635,7 +721,67 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   required Map<String, int> pingsMs,
   required bool isFa,
   int? liveLatencyMs,
+  VpnConnectionStatus? vpnStatus,
+  String? activeTransport,
 }) {
+  Stage1RelayItem? matchTransportRelay(String transportLabel) {
+    final normalized = transportLabel.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    String? targetId;
+    if (normalized.contains('masque')) {
+      targetId = 'aether_masque';
+    } else if (normalized.contains('wireguard') || normalized.contains('wg')) {
+      targetId = 'aether_wg';
+    } else if (normalized.contains('psiphon')) {
+      targetId = 'psiphon';
+    } else if (normalized.contains('tor') || normalized.contains('lyrebird')) {
+      targetId = 'tor';
+    } else if (normalized.contains('emergency') ||
+        normalized.contains('rescue')) {
+      for (final g in groups) {
+        if (g.category == Stage1RelayCategory.emergency &&
+            g.relays.isNotEmpty) {
+          return g.relays.first;
+        }
+      }
+    }
+    if (targetId == null) return null;
+    for (final g in groups) {
+      for (final r in g.relays) {
+        if (r.id == targetId) return r;
+      }
+    }
+    return null;
+  }
+
+  String? findGroupTitle(String groupId) {
+    for (final g in groups) {
+      if (g.id == groupId) {
+        return isFa ? g.titleFa : g.titleEn;
+      }
+    }
+    return null;
+  }
+
+  final transport = activeTransport?.trim() ?? '';
+  if ((vpnStatus == VpnConnectionStatus.connected ||
+          vpnStatus == VpnConnectionStatus.connecting) &&
+      transport.isNotEmpty) {
+    final liveRelay = matchTransportRelay(transport);
+    if (liveRelay != null) {
+      final groupTitle = findGroupTitle(liveRelay.groupId) ?? transport;
+      final prefix = preferredRelayId == 'auto'
+          ? (isFa ? 'هوشمند • ' : 'Smart • ')
+          : '';
+      return (
+        title: isFa ? liveRelay.titleFa : liveRelay.titleEn,
+        subtitle: '$prefix$groupTitle',
+        countryCode: liveRelay.countryCode,
+        pingMs: liveLatencyMs ?? pingsMs[liveRelay.id] ?? 46,
+      );
+    }
+  }
+
   if (preferredRelayId == 'auto') {
     var bestPing = liveLatencyMs;
     if (bestPing == null && pingsMs.isNotEmpty) {

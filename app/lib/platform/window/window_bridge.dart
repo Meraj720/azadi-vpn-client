@@ -72,6 +72,16 @@ class PlatformWindowBridge {
     return null;
   }
 
+  Future<bool> ensureWindowVisibleForSplash() async {
+    if (!_isWindows) return true;
+    try {
+      return await _channel.invokeMethod<bool>('ensureWindowVisibleForSplash') ??
+          true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
   Future<void> enterSplashFloatingCard() async {
     _currentSurfaceMode = DesktopWindowSurfaceMode.splashFloatingCard;
     if (!_windowModeController.isClosed) {

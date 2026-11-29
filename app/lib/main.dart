@@ -9,9 +9,12 @@ import 'app.dart';
 import 'config/settings/app_settings.dart';
 import 'config/settings/settings_provider.dart';
 import 'config/settings/settings_repository.dart';
+import 'core/audio/audio_service.dart';
+import 'core/audio/sound_effect.dart';
 import 'core/remote_config/telemetry_service.dart';
 import 'platform/window/window_bridge.dart';
 import 'platform/windows/windows_system_proxy_manager.dart';
+import 'ui/shared/azadi_tower_vector.dart';
 import 'ui/theme/azadi_typography.dart';
 
 Future<void> main() async {
@@ -24,8 +27,14 @@ Future<void> main() async {
   final startedMinimized = await windowBridge.isStartedMinimized();
 
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-    // Recover system WinINET proxy cleanly if a prior crash left a backup.
-    await WindowsSystemProxyManager().restoreBackupIfPresent();
+    // Recover system WinINET proxy cleanly in the background so startup never
+    // stalls Splash Frame 1 on disk/registry work (connect() also checks).
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 500),
+        () => WindowsSystemProxyManager().restoreBackupIfPresent(),
+      ),
+    );
   }
 
   if (!startedMinimized &&
@@ -35,6 +44,7 @@ Future<void> main() async {
   }
 
   await AzadiFontLoader.loadIfPresent();
+  AzadiTowerVector.precomputeMetrics();
 
   final container = ProviderContainer(
     overrides: [
@@ -42,6 +52,16 @@ Future<void> main() async {
       windowBridgeProvider.overrideWithValue(windowBridge),
     ],
   );
+
+  if (!kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.windows &&
+      !startedMinimized &&
+      !initialSettings.skipSplashScreen &&
+      initialSettings.audioSplashChime) {
+    await container
+        .read(platformAudioBridgeProvider)
+        .preloadEffect(AzadiSoundEffect.splash);
+  }
 
   // Scrubbed IP/PII-free crash capture strictly gated behind user setting.
   final originalFlutterError = FlutterError.onError;

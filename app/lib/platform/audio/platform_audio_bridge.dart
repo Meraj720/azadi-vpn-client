@@ -56,6 +56,30 @@ class PlatformAudioBridge {
     return false;
   }
 
+  /// Pre-initializes the native Windows [AudioPlayer] and decodes the asset
+  /// source ahead of the 1.7s Splash clock so audio playback causes zero stutter.
+  Future<void> preloadEffect(AzadiSoundEffect effect) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
+      return;
+    }
+    try {
+      final player = _windowsPlayers.putIfAbsent(effect, () {
+        final p = AudioPlayer();
+        p.setReleaseMode(ReleaseMode.stop);
+        return p;
+      });
+      await player
+          .setSource(AssetSource(effect.windowsAssetPath))
+          .timeout(const Duration(milliseconds: 700), onTimeout: () {});
+    } on PlatformException {
+      // Headless or restricted environment: fail cleanly without blocking UI.
+    } on MissingPluginException {
+      // Plugin absent in unit tests.
+    } catch (_) {
+      // Non-fatal audio preload failure must never block startup.
+    }
+  }
+
   Future<bool> _playOnWindows(AzadiSoundEffect effect) async {
     try {
       final player = _windowsPlayers.putIfAbsent(effect, () {

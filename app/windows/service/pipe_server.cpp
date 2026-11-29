@@ -54,6 +54,7 @@ PipeServer::~PipeServer() {
 }
 
 int PipeServer::Run() {
+  int access_denied_streak = 0;
   while (::WaitForSingleObject(stop_event_, 0) == WAIT_TIMEOUT) {
     if (parent_proc_ != nullptr &&
         ::WaitForSingleObject(parent_proc_, 0) != WAIT_TIMEOUT) {
@@ -62,11 +63,19 @@ int PipeServer::Run() {
 
     HANDLE pipe = CreateHardenedPipeInstance();
     if (pipe == INVALID_HANDLE_VALUE) {
+      const DWORD err = ::GetLastError();
+      if (err == ERROR_ACCESS_DENIED && parent_pid_ != 0 &&
+          ++access_denied_streak >= 6) {
+        // Another authorized service instance already owns the single pipe;
+        // exit cleanly instead of lingering as an orphaned standalone helper.
+        break;
+      }
       if (::WaitForSingleObject(stop_event_, 500) != WAIT_TIMEOUT) {
         break;
       }
       continue;
     }
+    access_denied_streak = 0;
 
     OVERLAPPED ov{};
     ov.hEvent = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);

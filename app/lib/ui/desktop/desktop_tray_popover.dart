@@ -102,6 +102,8 @@ class _DesktopTrayPopoverWindowState
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
       liveLatencyMs: vpn.latencyMs,
+      vpnStatus: vpn.status,
+      activeTransport: vpn.activeTransport,
     );
 
     final statusTitle = switch (vpn.status) {
@@ -375,7 +377,7 @@ class _DesktopTrayPopoverWindowState
                           Expanded(
                             child: _TraySpeedCell(
                               label: isFa ? 'دانلود' : 'Download',
-                              speed: AzadiFormatters.formatSpeedMbps(
+                              speed: AzadiFormatters.formatSpeedBytesPerSec(
                                 telemetry.downBytesPerSec,
                                 isFa: isFa,
                                 connected: vpn.isConnected,
@@ -393,7 +395,7 @@ class _DesktopTrayPopoverWindowState
                           Expanded(
                             child: _TraySpeedCell(
                               label: isFa ? 'آپلود' : 'Upload',
-                              speed: AzadiFormatters.formatSpeedMbps(
+                              speed: AzadiFormatters.formatSpeedBytesPerSec(
                                 telemetry.upBytesPerSec,
                                 isFa: isFa,
                                 connected: vpn.isConnected,
@@ -529,10 +531,17 @@ class _DesktopTrayPopoverWindowState
                     ),
                     style: TextStyle(fontSize: 11.5, color: palette.textSub),
                   ),
-                  InkWell(
+                  AzadiHoverRegion(
                     onTap: widget.onQuitRequested,
                     borderRadius: BorderRadius.circular(6),
-                    child: Padding(
+                    builder: (context, hovered) => AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      decoration: BoxDecoration(
+                        color: hovered
+                            ? AzadiColors.statusError.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 4,
@@ -586,19 +595,28 @@ class _TrayHeaderIconBtn extends StatelessWidget {
     final palette = context.azadiColors;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: AzadiHoverRegion(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
-        child: Container(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           width: 28,
           height: 28,
           decoration: BoxDecoration(
             color: palette.cardSurface,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: palette.borderSubtle),
+            border: Border.all(
+              color: hovered
+                  ? palette.accent.withValues(alpha: 0.50)
+                  : palette.borderSubtle,
+            ),
           ),
           alignment: Alignment.center,
-          child: AzadiIcon(icon, size: 14),
+          child: AzadiIcon(
+            icon,
+            size: 14,
+            color: hovered ? palette.textMain : palette.iconDefault,
+          ),
         ),
       ),
     );
@@ -684,13 +702,16 @@ class _TrayQuickRelayOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    return InkWell(
+    return AzadiHoverRegion(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: Container(
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? palette.activeTint : Colors.transparent,
+          color: selected
+              ? palette.activeTint
+              : (hovered ? palette.cardHover : Colors.transparent),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -703,7 +724,9 @@ class _TrayQuickRelayOption extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: selected ? palette.textMain : palette.textSub,
+                  color: selected || hovered
+                      ? palette.textMain
+                      : palette.textSub,
                 ),
               ),
             ),

@@ -4,9 +4,12 @@ import 'package:azadi_vpn/app.dart';
 import 'package:azadi_vpn/core/audio/audio_service.dart';
 import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/brand_constants.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
@@ -138,24 +141,48 @@ void main() {
         '۰۱:۲۳:۴۵',
       );
       expect(
-        AzadiFormatters.formatSpeedMbps(
-          2500000,
+        AzadiFormatters.formatSpeedBytesPerSec(
+          1835008,
+          isFa: false,
+          connected: true,
+        ),
+        '1.75 MB/s',
+      );
+      expect(
+        AzadiFormatters.formatSpeedBytesPerSec(
+          430080,
           isFa: true,
           connected: true,
         ),
-        '۲۰.۰ Mbps',
+        '۴۲۰ KB/s',
       );
       expect(
-        AzadiFormatters.formatSpeedMbps(
+        AzadiFormatters.formatSpeedBytesPerSec(
           2500000,
           isFa: false,
           connected: false,
         ),
-        '-- Mbps',
+        '-- MB/s',
       );
 
       final tabular = AzadiTypography.tabularMetricsStyle();
       expect(tabular.fontFeatures, contains(const FontFeature.tabularFigures()));
+
+      final groups = Stage1RelaysNotifier().buildGroups(
+        remoteConfig: RemoteConfigPayload.defaults(),
+      );
+      final resolved = resolveActiveRelayDisplay(
+        preferredRelayId: 'psiphon',
+        groups: groups,
+        pingsMs: const <String, int>{'aether_masque': 41, 'psiphon': 92},
+        isFa: false,
+        liveLatencyMs: 39,
+        vpnStatus: VpnConnectionStatus.connected,
+        activeTransport: 'Aether MASQUE (TUN)',
+      );
+      expect(resolved.title, 'Aether MASQUE (H3 / H2)');
+      expect(resolved.countryCode, 'cf');
+      expect(resolved.pingMs, 39);
     });
 
     test('InMemoryLogStore scrubs client IPs and destination domains cleanly',
@@ -209,7 +236,7 @@ void main() {
     });
   });
 
-  group('M6 Desktop Suite (960x640, 5 Tabs, Tray Popover & Stage 1 Rules)', () {
+  group('M6 Desktop Suite (1140x740, 5 Tabs, Tray Popover & Stage 1 Rules)', () {
     testWidgets(
         'renders 5 clean tabs without Routing, switches views, opens Tray Popover, and rejects dummy strings',
         (tester) async {
@@ -290,11 +317,33 @@ void main() {
       expect(find.text('Cloudflare WARP Network'), findsOneWidget);
       expect(find.text('Psiphon Global Network'), findsOneWidget);
 
-      // Switch to Settings tab: Sound Effects modal has 3 toggles; Split Tunneling hidden.
+      // Switch to Settings tab: Sound Effects modal has 3 toggles; Close Behavior present; Split Tunneling hidden.
       await tester.tap(find.text('Settings').first);
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Split Tunneling'), findsNothing);
+      expect(find.text('Close Button Behavior'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
+
+      // Click desktop Close (`×`) with default `askEveryTime`: opens Close Confirmation modal.
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Close Azadi VPN?'), findsOneWidget);
+      expect(find.text('Minimize to System Tray'), findsOneWidget);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Quit Azadi VPN completely'), findsOneWidget);
+      expect(find.text('Remember my choice and don\'t ask again'), findsOneWidget);
+      expect(find.textContaining('Frankfurt'), findsNothing);
+
+      // Select Quit option -> CTA switches from Minimize to Tray -> Quit Azadi VPN
+      await tester.tap(find.text('Quit Azadi VPN completely'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Quit Azadi VPN'), findsOneWidget);
+
+      // Cancel closes modal cleanly without exiting.
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Close Azadi VPN?'), findsNothing);
 
       // Switch to Logs tab: memory-only Stage 1 log store without %APPDATA%.
       await tester.tap(find.text('Logs').first);

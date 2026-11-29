@@ -28,6 +28,8 @@ class FlutterWindow : public Win32Window {
   void SetupAudioChannel();
   void SetupWindowChannel();
   enum class AzadiWindowMode { kMainWindow, kSplashCard, kTrayPopover };
+  bool IsWindows11OrLater() const;
+  void UpdateWindowRegion();
   void ApplyWindowMode(AzadiWindowMode mode);
   void RestoreAndFocusWindow();
   void HideWindowToTray();
@@ -45,7 +47,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   AzadiWindowMode window_mode_ = AzadiWindowMode::kMainWindow;
   bool allow_quit_ = false;
+  bool window_shown_ = false;
   bool last_taskbar_light_ = false;
+  ULONGLONG last_popover_shown_tick_ = 0;
+  ULONGLONG last_popover_hidden_tick_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

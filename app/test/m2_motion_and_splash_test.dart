@@ -95,7 +95,7 @@ void main() {
 
     test('transitions across all 4 states and triggers exact audio rules',
         () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'audio.tactileClicks': true});
       final prefs = await SharedPreferences.getInstance();
       final audioBridge = _RecordingAudioBridge();
       final container = ProviderContainer(
@@ -242,6 +242,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         SharedPreferences.setMockInitialValues({
+          'appearance.localeCode': 'fa',
           'appearance.windowsSplashMode': 'floating-card',
           'audio.splashChime': true,
         });

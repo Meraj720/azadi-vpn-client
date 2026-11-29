@@ -166,7 +166,7 @@ class AzadiPaletteExtension extends ThemeExtension<AzadiPaletteExtension> {
     canvas: AzadiColors.navy900,
     cardSurface: AzadiColors.navy800,
     cardHover: AzadiColors.navy700,
-    borderSubtle: Color(0x245EEAD4), // rgba(94, 234, 212, 0.14)
+    borderSubtle: Color(0x14FFFFFF), // rgba(255, 255, 255, 0.08) Stitch hairline
     borderStrong: AzadiColors.navy600,
     textMain: AzadiColors.marble100,
     textSub: AzadiColors.textLightSub,
@@ -192,7 +192,7 @@ class AzadiPaletteExtension extends ThemeExtension<AzadiPaletteExtension> {
     canvas: AzadiColors.marble100,
     cardSurface: AzadiColors.marble50,
     cardHover: AzadiColors.marble100,
-    borderSubtle: Color(0x380D9488), // rgba(13, 148, 136, 0.22)
+    borderSubtle: Color(0x14090E1C), // rgba(9, 14, 28, 0.08) subtle marble hairline
     borderStrong: AzadiColors.marble300,
     textMain: AzadiColors.navy900,
     textSub: AzadiColors.textDarkSub,

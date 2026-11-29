@@ -105,6 +105,8 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
       liveLatencyMs: vpn.latencyMs,
+      vpnStatus: vpn.status,
+      activeTransport: vpn.activeTransport,
     );
 
     final announcements = ref
@@ -514,7 +516,8 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                           icon: AzadiIconId.download,
                                           iconColor: palette.accent,
                                           label: isFa ? 'دانلود' : 'Download',
-                                          speed: AzadiFormatters.formatSpeedMbps(
+                                          speed: AzadiFormatters
+                                              .formatSpeedBytesPerSec(
                                             telemetry.downBytesPerSec,
                                             isFa: isFa,
                                             connected: vpn.isConnected,
@@ -538,7 +541,8 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                           icon: AzadiIconId.upload,
                                           iconColor: AzadiColors.statusInfo,
                                           label: isFa ? 'آپلود' : 'Upload',
-                                          speed: AzadiFormatters.formatSpeedMbps(
+                                          speed: AzadiFormatters
+                                              .formatSpeedBytesPerSec(
                                             telemetry.upBytesPerSec,
                                             isFa: isFa,
                                             connected: vpn.isConnected,
