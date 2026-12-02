@@ -62,6 +62,9 @@ class PlatformAudioBridge {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) {
       return;
     }
+    if (_windowsPlayers.containsKey(effect)) {
+      return;
+    }
     try {
       final player = _windowsPlayers.putIfAbsent(effect, () {
         final p = AudioPlayer();

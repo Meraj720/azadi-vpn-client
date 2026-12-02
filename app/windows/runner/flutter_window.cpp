@@ -38,6 +38,7 @@ constexpr const wchar_t kRunSubKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr const wchar_t kStartupValueName[] = L"AzadiVPN";
 constexpr const wchar_t kMainWindowProp[] = L"AzadiVpnMainWindow";
+constexpr UINT_PTR kSplashWarmupSafetyTimerId = 4102;
 
 bool ReadTaskbarLightThemeFromRegistry() {
   DWORD value = 0;
@@ -147,12 +148,7 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
     if (!start_minimized_) {
-      this->Show();
-      window_shown_ = true;
-      HWND hwnd = GetHandle();
-      if (hwnd != nullptr) {
-        ::SetForegroundWindow(hwnd);
-      }
+      this->BeginHiddenGpuWarmup();
     }
   });
 
@@ -193,18 +189,22 @@ void FlutterWindow::SetupWindowChannel() {
         if (method == "ensureWindowVisibleForSplash") {
           HWND hwnd = GetHandle();
           if (hwnd != nullptr && !start_minimized_) {
-            if (::IsWindowVisible(hwnd) == FALSE) {
-              this->Show();
+            if (::IsWindowVisible(hwnd) == FALSE && !hidden_warmup_active_) {
+              this->BeginHiddenGpuWarmup();
             }
-            window_shown_ = true;
-            ::SetForegroundWindow(hwnd);
             if (flutter_controller_) {
               flutter_controller_->ForceRedraw();
             }
           }
-          const bool visible =
-              hwnd != nullptr && ::IsWindowVisible(hwnd) == TRUE && window_shown_;
+          const bool visible = hwnd != nullptr && ::IsWindowVisible(hwnd) == TRUE;
           result->Success(flutter::EncodableValue(visible));
+          return;
+        }
+        if (method == "revealSplashWindow") {
+          if (!start_minimized_) {
+            RevealSplashWindow();
+          }
+          result->Success(flutter::EncodableValue(window_shown_));
           return;
         }
         if (method == "setSplashFloatingCard") {
@@ -218,6 +218,8 @@ void FlutterWindow::SetupWindowChannel() {
           return;
         }
         if (method == "enterTrayPopover") {
+          ClearWarmupLayeredState();
+          window_shown_ = true;
           ApplyWindowMode(AzadiWindowMode::kTrayPopover);
           HWND hwnd = GetHandle();
           if (hwnd != nullptr) {
@@ -240,6 +242,8 @@ void FlutterWindow::SetupWindowChannel() {
             // Popover was just dismissed by focus loss from clicking the tray icon;
             // keep it closed instead of bouncing back open immediately.
           } else {
+            ClearWarmupLayeredState();
+            window_shown_ = true;
             ApplyWindowMode(AzadiWindowMode::kTrayPopover);
             if (hwnd != nullptr) {
               last_popover_shown_tick_ = ::GetTickCount64();
@@ -464,9 +468,67 @@ void FlutterWindow::UpdateWindowRegion() {
   }
 }
 
+void FlutterWindow::BeginHiddenGpuWarmup() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || window_shown_ || hidden_warmup_active_) {
+    return;
+  }
+
+  // Show invisibly via WS_EX_LAYERED + LWA_ALPHA=0 so ANGLE/Skia/DWM actively
+  // compile shaders, upload fonts, and rasterize RepaintBoundary textures at
+  // full GPU speed before any frame is visible to the user.
+  hidden_warmup_active_ = true;
+  const LONG_PTR ex_style = ::GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+  ::SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
+  ::SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+  ::ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+  ::SetTimer(hwnd, kSplashWarmupSafetyTimerId, 1800, nullptr);
+  if (flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+}
+
+void FlutterWindow::ClearWarmupLayeredState() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) {
+    return;
+  }
+  ::KillTimer(hwnd, kSplashWarmupSafetyTimerId);
+  hidden_warmup_active_ = false;
+  const LONG_PTR ex_style = ::GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+  if ((ex_style & WS_EX_LAYERED) != 0) {
+    ::SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+    ::SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex_style & ~WS_EX_LAYERED);
+    ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+  }
+}
+
+void FlutterWindow::RevealSplashWindow() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) {
+    return;
+  }
+  ClearWarmupLayeredState();
+  window_shown_ = true;
+
+  if (::IsWindowVisible(hwnd) == FALSE) {
+    ::ShowWindow(hwnd, SW_SHOW);
+  }
+  UpdateWindowRegion();
+  ::SetForegroundWindow(hwnd);
+  ::SetActiveWindow(hwnd);
+  if (flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+}
+
 void FlutterWindow::RestoreAndFocusWindow() {
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) return;
+  if (hidden_warmup_active_) {
+    RevealSplashWindow();
+  }
   if (window_mode_ != AzadiWindowMode::kMainWindow) {
     ApplyWindowMode(AzadiWindowMode::kMainWindow);
   }
@@ -506,6 +568,7 @@ void FlutterWindow::NotifyWindowMaximizedChanged() {
 void FlutterWindow::HideWindowToTray() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
+    ClearWarmupLayeredState();
     if (window_mode_ == AzadiWindowMode::kTrayPopover) {
       last_popover_hidden_tick_ = ::GetTickCount64();
     }
@@ -571,6 +634,7 @@ bool FlutterWindow::SetLaunchOnStartup(bool enabled) const {
 void FlutterWindow::OnDestroy() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
+    ::KillTimer(hwnd, kSplashWarmupSafetyTimerId);
     ::RemovePropW(hwnd, kMainWindowProp);
   }
   window_channel_.reset();
@@ -679,6 +743,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         const double scale = dpi / 96.0;
         mmi->ptMinTrackSize.x = static_cast<LONG>(std::lround(960 * scale));
         mmi->ptMinTrackSize.y = static_cast<LONG>(std::lround(640 * scale));
+        return 0;
+      }
+      break;
+
+    case WM_TIMER:
+      if (wparam == kSplashWarmupSafetyTimerId) {
+        RevealSplashWindow();
         return 0;
       }
       break;

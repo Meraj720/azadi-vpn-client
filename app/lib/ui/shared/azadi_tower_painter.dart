@@ -363,6 +363,39 @@ abstract final class AzadiTowerRenderer {
     canvas.save();
     canvas.clipRRect(AzadiTowerVector.outerSquircle);
 
+    paintSkyBackground(canvas, p, frame.glowOpacity);
+    paintTunnelAndHorizon(canvas, frame);
+
+    // 4. Azadi Monument (supports springLock scale & appleShake offsetX)
+    canvas.save();
+    canvas.translate(frame.monumentOffsetX, 0);
+    if ((frame.monumentScale - 1.0).abs() > 0.0001) {
+      canvas.translate(256, 245.5);
+      canvas.scale(frame.monumentScale, frame.monumentScale);
+      canvas.translate(-256, -245.5);
+    }
+
+    paintMonumentStaticShell(canvas, p);
+    paintWingPulse(canvas, frame);
+    paintMonumentVaultAndMarble(canvas, p);
+    paintCrownAndRibs(canvas, frame);
+
+    canvas.restore(); // monument
+    canvas.restore(); // outerSquircle clip
+
+    // 5. Base rim & 6. Border comets
+    paintRim(canvas, frame);
+    paintBorderComets(canvas, frame);
+
+    canvas.restore();
+  }
+
+  /// Paints the static Hero Sky squircle gradient + ambient radial glow (`512x512` space).
+  static void paintSkyBackground(
+    Canvas canvas,
+    AzadiTowerPalette p,
+    double glowOpacity,
+  ) {
     final skyPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment(-0.76, -1.0),
@@ -376,26 +409,28 @@ abstract final class AzadiTowerRenderer {
       ).createShader(const Rect.fromLTWH(0, 0, 512, 512));
     canvas.drawRect(const Rect.fromLTWH(0, 0, 512, 512), skyPaint);
 
-    if (frame.glowOpacity > 0.001) {
+    if (glowOpacity > 0.001) {
       final glowPaint = Paint()
         ..shader = RadialGradient(
           center: const Alignment(0.0, 0.36),
           radius: 1.04,
           stops: const [0.0, 0.55, 1.0],
           colors: [
-            p.glow1.withValues(alpha: 0.42 * frame.glowOpacity),
-            p.glow2.withValues(alpha: 0.16 * frame.glowOpacity),
+            p.glow1.withValues(alpha: 0.42 * glowOpacity),
+            p.glow2.withValues(alpha: 0.16 * glowOpacity),
             const Color(0x00090E1C),
           ],
         ).createShader(const Rect.fromLTWH(0, 0, 512, 512));
       canvas.drawRect(const Rect.fromLTWH(0, 0, 512, 512), glowPaint);
     }
+  }
 
-    // 2. 6-step perspective tunnel
+  /// Paints the 6-step perspective tunnel, rails, and horizon light bar (`512x512` space).
+  static void paintTunnelAndHorizon(Canvas canvas, AzadiTowerFrame frame) {
+    final p = frame.palette;
     canvas.save();
     canvas.clipPath(AzadiTowerVector.tunnelClip);
 
-    // Step 1 (mouth gradient)
     _drawScaledTunnelStep(
       canvas,
       AzadiTowerVector.tunnelSteps[0],
@@ -438,7 +473,6 @@ abstract final class AzadiTowerRenderer {
       );
     }
 
-    // Floor glow + rail highlights
     final floorPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -468,7 +502,6 @@ abstract final class AzadiTowerRenderer {
     );
     canvas.restore(); // tunnelClip
 
-    // 3. Horizon light reflection
     if (frame.horizonOpacity > 0.001) {
       canvas.save();
       canvas.translate(256, 418.5);
@@ -488,17 +521,10 @@ abstract final class AzadiTowerRenderer {
       canvas.drawRRect(AzadiTowerVector.horizonRect, horizonPaint);
       canvas.restore();
     }
+  }
 
-    // 4. Azadi Monument (supports springLock scale & appleShake offsetX)
-    canvas.save();
-    canvas.translate(frame.monumentOffsetX, 0);
-    if ((frame.monumentScale - 1.0).abs() > 0.0001) {
-      canvas.translate(256, 245.5);
-      canvas.scale(frame.monumentScale, frame.monumentScale);
-      canvas.translate(-256, -245.5);
-    }
-
-    // Side wings
+  /// Paints the static side wings and accents (`512x512` space).
+  static void paintMonumentStaticShell(Canvas canvas, AzadiTowerPalette p) {
     final sideWingPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -512,12 +538,15 @@ abstract final class AzadiTowerRenderer {
     for (final rect in AzadiTowerVector.wingAccents) {
       canvas.drawRRect(rect, sideAccentPaint);
     }
+  }
 
+  static void paintWingPulse(Canvas canvas, AzadiTowerFrame frame) {
     if (frame.wingPulseOpacity > 0.001 &&
         frame.wingPulseStart != null &&
         frame.wingPulseEnd != null) {
       final wingPulsePaint = Paint()
-        ..color = p.pulseColor.withValues(alpha: frame.wingPulseOpacity)
+        ..color = frame.palette.pulseColor
+            .withValues(alpha: frame.wingPulseOpacity)
         ..strokeWidth = 3.4
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
@@ -531,8 +560,10 @@ abstract final class AzadiTowerRenderer {
         );
       }
     }
+  }
 
-    // Muqarnas Vault Ceiling
+  /// Paints the static Muqarnas vault ceiling and cream marble front body (`512x512`).
+  static void paintMonumentVaultAndMarble(Canvas canvas, AzadiTowerPalette p) {
     canvas.save();
     canvas.clipPath(AzadiTowerVector.vaultClip);
     final vaultPaint = Paint()
@@ -558,7 +589,6 @@ abstract final class AzadiTowerRenderer {
     }
     canvas.restore(); // vaultClip
 
-    // Front marble body
     final marblePaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -567,8 +597,11 @@ abstract final class AzadiTowerRenderer {
         colors: [p.marble1, p.marble2, p.marble3],
       ).createShader(const Rect.fromLTWH(68, 82, 376, 326));
     canvas.drawPath(AzadiTowerVector.frontBody, marblePaint);
+  }
 
-    // 5 Crown Windows
+  /// Paints the 5 crown windows and animated/pulsing leg ribs (`512x512`).
+  static void paintCrownAndRibs(Canvas canvas, AzadiTowerFrame frame) {
+    final p = frame.palette;
     for (var i = 0; i < AzadiTowerVector.crownWindows.length; i++) {
       final b = frame.crownBrightness[i];
       final op = frame.crownOpacities[i];
@@ -586,7 +619,6 @@ abstract final class AzadiTowerRenderer {
       canvas.drawPath(AzadiTowerVector.crownWindows[i], crownPaint);
     }
 
-    // Leg Ribs + progressive draw (Splash) / climb pulse (Connecting & Connected)
     canvas.save();
     canvas.clipPath(AzadiTowerVector.frontBody);
     final baseRibPaint = Paint()
@@ -638,11 +670,11 @@ abstract final class AzadiTowerRenderer {
       }
     }
     canvas.restore(); // frontBody clip
+  }
 
-    canvas.restore(); // monument
-    canvas.restore(); // outerSquircle clip
-
-    // 5. Base rim
+  /// Paints the static outer Squircle rim (`512x512` space).
+  static void paintRim(Canvas canvas, AzadiTowerFrame frame) {
+    final p = frame.palette;
     final rimColor = frame.rimOverrideColor ?? p.rim;
     final rimAlpha = frame.rimOverrideOpacity ?? p.rimOpacity;
     canvas.drawRRect(
@@ -652,7 +684,9 @@ abstract final class AzadiTowerRenderer {
         ..strokeWidth = 2.5
         ..style = PaintingStyle.stroke,
     );
+  }
 
+  static void paintBorderComets(Canvas canvas, AzadiTowerFrame frame) {
     // 6. Dual orbiting border comets (CONNECTING)
     if (frame.comet1Start != null) {
       drawWrappedPathSegment(
@@ -700,8 +734,6 @@ abstract final class AzadiTowerRenderer {
         );
       }
     }
-
-    canvas.restore(); // canvas 512x512 scale
   }
 
   static void _drawScaledTunnelStep(
@@ -778,12 +810,16 @@ class AzadiWordmarkPainter extends CustomPainter {
     this.waveOpacities = const [1.0, 1.0, 1.0],
     this.waveOffsetsX = const [0.0, 0.0, 0.0],
     this.waveBrightness = const [1.0, 1.0, 1.0],
+    this.drawLetters = true,
+    this.drawWaves = true,
   });
 
   final bool isLight;
   final List<double> waveOpacities;
   final List<double> waveOffsetsX;
   final List<double> waveBrightness;
+  final bool drawLetters;
+  final bool drawWaves;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -791,124 +827,133 @@ class AzadiWordmarkPainter extends CustomPainter {
     canvas.scale(size.width / 612.0, size.height / 96.0);
     canvas.translate(4.0, -72.0);
 
-    final bodyPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: isLight ? const [0.0, 1.0] : const [0.0, 0.52, 1.0],
-        colors: isLight
-            ? const [Color(0xFF111C35), Color(0xFF090E1C)]
-            : const [
-                Color(0xFFFFFFFF),
-                Color(0xFFFCF9F4),
-                Color(0xFFF2EAE0),
-              ],
-      ).createShader(const Rect.fromLTWH(0, 75, 400, 87));
+    if (drawLetters) {
+      final bodyPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: isLight ? const [0.0, 1.0] : const [0.0, 0.52, 1.0],
+          colors: isLight
+              ? const [Color(0xFF111C35), Color(0xFF090E1C)]
+              : const [
+                  Color(0xFFFFFFFF),
+                  Color(0xFFFCF9F4),
+                  Color(0xFFF2EAE0),
+                ],
+        ).createShader(const Rect.fromLTWH(0, 75, 400, 87));
 
-    final crownPaint = isLight
-        ? (Paint()..color = const Color(0xFF2DD4BF))
-        : (Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.52, 1.0],
-            colors: [
-              Color(0xFF0D9488),
-              Color(0xFF0F766E),
-              Color(0xFF0B5F66),
-            ],
-          ).createShader(const Rect.fromLTWH(0, 80, 300, 35)));
-
-    final diamondPaint =
-        isLight ? (Paint()..color = const Color(0xFF14B8A6)) : crownPaint;
-
-    final keyPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.52, 1.0],
-        colors: isLight
-            ? const [
-                Color(0xFF5EEAD4),
-                Color(0xFF2DD4BF),
-                Color(0xFF14B8A6),
-              ]
-            : const [
-                Color(0xFF0F766E),
-                Color(0xFF0B5F66),
-                Color(0xFF07444E),
-              ],
-      ).createShader(const Rect.fromLTWH(349, 86, 30, 64));
-
-    final vpnPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.52, 1.0],
-        colors: isLight
-            ? const [
+      final crownPaint = isLight
+          ? (Paint()..color = const Color(0xFF2DD4BF))
+          : (Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.0, 0.52, 1.0],
+              colors: [
                 Color(0xFF0D9488),
                 Color(0xFF0F766E),
                 Color(0xFF0B5F66),
-              ]
-            : const [
-                Color(0xFF5EEAD4),
-                Color(0xFF2DD4BF),
-                Color(0xFF14B8A6),
               ],
-      ).createShader(const Rect.fromLTWH(419, 78, 190, 86));
+            ).createShader(const Rect.fromLTWH(0, 80, 300, 35)));
 
-    // A Z A D I
-    canvas.drawPath(AzadiWordmarkVector.a1Body, bodyPaint);
-    canvas.drawPath(AzadiWordmarkVector.a2Body, bodyPaint);
-    for (final arch in AzadiWordmarkVector.aArches) {
-      canvas.drawPath(arch, crownPaint);
+      final diamondPaint =
+          isLight ? (Paint()..color = const Color(0xFF14B8A6)) : crownPaint;
+
+      final keyPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.52, 1.0],
+          colors: isLight
+              ? const [
+                  Color(0xFF5EEAD4),
+                  Color(0xFF2DD4BF),
+                  Color(0xFF14B8A6),
+                ]
+              : const [
+                  Color(0xFF0F766E),
+                  Color(0xFF0B5F66),
+                  Color(0xFF07444E),
+                ],
+        ).createShader(const Rect.fromLTWH(349, 86, 30, 64));
+
+      final vpnPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.52, 1.0],
+          colors: isLight
+              ? const [
+                  Color(0xFF0D9488),
+                  Color(0xFF0F766E),
+                  Color(0xFF0B5F66),
+                ]
+              : const [
+                  Color(0xFF5EEAD4),
+                  Color(0xFF2DD4BF),
+                  Color(0xFF14B8A6),
+                ],
+        ).createShader(const Rect.fromLTWH(419, 78, 190, 86));
+
+      // A Z A D I
+      canvas.drawPath(AzadiWordmarkVector.a1Body, bodyPaint);
+      canvas.drawPath(AzadiWordmarkVector.a2Body, bodyPaint);
+      for (final arch in AzadiWordmarkVector.aArches) {
+        canvas.drawPath(arch, crownPaint);
+      }
+      for (final diamond in AzadiWordmarkVector.aDiamonds) {
+        canvas.drawPath(diamond, diamondPaint);
+      }
+      canvas.drawPath(AzadiWordmarkVector.letterZ, bodyPaint);
+      canvas.drawPath(AzadiWordmarkVector.letterD, bodyPaint);
+      canvas.drawPath(AzadiWordmarkVector.letterIBody, bodyPaint);
+      canvas.drawPath(AzadiWordmarkVector.letterIKey, keyPaint);
+
+      // VPN
+      canvas.drawPath(AzadiWordmarkVector.letterV, vpnPaint);
+      canvas.drawPath(AzadiWordmarkVector.letterP, vpnPaint);
+      canvas.drawPath(AzadiWordmarkVector.letterN, vpnPaint);
     }
-    for (final diamond in AzadiWordmarkVector.aDiamonds) {
-      canvas.drawPath(diamond, diamondPaint);
+
+    if (drawWaves) {
+      // 3 Signal waves
+      final waveColors = isLight
+          ? const [Color(0xFF0B5F66), Color(0xFF0D9488), Color(0xFF2DD4BF)]
+          : const [Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0D7B7D)];
+      const waveWidths = <double>[3.4, 2.7, 2.0];
+
+      for (var i = 0; i < 3; i++) {
+        final op = waveOpacities[i].clamp(0.0, 1.0);
+        if (op <= 0.001) continue;
+        canvas.save();
+        canvas.translate(waveOffsetsX[i], 0);
+        final color = AzadiTowerRenderer.adjustBrightness(
+          waveColors[i],
+          waveBrightness[i],
+        ).withValues(alpha: op);
+        canvas.drawPath(
+          AzadiWordmarkVector.signalWaves[i],
+          Paint()
+            ..color = color
+            ..strokeWidth = waveWidths[i]
+            ..strokeCap = StrokeCap.round
+            ..style = PaintingStyle.stroke,
+        );
+        canvas.restore();
+      }
     }
-    canvas.drawPath(AzadiWordmarkVector.letterZ, bodyPaint);
-    canvas.drawPath(AzadiWordmarkVector.letterD, bodyPaint);
-    canvas.drawPath(AzadiWordmarkVector.letterIBody, bodyPaint);
-    canvas.drawPath(AzadiWordmarkVector.letterIKey, keyPaint);
-
-    // 3 Signal waves
-    final waveColors = isLight
-        ? const [Color(0xFF0B5F66), Color(0xFF0D9488), Color(0xFF2DD4BF)]
-        : const [Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0D7B7D)];
-    const waveWidths = <double>[3.4, 2.7, 2.0];
-
-    for (var i = 0; i < 3; i++) {
-      final op = waveOpacities[i].clamp(0.0, 1.0);
-      if (op <= 0.001) continue;
-      canvas.save();
-      canvas.translate(waveOffsetsX[i], 0);
-      final color = AzadiTowerRenderer.adjustBrightness(
-        waveColors[i],
-        waveBrightness[i],
-      ).withValues(alpha: op);
-      canvas.drawPath(
-        AzadiWordmarkVector.signalWaves[i],
-        Paint()
-          ..color = color
-          ..strokeWidth = waveWidths[i]
-          ..strokeCap = StrokeCap.round
-          ..style = PaintingStyle.stroke,
-      );
-      canvas.restore();
-    }
-
-    // VPN
-    canvas.drawPath(AzadiWordmarkVector.letterV, vpnPaint);
-    canvas.drawPath(AzadiWordmarkVector.letterP, vpnPaint);
-    canvas.drawPath(AzadiWordmarkVector.letterN, vpnPaint);
 
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant AzadiWordmarkPainter oldDelegate) {
-    if (oldDelegate.isLight != isLight) return true;
+    if (oldDelegate.isLight != isLight ||
+        oldDelegate.drawLetters != drawLetters ||
+        oldDelegate.drawWaves != drawWaves) {
+      return true;
+    }
+    if (!drawWaves) return false;
     for (var i = 0; i < 3; i++) {
       if (oldDelegate.waveOpacities[i] != waveOpacities[i] ||
           oldDelegate.waveOffsetsX[i] != waveOffsetsX[i] ||

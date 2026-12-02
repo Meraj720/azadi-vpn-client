@@ -196,6 +196,15 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
+                  // Soft 8-stop circular RadialGradient breathing aura (340–360px)
+                  // cached inside RepaintBoundary and animated via GPU scale/opacity.
+                  _CircularBreathingAura(
+                    status: widget.status,
+                    isLight: isLight,
+                    stageSize: stageRadius,
+                    reduceMotion: _reduceMotion,
+                    loopClock: _loopClock,
+                  ),
                   AnimatedBuilder(
                     animation: Listenable.merge(<Listenable>[
                       _loopClock,
@@ -294,10 +303,7 @@ class _ConnectStagePainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final stageScale = size.width / 310.0;
 
-    // 1. Exterior atmospheric blur aura (`ext-aura`)
-    _paintExteriorAura(canvas, size, stageScale);
-
-    // 2. Exterior Squircle concentric halo, ripples & shockwaves (`ext-rings-svg`)
+    // 1. Exterior Squircle concentric halo, ripples & shockwaves (`ext-rings-svg`)
     canvas.save();
     canvas.scale(stageScale, stageScale);
     _paintExteriorRings(canvas);
@@ -352,82 +358,6 @@ class _ConnectStagePainter extends CustomPainter {
       _buildTowerFrame(),
     );
     canvas.restore();
-  }
-
-  void _paintExteriorAura(Canvas canvas, Size size, double stageScale) {
-    final center = Offset(size.width / 2, size.height / 2);
-    // Balanced, understated Stitch `.ext-aura` halo: 280–320px on hero stages
-    // (`inset: -42px` on 224px = ~308px), soft 0.14–0.26 atmospheric depth
-    // without harsh neon hotspots.
-    final double baseDiameter = size.width >= 160.0
-        ? (308.0 * (size.width / 224.0)).clamp(280.0, 320.0)
-        : size.width * 1.48;
-
-    final double auraScale;
-    final double auraOpacity;
-    final double peakAlpha;
-    final Color coreColor;
-    final Color midColor;
-    final Color outerColor;
-
-    switch (status) {
-      case VpnConnectionStatus.idle:
-        final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 5.5);
-        auraScale = lerpDouble(0.96, 1.06, wave)!;
-        auraOpacity = lerpDouble(0.48, 0.78, wave)!;
-        peakAlpha = (isLight ? 0.16 : 0.22) * auraOpacity; // max ~0.17 dark / 0.12 light
-        coreColor = const Color(0xFF334E82);
-        midColor = const Color(0xFF1A294B);
-        outerColor = const Color(0xFF1A294B);
-      case VpnConnectionStatus.connecting:
-        final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 1.8);
-        auraScale = lerpDouble(0.95, 1.10, wave)!;
-        auraOpacity = lerpDouble(0.52, 0.90, wave)!;
-        peakAlpha = (isLight ? 0.20 : 0.28) * auraOpacity; // max ~0.25 dark / 0.18 light
-        coreColor = const Color(0xFFF59E0B);
-        midColor = const Color(0xFFB45309);
-        outerColor = const Color(0xFFB45309);
-      case VpnConnectionStatus.connected:
-        final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 4.2);
-        auraScale = lerpDouble(0.96, 1.06, wave)!;
-        auraOpacity = lerpDouble(0.50, 0.84, wave)!;
-        peakAlpha = (isLight ? 0.18 : 0.26) * auraOpacity; // max ~0.22 dark / 0.15 light
-        coreColor =
-            isLight ? const Color(0xFF0F766E) : const Color(0xFF2DD4BF);
-        midColor = const Color(0xFF10B981);
-        outerColor = const Color(0xFF10B981);
-      case VpnConnectionStatus.error:
-        final wave = reduceMotion ? 0.45 : _sine01(elapsedSec, 1.8);
-        auraScale = lerpDouble(0.96, 1.08, wave)!;
-        auraOpacity = lerpDouble(0.45, 0.82, wave)!;
-        peakAlpha = (isLight ? 0.20 : 0.28) * auraOpacity; // max ~0.23 dark / 0.16 light
-        coreColor = const Color(0xFFEF4444);
-        midColor = const Color(0xFF991B1B);
-        outerColor = const Color(0xFF991B1B);
-    }
-
-    // Smooth atmospheric falloff without MaskFilter.blur shaders or neon glow.
-    const stops = <double>[0.0, 0.36, 0.58, 0.78, 0.92, 1.0];
-    final colors = <Color>[
-      coreColor.withValues(alpha: (peakAlpha * 1.0).clamp(0.0, 1.0)),
-      coreColor.withValues(alpha: (peakAlpha * 0.78).clamp(0.0, 1.0)),
-      midColor.withValues(alpha: (peakAlpha * 0.42).clamp(0.0, 1.0)),
-      outerColor.withValues(alpha: (peakAlpha * 0.16).clamp(0.0, 1.0)),
-      outerColor.withValues(alpha: (peakAlpha * 0.04).clamp(0.0, 1.0)),
-      const Color(0x00000000),
-    ];
-
-    final radius = (baseDiameter * 0.5) * auraScale;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = RadialGradient(
-          stops: stops,
-          colors: colors,
-        ).createShader(rect),
-    );
   }
 
   void _paintExteriorRings(Canvas canvas) {
@@ -881,4 +811,141 @@ class _ConnectStagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ConnectStagePainter oldDelegate) => true;
+}
+
+class _CircularBreathingAura extends StatelessWidget {
+  const _CircularBreathingAura({
+    required this.status,
+    required this.isLight,
+    required this.stageSize,
+    required this.reduceMotion,
+    required this.loopClock,
+  });
+
+  final VpnConnectionStatus status;
+  final bool isLight;
+  final double stageSize;
+  final bool reduceMotion;
+  final AnimationController loopClock;
+
+  static double _sine01(double elapsedSec, double periodSec) {
+    final rad = (elapsedSec / periodSec) * math.pi * 2.0 - math.pi / 2.0;
+    return (math.sin(rad) + 1.0) * 0.5;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 340px–360px circular glow footprint on standard desktop stage (224px -> 350px)
+    // tapering cleanly to true transparent 0.0 without visible edge rings.
+    final double auraDiameter = stageSize >= 160.0
+        ? (350.0 * (stageSize / 224.0)).clamp(340.0, 360.0)
+        : stageSize * 1.56;
+
+    final (coreColor, midColor, outerColor) = switch (status) {
+      VpnConnectionStatus.idle => (
+          isLight ? const Color(0xFF2B549C) : const Color(0xFF3B66B0),
+          isLight ? const Color(0xFF1E3A6D) : const Color(0xFF23427A),
+          const Color(0xFF1A294B),
+        ),
+      VpnConnectionStatus.connecting => (
+          const Color(0xFFF59E0B),
+          const Color(0xFFD97706),
+          const Color(0xFFB45309),
+        ),
+      VpnConnectionStatus.connected => (
+          isLight ? const Color(0xFF0F766E) : const Color(0xFF2DD4BF),
+          const Color(0xFF14B8A6),
+          const Color(0xFF0D9488),
+        ),
+      VpnConnectionStatus.error => (
+          const Color(0xFFEF4444),
+          const Color(0xFFDC2626),
+          const Color(0xFF991B1B),
+        ),
+    };
+
+    // 8-stop smooth Gaussian/exponential falloff reaching exact 0.0 alpha at 1.0.
+    final Widget staticAuraDisc = RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            stops: const [0.0, 0.22, 0.36, 0.50, 0.64, 0.78, 0.90, 1.0],
+            colors: [
+              coreColor,
+              coreColor.withValues(alpha: 0.88),
+              midColor.withValues(alpha: 0.66),
+              midColor.withValues(alpha: 0.42),
+              outerColor.withValues(alpha: 0.22),
+              outerColor.withValues(alpha: 0.09),
+              outerColor.withValues(alpha: 0.02),
+              const Color(0x00000000),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return OverflowBox(
+      maxWidth: auraDiameter * 1.15,
+      maxHeight: auraDiameter * 1.15,
+      child: SizedBox.square(
+        dimension: auraDiameter,
+        child: AnimatedBuilder(
+          animation: loopClock,
+          builder: (context, child) {
+            final elapsedSec =
+                (loopClock.lastElapsedDuration?.inMicroseconds ?? 0) /
+                    1000000.0;
+            final double scale;
+            final double opacity;
+
+            switch (status) {
+              case VpnConnectionStatus.idle:
+                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 5.5);
+                scale = lerpDouble(0.96, 1.05, wave)!;
+                opacity = lerpDouble(
+                  isLight ? 0.19 : 0.24,
+                  isLight ? 0.26 : 0.30,
+                  wave,
+                )!;
+              case VpnConnectionStatus.connecting:
+                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 1.8);
+                scale = lerpDouble(0.95, 1.09, wave)!;
+                opacity = lerpDouble(
+                  isLight ? 0.22 : 0.25,
+                  isLight ? 0.30 : 0.34,
+                  wave,
+                )!;
+              case VpnConnectionStatus.connected:
+                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 4.2);
+                scale = lerpDouble(0.96, 1.06, wave)!;
+                opacity = lerpDouble(
+                  isLight ? 0.21 : 0.25,
+                  isLight ? 0.29 : 0.33,
+                  wave,
+                )!;
+              case VpnConnectionStatus.error:
+                final wave = reduceMotion ? 0.45 : _sine01(elapsedSec, 1.8);
+                scale = lerpDouble(0.96, 1.08, wave)!;
+                opacity = lerpDouble(
+                  isLight ? 0.21 : 0.25,
+                  isLight ? 0.30 : 0.34,
+                  wave,
+                )!;
+            }
+
+            return Transform.scale(
+              scale: scale,
+              child: Opacity(
+                opacity: opacity,
+                child: child,
+              ),
+            );
+          },
+          child: staticAuraDisc,
+        ),
+      ),
+    );
+  }
 }

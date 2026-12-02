@@ -213,7 +213,7 @@ The primary Connect button embeds the live animated Azadi Tower SVG with exterio
 | **Connected (Protected)** | Persian Turquoise tunnel (`#07444E` \-\> `#ECFEFF`) | Spring-lock monument settle (`0.6s`), turquoise border lock-in seal (`0.72s`), one-shot confirmation shockwave (`0.9s`), calm breathing halo (`4.2s`) |
 | **Error / Kill Switch** | Crimson tunnel (`#4C0E18` \-\> `#FEE2E2`) | Horizontal tactile shake (`0.48s`), one-shot red error shockwave (`0.75s`), pulsing dashed red alert ring & heartbeat (`1.8s`) |
 
-* **Finalized Button Geometry (Locked):** `Squircle` (`rx="112"` on `512×512` viewBox, 100% tower scale, matching `azadi-vpn-icon.svg` for seamless brand continuity). Do NOT implement the Circle variant from the comparison studio.  
+* **Finalized Button Geometry & Circular Aura (Locked):** `Squircle` (`rx="112"` on `512×512` viewBox, 100% tower scale, matching `azadi-vpn-icon.svg` for seamless brand continuity). Do NOT implement the Circle button variant from the comparison studio. Behind the button, render an unclipped **circular soft `RadialGradient` aura** (`340px–360px` diameter on desktop hero stages, 8 Gaussian stops fading monotonically to `0.0` at the outer edge with zero `MaskFilter.blur`, cached inside `RepaintBoundary` and animated on GPU via `Transform.scale` + `Opacity` in `0.24–0.34` Dark / calibrated Light across `IDLE` `5.5s`, `CONNECTING` `1.8s`, `CONNECTED` `4.2s`, and `ERROR` `1.8s`).  
 * **Reduced Motion Accessibility:** Honor OS `prefers-reduced-motion: reduce` by collapsing continuous animations to instant, calm color/state transitions.
 
 # **9\. Official Splash Screen Specification (`assets/azadi-splash-studio.html`)**
@@ -225,9 +225,10 @@ Both Android and Windows MUST implement the locked **1.7s (`1700ms`) Portal Awak
   * `windowSplashScreenAnimatedIcon`: Animated Azadi Tower Squircle within Android 12+ `288dp` safe circle  
   * `windowSplashScreenBrandingImage`: `azadi-wordmark-dark.svg` / `azadi-wordmark-light.svg` (`200×80dp` branding zone)  
   * `windowSplashScreenAnimationDuration`: `1700`  
-* **Windows 11 (Fluent Design 2):**  
-  * **Default Mode (`in-window-seamless`):** Full-window seamless boot (`960×640`, `16px` radius) transitioning smoothly into the Home screen.  
+* **Windows 11 / Windows 10 (Desktop Runner):**  
+  * **Default Mode (`in-window-seamless`):** Full-window seamless boot (`1140×740` default, `960×640` minimum, `#090E1C` native backing brush) transitioning smoothly into the Home screen.  
   * **User-Selectable Mode (`floating-card`):** Compact floating splash (`460×312`, `22px` radius) selectable in Settings (`appearance.windowsSplashMode`).  
+  * **Invisible GPU Warm-up (`WS_EX_LAYERED` + `LWA_ALPHA = 0`):** Cold launch renders invisibly on GPU (`1800ms` Win32 safety deadline with clean `KillTimer` across all 4 startup modes) while caching static tower/wordmark `RepaintBoundary` layers, registering `IRANYekan`/`Inter` fonts, preloading `azadi-splash.wav`, revealing cleanly (`LWA_ALPHA = 255`, stripping `WS_EX_LAYERED`), and settling 3 calm DWM frames before starting audio + `1700ms` motion together.  
 * **Reduced Motion:** Collapse continuous animation to a calm `150ms` static fade when `prefers-reduced-motion` is enabled.
 
 # **10\. Sonic Identity & Sound System (`assets/azadi-sound-studio.html`)**
@@ -243,12 +244,15 @@ Azadi VPN uses a cohesive **6-sound harmonic suite** (`D Major 9 / Lydian` palet
 | `notification` | `azadi-notification.wav` | `0.62s` | In-app / OS toast & update alerts |
 | `tap` | `azadi-tap.wav` | `0.12s` | Subtle UI toggle & server switch micro-interaction |
 
-## **10.1 Mandatory Audio UX & Settings Rules**
+## **10.1 Mandatory Audio UX & Default Appearance Rules**
 
+* **Fresh First-Launch Defaults (Windows & Android):**  
+  * `appearance.themeMode`: **`ThemeMode.system`** (automatically follows OS Dark / Light theme while preserving full Dark/Light switcher in Settings).  
+  * `appearance.localeCode`: **`en`** (English LTR by default, switchable anytime to `fa` RTL with Persian digits).  
 * **User Audio Controls in Settings:** Expose clear toggles so users can enable/mute sounds at any time:  
-  1. `audio.connectionAndAlerts` (default: `true`) — Connection, disconnection, error, and notification sounds.  
-  2. `audio.splashChime` (default: `false`) — Startup splash chime.  
-  3. `audio.tactileClicks` (default: `true`) — Subtle UI toggle/switch clicks.  
+  1. `audio.connectionAndAlerts` (default: **`true`**) — Connection, disconnection, error, and notification sounds.  
+  2. `audio.splashChime` (default: **`true`**) — Startup splash chime synced with the 1.7s Portal Awakening animation.  
+  3. `audio.tactileClicks` (default: **`false`**) — Subtle UI toggle/switch clicks.  
 * **Zero Interruption:** On Android, use `SoundPool` with `AUDIOFOCUS_NONE` so background music/podcasts are NEVER paused. On both Android and Windows, strictly respect OS Silent / Do Not Disturb / Focus Assist modes.
 
 # **11\. Android Mobile UI/UX Layouts (`assets/ui-layouts/android/`)**
@@ -274,19 +278,20 @@ The Stitch HTML files are the visual source of truth for spacing, card geometry,
 
 # **12\. Windows Desktop UI/UX Layouts (`assets/ui-layouts/windows/`)**
 
-Finalized interactive HTML/CSS prototypes exported from Google Stitch cover all **6 desktop views** (`Home`, `Servers`, `Settings`, `Logs`, `About`, and `System Tray Popover`) across **both languages** (`EN` LTR & `FA` RTL with Persian digits) and **both themes** (`Dark` & `Light`) — **24 screens total**:
+Finalized interactive HTML/CSS prototypes exported from Google Stitch cover all **7 desktop views & modals** (`Home`, `Servers`, `Settings`, `Logs`, `About`, `System Tray Popover`, and `Close Confirmation Modal`) across **both languages** (`EN` LTR & `FA` RTL with Persian digits) and **both themes** (`Dark` & `Light`) — **28 screens total**:
 
 | Theme | Folder Path | Included Screens (EN & FA) |
 | :---- | :---- | :---- |
-| **Dark Theme (Default)** | `assets/ui-layouts/windows/dark/` | `azadi_vpn_home_desktop_{en,fa}.html`, `azadi_vpn_servers_desktop_{en,fa}.html`, `azadi_vpn_settings_desktop_{en,fa}.html`, `azadi_vpn_logs_desktop_{en,fa}.html`, `azadi_vpn_about_desktop_{en,fa}.html`, `azadi_vpn_system_tray_popover_{en,fa}.html` |
-| **Light Theme (Marble)** | `assets/ui-layouts/windows/light/` | `azadi_vpn_home_desktop_{en,fa}_light.html`, `azadi_vpn_servers_desktop_{en,fa}_light.html`, `azadi_vpn_settings_desktop_{en,fa}_light.html`, `azadi_vpn_logs_desktop_{en,fa}_light.html`, `azadi_vpn_about_desktop_{en,fa}_light.html`, `azadi_vpn_system_tray_popover_{en,fa}_light.html` |
+| **Dark Theme (Default)** | `assets/ui-layouts/windows/dark/` | `azadi_vpn_home_desktop_{en,fa}.html`, `azadi_vpn_servers_desktop_{en,fa}.html`, `azadi_vpn_settings_desktop_{en,fa}.html`, `azadi_vpn_logs_desktop_{en,fa}.html`, `azadi_vpn_about_desktop_{en,fa}.html`, `azadi_vpn_system_tray_popover_{en,fa}.html`, `azadi_vpn_close_confirmation_modal_{en,fa}.html` |
+| **Light Theme (Marble)** | `assets/ui-layouts/windows/light/` | `azadi_vpn_home_desktop_{en,fa}_light.html`, `azadi_vpn_servers_desktop_{en,fa}_light.html`, `azadi_vpn_settings_desktop_{en,fa}_light.html`, `azadi_vpn_logs_desktop_{en,fa}_light.html`, `azadi_vpn_about_desktop_{en,fa}_light.html`, `azadi_vpn_system_tray_popover_{en,fa}_light.html`, `azadi_vpn_close_confirmation_modal_{en,fa}_light.html` |
 
 ## **12.1 Mandatory Stage 1 (v1.0) Alignment Rules for Desktop AI Agents**
 
 When translating the Windows Stitch HTML prototypes into Flutter Desktop for **Stage 1 v1.0**, AI Agents MUST apply these exact spec alignments:
 
-* **Core Engine & License Labels (**`Logs` & `About`): Replace prototype dummy strings (`Xray-core v24.11.21`, `MIT Open Source`, `v1.4.2`, `VLESS Reality`) with our real locked metadata: **Core Engine:** `sing-box + Aether 2.4.0 (Psiphon / Tor fallback)`, **License:** `AGPL-3.0 Open Source`, **Version:** `v1.0.0`, and live active Stage 1 transport (`Auto` / `Aether MASQUE` / `Psiphon` / `Tor`).  
-* **Sidebar `Routing` Item:** Because `Smart Route` is already on Home/Settings and per-app `Split Tunneling` is deferred to v1.1, either omit the standalone `Routing` sidebar link in v1.0 or route it directly to the Network/Routing section of Settings until v1.1 ships.  
-* **Home & System Tray Proxy Selector:** Keep `TUN` as the default mode, with `System Proxy` and `Local Proxy` cleanly supported via `sing-box`. Keep the **Donate** button (`official_links.donate`) and the `Free Plan / Pro coming soon` sidebar card intact. Reserve a top dismissible slot for **Admin Announcements** only (NO fixed ad banner; only Image Popup & Video Popup modals when enabled by admin).  
+* **Core Engine & License Labels (`Logs` & `About`):** Replace prototype dummy strings (`Xray-core v24.11.21`, `MIT Open Source`, `v1.4.2`, `VLESS Reality`) with our real locked metadata: **Core Engine:** `sing-box + Aether 2.4.0 (Psiphon / Tor fallback)`, **License:** `AGPL-3.0 Open Source`, **Version:** `v1.0.0`, and live active Stage 1 transport (`Auto` / `Aether MASQUE` / `Psiphon` / `Tor`).  
+* **Sidebar `Routing` Item & Exact Stitch Icons:** Because `Smart Route` is already on Home/Settings and per-app `Split Tunneling` is deferred to v1.1, omit the standalone `Routing` sidebar link in v1.0. Use exact Stitch `<svg>` contours for `Logs`, `About`, `Account`, and `Collapse` (RTL-mirrored in Persian), with `150ms` hover states and `SystemMouseCursors.click` across all interactive controls.  
+* **Home, Live Telemetry Units & System Tray Popover:** Keep `TUN` as the default mode, with `System Proxy` and `Local Proxy` cleanly supported via `sing-box`. Display real byte throughput units (**`KB/s`**, **`MB/s`**, **`GB/s`**) matching cumulative byte totals (NOT `Mbps` bits). Keep the **Donate** button (`official_links.donate`) and the `Free Plan / Pro coming soon` sidebar card intact. Reserve a top dismissible slot for **Admin Announcements** only (NO fixed ad banner; only Image Popup & Video Popup modals when enabled by admin). Dismiss the `372×560` Tray Popover cleanly on outside click via `WM_ACTIVATE(WA_INACTIVE)`.  
+* **Window Close Confirmation & `closeButtonBehavior` (`azadi_vpn_close_confirmation_modal_*`):** Persist `windows.closeButtonBehavior` (`askEveryTime` default, `minimizeToTray`, `quitCompletely`) in `Settings → General`. When `askEveryTime` is active, clicking the desktop `×` button opens the `448px` **Close Azadi VPN?** modal displaying live tunnel status & active Stage 1 node/transport (never `Frankfurt #04`), two radio cards (`Minimize to System Tray [Recommended]` vs `Quit Azadi VPN completely`), and the `"Remember my choice and don't ask again"` checkbox.  
 * **Local `Logs` Screen Privacy Guardrail:** Per `docs/05-security-privacy-threat-model.md`, keep logs strictly **in-memory, local-only, and scrubbed of user destination domains/IPs** (show only engine lifecycle, Wintun status, and sanitized events).  
-* **Settings Screen:** Keep `Launch on Startup`, `Skip Splash Screen` (plus `appearance.windowsSplashMode`: In-Window vs. Floating Card), expand `Sound Effects` into the 3 locked toggles from Section 10, include **Anonymous Diagnostics** (Zero-IP telemetry opt-out toggle), and keep `Custom` config import hidden behind `custom_configs_enabled: false` in v1.0.
+* **Settings Screen:** Keep `Launch on Startup`, `Skip Splash Screen` (plus `appearance.windowsSplashMode`: In-Window vs. Floating Card), `Close Button Behavior`, expand `Sound Effects` into the 3 locked toggles from Section 10, include **Anonymous Diagnostics** (Zero-IP telemetry opt-out toggle), and keep `Custom` config import hidden behind `custom_configs_enabled: false` in v1.0.

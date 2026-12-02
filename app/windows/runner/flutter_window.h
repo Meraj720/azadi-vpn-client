@@ -31,6 +31,9 @@ class FlutterWindow : public Win32Window {
   bool IsWindows11OrLater() const;
   void UpdateWindowRegion();
   void ApplyWindowMode(AzadiWindowMode mode);
+  void BeginHiddenGpuWarmup();
+  void ClearWarmupLayeredState();
+  void RevealSplashWindow();
   void RestoreAndFocusWindow();
   void HideWindowToTray();
   void NotifyTaskbarThemeIfChanged(bool force_emit);
@@ -48,6 +51,7 @@ class FlutterWindow : public Win32Window {
   AzadiWindowMode window_mode_ = AzadiWindowMode::kMainWindow;
   bool allow_quit_ = false;
   bool window_shown_ = false;
+  bool hidden_warmup_active_ = false;
   bool last_taskbar_light_ = false;
   ULONGLONG last_popover_shown_tick_ = 0;
   ULONGLONG last_popover_hidden_tick_ = 0;

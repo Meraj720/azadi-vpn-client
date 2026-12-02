@@ -88,13 +88,22 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     });
 
     if (!_showSplash) {
+      if (!widget.startedMinimized &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.windows) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            unawaited(windowBridge.revealSplashWindow());
+          }
+        });
+      }
       _startDeferredStartupServices();
       _triggerAutoConnectIfEnabled();
     } else {
       // Fallback safeguard so deferred services always run even if splash
       // handoff is interrupted in an automated harness.
       _deferredServicesTimer = Timer(
-        const Duration(milliseconds: 2400),
+        const Duration(milliseconds: 4500),
         _startDeferredStartupServices,
       );
     }

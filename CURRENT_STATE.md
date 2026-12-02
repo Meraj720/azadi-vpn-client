@@ -2,8 +2,8 @@
 
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
-* **Last Updated:** `2026-11-29`  
-* **Current Phase:** **M1–M6 Pushed (`9e09e76`) + Windows Desktop QA Polish & Close Modal Ready (Uncommitted per Owner QA Review)** — Next: Owner Live Desktop QA on Updated `azadi_vpn.exe`, Commit/Push Desktop Fixes, Then Android UI Fixes & Milestone 7 (M7)  
+* **Last Updated:** `2026-12-02`  
+* **Current Phase:** **M1–M6 + Windows Desktop Connection, UI Polish & GPU Warmup Splash Pushed (`origin/main`)** — Next: Android UI Polish & Milestone 7 (M7)  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -13,7 +13,7 @@
 | :---- | :---- | :---- |
 | `README.md` & `AGENTS.md` | **Approved** | Master index & mandatory AI coding constitution |
 | `docs/01-brand-identity.md` | **Approved** | `Azadi VPN`, `azadivpn.me`, `me.azadivpn.app`, EN/FA taglines & 13 slogans locked |
-| `docs/02-visual-identity.md` | **Approved (100% Complete)** | Icons, 8 Tray SVGs, Wordmarks, Lockups, Inter \+ IRANYekan, 5 HTML Studios, Android UI (12 Stitch HTML screens) & Windows UI (24 Stitch HTML screens incl. Tray Popover, Logs & About) — all locked. |
+| `docs/02-visual-identity.md` | **Approved (Synced 2026-11-29)** | Icons, 8 Tray SVGs, Wordmarks, Lockups, Inter \+ IRANYekan, 5 HTML Studios, Android UI (12 Stitch HTML screens), Windows UI (28 Stitch HTML screens incl. Close Modal), System/EN/Audio defaults, `KB/s`–`MB/s` units, & circular `340–360px` Aura — all synced. |
 | `docs/03-product-requirements.md` | **Approved** | Stage 1 MVP scope, 2 remote popup ad formats (off by default), announcements, optional/forced updates, Play Store rules |
 | `docs/04-tech-stack-architecture.md` | **Approved** | Flutter \+ Riverpod, `sing-box` \+ `Aether 2.4.0` \+ `Psiphon` \+ `Tor` (`Lyrebird`) \+ Emergency Rescue Nodes, Cloudflare Pages \+ Local Admin Tool \+ Zero-IP Worker |
 | `docs/05-security-privacy-threat-model.md` | **Approved** | Zero-Logs, DNS/IPv6 leak guard, Offline Ed25519 Dual-Key, Two-Repo GitHub boundary (`AGPL-3.0` public vs private ops) |

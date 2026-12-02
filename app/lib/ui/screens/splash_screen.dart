@@ -42,7 +42,22 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
   bool _reduceMotion = false;
   bool _started = false;
   bool _isHandingOff = false;
+  bool _settlingReveal = false;
+  double? _warmupOverrideMs;
+  int _warmupPumpNonce = 0;
   Timer? _reducedTimer;
+
+  Future<void> _pumpAndWaitFrame({required int timeoutMs}) async {
+    final frameDone = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!frameDone.isCompleted) frameDone.complete();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    await frameDone.future.timeout(
+      Duration(milliseconds: timeoutMs),
+      onTimeout: () {},
+    );
+  }
 
   static const Cubic _easeOutExpo = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Cubic _bootProgressCurve = Cubic(0.25, 0.85, 0.35, 1.0);
@@ -75,38 +90,55 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
       defaultTargetPlatform == TargetPlatform.windows &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
-  Future<void> _waitPostFrame({int timeoutMs = 120}) async {
-    final c = Completer<void>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!c.isCompleted) c.complete();
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-    await c.future.timeout(
-      Duration(milliseconds: timeoutMs),
-      onTimeout: () {},
-    );
-  }
-
   Future<void> _beginSequence() async {
     if (_isLiveDesktopWindow) {
       // Complete font registration, static vector metric caching, and Windows
-      // audio player/source warm-up before making the splash window visible.
+      // audio player/source warm-up while the HWND is layered at alpha=0.
       AzadiTowerVector.precomputeMetrics();
       await AzadiFontLoader.loadIfPresent();
       await ref.read(audioServiceProvider).preloadSplash();
       if (!mounted) return;
 
-      await _waitPostFrame(timeoutMs: 250);
-      if (!mounted) return;
       await ref.read(windowBridgeProvider).ensureWindowVisibleForSplash();
       if (!mounted) return;
 
-      // Wait for 3 consecutive calm frames via addPostFrameCallback so 60fps
-      // cadence is locked before launching sound + 1700ms motion simultaneously.
+      // Dedicated 1600ms GPU render warm-up ceiling while LWA_ALPHA=0 so
+      // Skia compiles gradients, signal waves, and font glyphs invisibly
+      // cleanly within Win32's 1800ms safety timeout.
+      final warmupClock = Stopwatch()..start();
+      for (final keyMs in const <double>[1650.0, 850.0, 0.0]) {
+        if (!mounted || warmupClock.elapsedMilliseconds >= 1450) break;
+        setState(() {
+          _warmupOverrideMs = keyMs == 0.0 ? null : keyMs;
+          _warmupPumpNonce++;
+        });
+        await _pumpAndWaitFrame(
+          timeoutMs: (1500 - warmupClock.elapsedMilliseconds).clamp(80, 900),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _warmupOverrideMs = null;
+        _settlingReveal = true;
+      });
+      await _pumpAndWaitFrame(timeoutMs: 120);
+      if (!mounted) return;
+
+      // Reveal HWND at alpha=255 and strip WS_EX_LAYERED, then wait 3 calm
+      // post-reveal frames (~48ms) so Windows DWM composition settles cleanly
+      // onto the hardware swapchain before launching sound + 1700ms motion.
+      await ref.read(windowBridgeProvider).revealSplashWindow();
+      if (!mounted) return;
       for (var i = 0; i < 3; i++) {
-        await _waitPostFrame(timeoutMs: 80);
+        if (mounted) {
+          setState(() => _warmupPumpNonce++);
+        }
+        await _pumpAndWaitFrame(timeoutMs: i == 0 ? 350 : 120);
         if (!mounted) return;
       }
+      setState(() => _settlingReveal = false);
+      await Future<void>.delayed(const Duration(milliseconds: 24));
+      if (!mounted) return;
     }
 
     final settings = ref.read(settingsProvider);
@@ -124,7 +156,7 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
       return;
     }
 
-    // Launch audio and the full 1700ms timeline together on the settled 60fps clock.
+    // Launch audio and the full 1700ms timeline together after DWM stabilization.
     ref.read(audioServiceProvider).playFireAndForget(
           AzadiSoundEffect.splash,
           settings: settings,
@@ -178,7 +210,10 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
     return AnimatedBuilder(
       animation: Listenable.merge(<Listenable>[_timeline, _handoff]),
       builder: (context, _) {
-        final ms = _timeline.value * 1700.0;
+        final ms = _warmupOverrideMs ??
+            (_settlingReveal
+                ? (_warmupPumpNonce.isOdd ? 0.001 : 0.0)
+                : _timeline.value * 1700.0);
         final handoffT = _easeOutExpo.transform(_handoff.value);
         final fadeOut = 1.0 - handoffT;
         final scaleOut = lerpDouble(1.0, 1.04, handoffT)!;
@@ -357,9 +392,32 @@ class _SplashCanvas extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Static Hero Sky background cached once in GPU texture
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(iconSize),
+                        painter: const _SplashTowerSkyPainter(),
+                      ),
+                    ),
+                    // Lightweight dynamic tunnel + horizon glow
                     CustomPaint(
                       size: Size.square(iconSize),
-                      painter: _SplashTowerPainter(
+                      painter: _SplashTunnelHorizonPainter(
+                        ms: ms,
+                        easeOutExpo: easeOutExpo,
+                      ),
+                    ),
+                    // Static marble body, wings, vault & rim cached once in GPU texture
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(iconSize),
+                        painter: const _SplashTowerShellPainter(),
+                      ),
+                    ),
+                    // Lightweight dynamic 5 crown windows + 4 climbing leg ribs
+                    CustomPaint(
+                      size: Size.square(iconSize),
+                      painter: _SplashCrownAndRibsPainter(
                         ms: ms,
                         easeOutExpo: easeOutExpo,
                       ),
@@ -398,14 +456,32 @@ class _SplashCanvas extends StatelessWidget {
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
-            CustomPaint(
-              size: Size(wordmarkWidth, wordmarkHeight),
-              painter: AzadiWordmarkPainter(
-                isLight: isLight,
-                waveOpacities: waveOps,
-                waveOffsetsX: waveOffs,
-                waveBrightness: waveBrights,
-              ),
+            Stack(
+              children: [
+                // Static AZADI + VPN glyphs cached once in GPU texture
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: Size(wordmarkWidth, wordmarkHeight),
+                    painter: AzadiWordmarkPainter(
+                      isLight: isLight,
+                      drawLetters: true,
+                      drawWaves: false,
+                    ),
+                  ),
+                ),
+                // Only the 3 signal wave arcs animate during 760..1480ms
+                CustomPaint(
+                  size: Size(wordmarkWidth, wordmarkHeight),
+                  painter: AzadiWordmarkPainter(
+                    isLight: isLight,
+                    waveOpacities: waveOps,
+                    waveOffsetsX: waveOffs,
+                    waveBrightness: waveBrights,
+                    drawLetters: false,
+                    drawWaves: true,
+                  ),
+                ),
+              ],
             ),
             SizedBox(height: isFloatingCard ? 7 : 9),
             Opacity(
@@ -483,55 +559,53 @@ class _SplashCanvas extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Ambient portal canvas glow (cached static layer via RepaintBoundary)
-            if (glowProgress > 0.001)
-              Opacity(
-                opacity: glowProgress,
-                child: Transform.scale(
-                  scale: lerpDouble(0.92, 1.0, glowProgress)!,
-                  child: RepaintBoundary(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: isLight
-                            ? RadialGradient(
-                                center: const Alignment(0.0, -0.12),
-                                radius: 1.0,
-                                stops: const [0.0, 0.56, 1.0],
-                                colors: [
-                                  AzadiColors.primary500.withValues(alpha: 0.11),
-                                  AzadiColors.marble300.withValues(alpha: 0.30),
-                                  const Color(0x00FCF9F4),
-                                ],
-                              )
-                            : const RadialGradient(
-                                center: Alignment(0.0, 0.36),
-                                radius: 1.0,
-                                stops: [0.0, 0.55, 1.0],
-                                colors: [
-                                  Color(0x6B0F766E),
-                                  Color(0x291E3A8A),
-                                  Color(0x00090E1C),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // Architectural arch watermark lines (cached static layer)
-            if (watermarkOpacity > 0.001)
-              Opacity(
-                opacity: watermarkOpacity,
+            // Ambient portal canvas glow (cached static layer kept mounted for zero hitching)
+            Opacity(
+              opacity: glowProgress,
+              child: Transform.scale(
+                scale: lerpDouble(0.92, 1.0, glowProgress)!,
                 child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _ArchWatermarkPainter(
-                      strokeColor:
-                          isLight ? AzadiColors.navy900 : AzadiColors.marble100,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: isLight
+                          ? RadialGradient(
+                              center: const Alignment(0.0, -0.12),
+                              radius: 1.0,
+                              stops: const [0.0, 0.56, 1.0],
+                              colors: [
+                                AzadiColors.primary500.withValues(alpha: 0.11),
+                                AzadiColors.marble300.withValues(alpha: 0.30),
+                                const Color(0x00FCF9F4),
+                              ],
+                            )
+                          : const RadialGradient(
+                              center: Alignment(0.0, 0.36),
+                              radius: 1.0,
+                              stops: [0.0, 0.55, 1.0],
+                              colors: [
+                                Color(0x6B0F766E),
+                                Color(0x291E3A8A),
+                                Color(0x00090E1C),
+                              ],
+                            ),
                     ),
                   ),
                 ),
               ),
+            ),
+
+            // Architectural arch watermark lines (cached static layer kept mounted)
+            Opacity(
+              opacity: watermarkOpacity,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _ArchWatermarkPainter(
+                    strokeColor:
+                        isLight ? AzadiColors.navy900 : AzadiColors.marble100,
+                  ),
+                ),
+              ),
+            ),
 
             // Foreground layout
             SafeArea(
@@ -656,8 +730,54 @@ class _SplashCanvas extends StatelessWidget {
   }
 }
 
-class _SplashTowerPainter extends CustomPainter {
-  const _SplashTowerPainter({
+class _SplashTowerSkyPainter extends CustomPainter {
+  const _SplashTowerSkyPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 512.0;
+    final sy = size.height / 512.0;
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    AzadiTowerRenderer.paintSkyBackground(
+      canvas,
+      AzadiTowerPalette.connected,
+      1.0,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashTowerSkyPainter oldDelegate) => false;
+}
+
+class _SplashTowerShellPainter extends CustomPainter {
+  const _SplashTowerShellPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 512.0;
+    final sy = size.height / 512.0;
+    const p = AzadiTowerPalette.connected;
+    final frame = AzadiTowerFrame(palette: p);
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.save();
+    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    AzadiTowerRenderer.paintMonumentStaticShell(canvas, p);
+    AzadiTowerRenderer.paintMonumentVaultAndMarble(canvas, p);
+    canvas.restore();
+    AzadiTowerRenderer.paintRim(canvas, frame);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashTowerShellPainter oldDelegate) => false;
+}
+
+class _SplashTunnelHorizonPainter extends CustomPainter {
+  const _SplashTunnelHorizonPainter({
     required this.ms,
     required this.easeOutExpo,
   });
@@ -667,12 +787,13 @@ class _SplashTowerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Horizon spread (150ms + 650ms)
+    final sx = size.width / 512.0;
+    final sy = size.height / 512.0;
+
     final hT = easeOutExpo.transform(((ms - 150) / 650).clamp(0.0, 1.0));
     final horizonScaleX = lerpDouble(0.05, 1.0, hT)!;
     final horizonOp = hT;
 
-    // 6-step tunnel ignition (220ms..620ms, stagger 80ms, duration 550ms)
     final tBright = <double>[];
     final tOp = <double>[];
     for (var i = 0; i < 6; i++) {
@@ -686,10 +807,44 @@ class _SplashTowerPainter extends CustomPainter {
       );
     }
 
-    // Leg ribs draw (300ms + 720ms)
-    final ribDraw = easeOutExpo.transform(((ms - 300) / 720).clamp(0.0, 1.0));
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    AzadiTowerRenderer.paintTunnelAndHorizon(
+      canvas,
+      AzadiTowerFrame(
+        palette: AzadiTowerPalette.connected,
+        tunnelBrightness: tBright,
+        tunnelOpacities: tOp,
+        horizonScaleX: horizonScaleX,
+        horizonOpacity: horizonOp,
+      ),
+    );
+    canvas.restore();
+  }
 
-    // Crown windows center-outward ignite (480ms, 580ms, 680ms; duration 500ms)
+  @override
+  bool shouldRepaint(covariant _SplashTunnelHorizonPainter oldDelegate) {
+    if (oldDelegate.ms >= 1200.0 && ms >= 1200.0) return false;
+    return oldDelegate.ms != ms;
+  }
+}
+
+class _SplashCrownAndRibsPainter extends CustomPainter {
+  const _SplashCrownAndRibsPainter({
+    required this.ms,
+    required this.easeOutExpo,
+  });
+
+  final double ms;
+  final Cubic easeOutExpo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 512.0;
+    final sy = size.height / 512.0;
+
+    final ribDraw = easeOutExpo.transform(((ms - 300) / 720).clamp(0.0, 1.0));
     const cwStarts = <double>[680, 580, 480, 580, 680];
     final cBright = <double>[];
     final cOp = <double>[];
@@ -703,25 +858,26 @@ class _SplashTowerPainter extends CustomPainter {
       );
     }
 
-    AzadiTowerRenderer.paint(
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    AzadiTowerRenderer.paintCrownAndRibs(
       canvas,
-      size,
       AzadiTowerFrame(
         palette: AzadiTowerPalette.connected,
-        tunnelBrightness: tBright,
-        tunnelOpacities: tOp,
         crownBrightness: cBright,
         crownOpacities: cOp,
-        horizonScaleX: horizonScaleX,
-        horizonOpacity: horizonOp,
         ribDrawProgress: ribDraw,
       ),
     );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _SplashTowerPainter oldDelegate) =>
-      oldDelegate.ms != ms;
+  bool shouldRepaint(covariant _SplashCrownAndRibsPainter oldDelegate) {
+    if (oldDelegate.ms >= 1220.0 && ms >= 1220.0) return false;
+    return oldDelegate.ms != ms;
+  }
 }
 
 class _ArchWatermarkPainter extends CustomPainter {
