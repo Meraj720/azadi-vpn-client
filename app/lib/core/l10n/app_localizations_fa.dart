@@ -163,6 +163,16 @@ class AppLocalizationsFa extends AppLocalizations {
       'اجرای خودکار و بی‌صدا در System Tray هنگام ورود به ویندوز';
 
   @override
+  String get launchOnStartupOpenWindowSubtitle =>
+      'باز شدن پنجره اصلی Azadi VPN روی صفحه هنگام ورود به ویندوز';
+
+  @override
+  String get launchOnStartupSilentInTray => 'شروع سایلنت در سینی سیستم';
+
+  @override
+  String get launchOnStartupOpenWindow => 'باز شدن پنجره روی صفحه';
+
+  @override
   String get autoConnectTitle => 'اتصال خودکار هنگام باز شدن برنامه';
 
   @override

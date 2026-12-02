@@ -323,6 +323,7 @@ void FlutterWindow::SetupWindowChannel() {
         }
         if (method == "setLaunchOnStartup") {
           bool enabled = false;
+          bool silent_in_tray = true;
           if (call.arguments() != nullptr) {
             if (const auto* map =
                     std::get_if<flutter::EncodableMap>(call.arguments())) {
@@ -332,9 +333,16 @@ void FlutterWindow::SetupWindowChannel() {
                   enabled = *val;
                 }
               }
+              const auto silent_it =
+                  map->find(flutter::EncodableValue("silentInTray"));
+              if (silent_it != map->end()) {
+                if (const auto* val = std::get_if<bool>(&silent_it->second)) {
+                  silent_in_tray = *val;
+                }
+              }
             }
           }
-          const bool ok = SetLaunchOnStartup(enabled);
+          const bool ok = SetLaunchOnStartup(enabled, silent_in_tray);
           result->Success(flutter::EncodableValue(ok));
           return;
         }
@@ -348,8 +356,22 @@ void FlutterWindow::ApplyWindowMode(AzadiWindowMode mode) {
     return;
   }
 
+  const AzadiWindowMode prev_mode = window_mode_;
   window_mode_ = mode;
   const bool was_visible = ::IsWindowVisible(hwnd) == TRUE;
+  const bool mask_floating_to_main =
+      was_visible && prev_mode == AzadiWindowMode::kSplashCard &&
+      mode == AzadiWindowMode::kMainWindow && flutter_controller_;
+
+  if (mask_floating_to_main) {
+    // Hide invisibly with WS_EX_LAYERED (alpha=0) while resizing 460x312 ->
+    // 1140x740 so DWM never exposes an unrendered L-shaped border artifact.
+    hidden_warmup_active_ = true;
+    const LONG_PTR ex_style = ::GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+    ::SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
+    ::SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+    ::SetTimer(hwnd, kSplashWarmupSafetyTimerId, 1800, nullptr);
+  }
 
   HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
   MONITORINFO mi{};
@@ -408,6 +430,11 @@ void FlutterWindow::ApplyWindowMode(AzadiWindowMode mode) {
                  target_w, target_h, SWP_FRAMECHANGED | SWP_NOACTIVATE);
   UpdateWindowRegion();
   if (flutter_controller_) {
+    if (mask_floating_to_main) {
+      flutter_controller_->engine()->SetNextFrameCallback([this]() {
+        this->RevealSplashWindow();
+      });
+    }
     flutter_controller_->ForceRedraw();
   }
   NotifyWindowModeChanged();
@@ -597,7 +624,7 @@ bool FlutterWindow::GetLaunchOnStartup() const {
   return status == ERROR_SUCCESS && size > sizeof(wchar_t);
 }
 
-bool FlutterWindow::SetLaunchOnStartup(bool enabled) const {
+bool FlutterWindow::SetLaunchOnStartup(bool enabled, bool silent_in_tray) const {
   HKEY key = nullptr;
   const LSTATUS open_res = ::RegOpenKeyExW(HKEY_CURRENT_USER, kRunSubKey, 0,
                                            KEY_SET_VALUE, &key);
@@ -613,8 +640,9 @@ bool FlutterWindow::SetLaunchOnStartup(bool enabled) const {
       ::RegCloseKey(key);
       return false;
     }
-    const std::wstring cmd =
-        L"\"" + std::wstring(exe_path, len) + L"\" --minimized";
+    const std::wstring cmd = silent_in_tray
+        ? (L"\"" + std::wstring(exe_path, len) + L"\" --minimized")
+        : (L"\"" + std::wstring(exe_path, len) + L"\"");
     const DWORD bytes =
         static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t));
     op_res = ::RegSetValueExW(key, kStartupValueName, 0, REG_SZ,
@@ -676,6 +704,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_NCACTIVATE:
+      // Prevent DefWindowProc from drawing a classic white Windows title bar
+      // or border during Alt+Tab / focus changes on Windows 10 custom frames.
+      return TRUE;
+
+    case WM_NCPAINT:
+      return 0;
+
     case WM_NCCALCSIZE:
       if (wparam == TRUE && window_mode_ == AzadiWindowMode::kMainWindow) {
         auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);

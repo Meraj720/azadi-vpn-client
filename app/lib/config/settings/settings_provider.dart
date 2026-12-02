@@ -96,7 +96,22 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLaunchOnStartup(bool enabled) async {
     state = state.copyWith(launchOnStartup: enabled);
     await ref.read(settingsRepositoryProvider).saveLaunchOnStartup(enabled);
-    await ref.read(windowBridgeProvider).setLaunchOnStartup(enabled);
+    await ref.read(windowBridgeProvider).setLaunchOnStartup(
+          enabled,
+          silentInTray:
+              state.windowsStartupMode == WindowsStartupMode.silentInTray,
+        );
+  }
+
+  Future<void> setWindowsStartupMode(WindowsStartupMode mode) async {
+    state = state.copyWith(windowsStartupMode: mode);
+    await ref.read(settingsRepositoryProvider).saveWindowsStartupMode(mode);
+    if (state.launchOnStartup) {
+      await ref.read(windowBridgeProvider).setLaunchOnStartup(
+            true,
+            silentInTray: mode == WindowsStartupMode.silentInTray,
+          );
+    }
   }
 
   Future<void> setAutoConnectOnLaunch(bool enabled) async {

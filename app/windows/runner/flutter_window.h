@@ -40,7 +40,7 @@ class FlutterWindow : public Win32Window {
   void NotifyWindowModeChanged();
   void NotifyWindowMaximizedChanged();
   bool GetLaunchOnStartup() const;
-  bool SetLaunchOnStartup(bool enabled) const;
+  bool SetLaunchOnStartup(bool enabled, bool silent_in_tray = true) const;
 
   flutter::DartProject project_;
   bool start_minimized_ = false;

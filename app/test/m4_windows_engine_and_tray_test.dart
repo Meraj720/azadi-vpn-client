@@ -54,6 +54,7 @@ class _FakeWindowBridge extends PlatformWindowBridge {
 
   bool _light;
   bool launchOnStartupValue = false;
+  bool lastSilentInTrayValue = true;
   final StreamController<bool> _ctrl = StreamController<bool>.broadcast();
 
   @override
@@ -66,8 +67,12 @@ class _FakeWindowBridge extends PlatformWindowBridge {
   Future<bool> getLaunchOnStartup() async => launchOnStartupValue;
 
   @override
-  Future<bool> setLaunchOnStartup(bool enabled) async {
+  Future<bool> setLaunchOnStartup(
+    bool enabled, {
+    bool silentInTray = true,
+  }) async {
     launchOnStartupValue = enabled;
+    lastSilentInTrayValue = silentInTray;
     return true;
   }
 
@@ -371,7 +376,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(bridge.launchOnStartupValue, isTrue);
+      expect(bridge.lastSilentInTrayValue, isTrue);
       expect(repo.load().launchOnStartup, isTrue);
+      expect(repo.load().windowsStartupMode, WindowsStartupMode.silentInTray);
+
+      await tester.ensureVisible(find.text('Open Window'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Window'));
+      await tester.pumpAndSettle();
+      expect(bridge.launchOnStartupValue, isTrue);
+      expect(bridge.lastSilentInTrayValue, isFalse);
+      expect(repo.load().windowsStartupMode, WindowsStartupMode.openWindow);
 
       bridge.dispose();
       await tester.binding.setSurfaceSize(null);

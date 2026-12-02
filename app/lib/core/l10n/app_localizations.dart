@@ -380,6 +380,24 @@ abstract class AppLocalizations {
   /// **'Start Azadi VPN minimized in the System Tray when you sign in'**
   String get launchOnStartupSubtitle;
 
+  /// No description provided for @launchOnStartupOpenWindowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the main Azadi VPN window on screen when you sign in'**
+  String get launchOnStartupOpenWindowSubtitle;
+
+  /// No description provided for @launchOnStartupSilentInTray.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent in System Tray'**
+  String get launchOnStartupSilentInTray;
+
+  /// No description provided for @launchOnStartupOpenWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Window'**
+  String get launchOnStartupOpenWindow;
+
   /// No description provided for @autoConnectTitle.
   ///
   /// In en, this message translates to:

@@ -48,9 +48,8 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
   // 900ms one-shot transition effects (springLock, borderLockIn, extConfirm, appleShake).
   late final AnimationController _burstCtrl;
 
-  // Tactile hover / press scale.
-  late final AnimationController _pressCtrl;
-
+  // Tactile hover / press state (animated via GPU AnimatedScale).
+  bool _isPressed = false;
   bool _isHovered = false;
   bool _isFocused = false;
   bool _reduceMotion = false;
@@ -74,10 +73,6 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
       vsync: this,
       duration: const Duration(milliseconds: 900),
       value: 1.0,
-    );
-    _pressCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
     );
   }
 
@@ -134,7 +129,6 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
     _loopClock.dispose();
     _colorCtrl.dispose();
     _burstCtrl.dispose();
-    _pressCtrl.dispose();
     super.dispose();
   }
 
@@ -177,16 +171,19 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (_) {
-              _pressCtrl.duration = const Duration(milliseconds: 90);
-              _pressCtrl.forward();
+              if (!_isPressed) {
+                setState(() => _isPressed = true);
+              }
             },
             onTapCancel: () {
-              _pressCtrl.duration = const Duration(milliseconds: 220);
-              _pressCtrl.reverse();
+              if (_isPressed) {
+                setState(() => _isPressed = false);
+              }
             },
             onTapUp: (_) {
-              _pressCtrl.duration = const Duration(milliseconds: 220);
-              _pressCtrl.reverse();
+              if (_isPressed) {
+                setState(() => _isPressed = false);
+              }
               widget.onPressed();
             },
             child: SizedBox(
@@ -208,43 +205,71 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
                   AnimatedBuilder(
                     animation: Listenable.merge(<Listenable>[
                       _loopClock,
-                      _colorCtrl,
                       _burstCtrl,
-                      _pressCtrl,
                     ]),
                     builder: (context, _) {
                       final elapsedSec =
                           (_loopClock.lastElapsedDuration?.inMicroseconds ?? 0) /
                               1000000.0;
-                      final colorT =
-                          Curves.easeInOut.transform(_colorCtrl.value);
-                      final palette = AzadiTowerPalette.lerp(
-                        _fromPalette,
-                        _toPalette,
-                        colorT,
-                      );
-
                       final burstMs =
                           _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
-                      final buttonScale = _computeInteractiveScale();
-
                       return CustomPaint(
                         size: Size.square(stageRadius),
-                        painter: _ConnectStagePainter(
+                        painter: _ExteriorRingsPainter(
                           status: widget.status,
                           isLight: isLight,
                           isHovered: _isHovered,
-                          isFocused: _isFocused,
                           reduceMotion: _reduceMotion,
                           elapsedSec: elapsedSec,
                           burstMs: burstMs,
-                          colorBlend: colorT,
-                          buttonScale: buttonScale,
-                          buttonSize: buttonSize,
-                          palette: palette,
                         ),
                       );
                     },
+                  ),
+                  AnimatedScale(
+                    scale: _isPressed ? 0.965 : (_isHovered ? 1.03 : 1.0),
+                    duration: Duration(
+                      milliseconds: _reduceMotion ? 0 : (_isPressed ? 90 : 220),
+                    ),
+                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                    filterQuality: FilterQuality.high,
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge(<Listenable>[
+                        _loopClock,
+                        _colorCtrl,
+                        _burstCtrl,
+                      ]),
+                      builder: (context, _) {
+                        final elapsedSec =
+                            (_loopClock.lastElapsedDuration?.inMicroseconds ??
+                                    0) /
+                                1000000.0;
+                        final colorT =
+                            Curves.easeInOut.transform(_colorCtrl.value);
+                        final palette = AzadiTowerPalette.lerp(
+                          _fromPalette,
+                          _toPalette,
+                          colorT,
+                        );
+                        final burstMs =
+                            _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
+
+                        return CustomPaint(
+                          size: Size.square(stageRadius),
+                          painter: _ConnectButtonBodyPainter(
+                            status: widget.status,
+                            isLight: isLight,
+                            isHovered: _isHovered,
+                            isFocused: _isFocused,
+                            reduceMotion: _reduceMotion,
+                            elapsedSec: elapsedSec,
+                            burstMs: burstMs,
+                            buttonSize: buttonSize,
+                            palette: palette,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -254,116 +279,45 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
       ),
     );
   }
-
-  double _computeInteractiveScale() {
-    if (_pressCtrl.value > 0.001) {
-      return lerpDouble(
-        _isHovered ? 1.03 : 1.0,
-        0.965,
-        _pressCtrl.value,
-      )!;
-    }
-    return _isHovered ? 1.03 : 1.0;
-  }
 }
 
-class _ConnectStagePainter extends CustomPainter {
-  const _ConnectStagePainter({
+Paint _aaPaint() => Paint()
+  ..isAntiAlias = true
+  ..filterQuality = FilterQuality.high;
+
+class _ExteriorRingsPainter extends CustomPainter {
+  const _ExteriorRingsPainter({
     required this.status,
     required this.isLight,
     required this.isHovered,
-    required this.isFocused,
     required this.reduceMotion,
     required this.elapsedSec,
     required this.burstMs,
-    required this.colorBlend,
-    required this.buttonScale,
-    required this.buttonSize,
-    required this.palette,
   });
 
   final VpnConnectionStatus status;
   final bool isLight;
   final bool isHovered;
-  final bool isFocused;
   final bool reduceMotion;
   final double elapsedSec;
   final double burstMs;
-  final double colorBlend;
-  final double buttonScale;
-  final double buttonSize;
-  final AzadiTowerPalette palette;
 
-  static const Cubic _easeOutExpo = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Cubic _rippleCurve = Cubic(0.16, 1.0, 0.30, 1.0);
-  static const Cubic _shakeCurve = Cubic(0.36, 0.07, 0.19, 0.97);
+  static final Map<String, Path> _dashedRRectCache = <String, Path>{};
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
     final stageScale = size.width / 310.0;
-
-    // 1. Exterior Squircle concentric halo, ripples & shockwaves (`ext-rings-svg`)
     canvas.save();
     canvas.scale(stageScale, stageScale);
     _paintExteriorRings(canvas);
     canvas.restore();
-
-    // 3. Interactive 214x214 Squircle Azadi Tower Button
-    final scaledBtn = buttonSize * buttonScale;
-    final btnRect = Rect.fromCenter(
-      center: center,
-      width: scaledBtn,
-      height: scaledBtn,
-    );
-
-    // Ambient elevation shadow matching drop-shadow(0 16px 32px ...)
-    final baseShadowColor =
-        isLight ? const Color(0xFF090E1C) : const Color(0xFF020617);
-    final baseShadowAlpha = isLight ? 0.20 : 0.46;
-    final shadowBaseOffset = Offset(0, (isLight ? 12 : 14) * stageScale * buttonScale);
-    final baseCornerRadius = scaledBtn * (112.0 / 512.0);
-    // Soft shader-free 3-layer elevation shadow (avoids MaskFilter.blur shader stalls).
-    for (int i = 2; i >= 0; i--) {
-      final spread = (4.0 + i * 5.0) * stageScale;
-      final layerAlpha = baseShadowAlpha * (0.42 - i * 0.13);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          btnRect.shift(shadowBaseOffset + Offset(0, i * 2.5 * stageScale)).inflate(spread),
-          Radius.circular(baseCornerRadius + spread * 0.55),
-        ),
-        Paint()..color = baseShadowColor.withValues(alpha: layerAlpha),
-      );
-    }
-
-    if (isFocused) {
-      final focusRRect = RRect.fromRectAndRadius(
-        btnRect.inflate(4.0 * stageScale),
-        Radius.circular(scaledBtn * (112.0 / 512.0) + 4.0 * stageScale),
-      );
-      canvas.drawRRect(
-        focusRRect,
-        Paint()
-          ..color = const Color(0xFF2DD4BF).withValues(alpha: 0.60)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4.0 * stageScale,
-      );
-    }
-
-    canvas.save();
-    canvas.translate(btnRect.left, btnRect.top);
-    AzadiTowerRenderer.paint(
-      canvas,
-      btnRect.size,
-      _buildTowerFrame(),
-    );
-    canvas.restore();
   }
 
   void _paintExteriorRings(Canvas canvas) {
-    final outerRect = const Rect.fromLTWH(33, 33, 244, 244);
+    const outerRect = Rect.fromLTWH(33, 33, 244, 244);
     final outerRRect = RRect.fromRectAndRadius(outerRect, const Radius.circular(60));
-    final innerWaveRect = const Rect.fromLTWH(47, 47, 216, 216);
+    const innerWaveRect = Rect.fromLTWH(47, 47, 216, 216);
 
     switch (status) {
       case VpnConnectionStatus.idle:
@@ -375,7 +329,7 @@ class _ConnectStagePainter extends CustomPainter {
           outerRRect,
           dashLength: 2,
           gapLength: 5,
-          paint: Paint()
+          paint: _aaPaint()
             ..color = color
             ..strokeWidth = 1.5
             ..style = PaintingStyle.stroke,
@@ -383,7 +337,7 @@ class _ConnectStagePainter extends CustomPainter {
       case VpnConnectionStatus.connecting:
         canvas.drawRRect(
           outerRRect,
-          Paint()
+          _aaPaint()
             ..color = const Color(0xFFFBBF24).withValues(alpha: 0.32)
             ..strokeWidth = 1.5
             ..style = PaintingStyle.stroke,
@@ -400,7 +354,7 @@ class _ConnectStagePainter extends CustomPainter {
               innerWaveRect,
               49,
               s,
-              Paint()
+              _aaPaint()
                 ..color = const Color(0xFFF59E0B).withValues(alpha: op)
                 ..strokeWidth = sw
                 ..style = PaintingStyle.stroke,
@@ -408,7 +362,7 @@ class _ConnectStagePainter extends CustomPainter {
           }
         }
       case VpnConnectionStatus.connected:
-        final ringWave = reduceMotion ? 0.5 : _sine01(elapsedSec, 4.2);
+        final ringWave = reduceMotion ? 0.5 : _ConnectStageMath.sine01(elapsedSec, 4.2);
         final ringBaseOp = isLight ? 0.42 : 0.36;
         final ringOp = ringBaseOp * (lerpDouble(0.24, 0.48, ringWave)! / 0.36);
         final ringScale = lerpDouble(1.0, 1.02, ringWave)!;
@@ -419,7 +373,7 @@ class _ConnectStagePainter extends CustomPainter {
           outerRect,
           60,
           ringScale,
-          Paint()
+          _aaPaint()
             ..color = ringColor.withValues(alpha: ringOp.clamp(0.0, 1.0))
             ..strokeWidth = 1.8
             ..style = PaintingStyle.stroke,
@@ -436,7 +390,7 @@ class _ConnectStagePainter extends CustomPainter {
             innerWaveRect,
             49,
             s,
-            Paint()
+            _aaPaint()
               ..color = const Color(0xFF2DD4BF).withValues(alpha: op)
               ..strokeWidth = sw
               ..style = PaintingStyle.stroke,
@@ -445,13 +399,13 @@ class _ConnectStagePainter extends CustomPainter {
       case VpnConnectionStatus.error:
         final beat = reduceMotion
             ? (opacity: 1.0, brightness: 1.0)
-            : _errorHeartbeat(elapsedSec);
+            : _ConnectStageMath.errorHeartbeat(elapsedSec);
         _drawDashedRRect(
           canvas,
           outerRRect,
           dashLength: 6,
           gapLength: 5,
-          paint: Paint()
+          paint: _aaPaint()
             ..color =
                 const Color(0xFFEF4444).withValues(alpha: 0.65 * beat.opacity)
             ..strokeWidth = 2.0
@@ -468,13 +422,141 @@ class _ConnectStagePainter extends CustomPainter {
             innerWaveRect,
             49,
             s,
-            Paint()
+            _aaPaint()
               ..color = const Color(0xFFEF4444).withValues(alpha: op)
               ..strokeWidth = sw
               ..style = PaintingStyle.stroke,
           );
         }
     }
+  }
+
+  static void _drawScaledRRect(
+    Canvas canvas,
+    Rect baseRect,
+    double radius,
+    double scale,
+    Paint paint,
+  ) {
+    final c = baseRect.center;
+    final rect = Rect.fromCenter(
+      center: c,
+      width: baseRect.width * scale,
+      height: baseRect.height * scale,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(radius * scale)),
+      paint,
+    );
+  }
+
+  static void _drawDashedRRect(
+    Canvas canvas,
+    RRect rrect, {
+    required double dashLength,
+    required double gapLength,
+    required Paint paint,
+  }) {
+    final cacheKey =
+        '${rrect.left.toStringAsFixed(1)}_${rrect.width.toStringAsFixed(1)}_${rrect.tlRadiusX.toStringAsFixed(1)}_${dashLength.toStringAsFixed(1)}_${gapLength.toStringAsFixed(1)}';
+    var dashed = _dashedRRectCache[cacheKey];
+    if (dashed == null) {
+      dashed = Path();
+      final source = Path()..addRRect(rrect);
+      for (final metric in source.computeMetrics()) {
+        var dist = 0.0;
+        while (dist < metric.length) {
+          final next = math.min(dist + dashLength, metric.length);
+          dashed.addPath(metric.extractPath(dist, next), Offset.zero);
+          dist += dashLength + gapLength;
+        }
+      }
+      _dashedRRectCache[cacheKey] = dashed;
+    }
+    canvas.drawPath(dashed, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExteriorRingsPainter oldDelegate) => true;
+}
+
+class _ConnectButtonBodyPainter extends CustomPainter {
+  const _ConnectButtonBodyPainter({
+    required this.status,
+    required this.isLight,
+    required this.isHovered,
+    required this.isFocused,
+    required this.reduceMotion,
+    required this.elapsedSec,
+    required this.burstMs,
+    required this.buttonSize,
+    required this.palette,
+  });
+
+  final VpnConnectionStatus status;
+  final bool isLight;
+  final bool isHovered;
+  final bool isFocused;
+  final bool reduceMotion;
+  final double elapsedSec;
+  final double burstMs;
+  final double buttonSize;
+  final AzadiTowerPalette palette;
+
+  static const Cubic _easeOutExpo = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Cubic _shakeCurve = Cubic(0.36, 0.07, 0.19, 0.97);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final stageScale = size.width / 310.0;
+    final btnRect = Rect.fromCenter(
+      center: center,
+      width: buttonSize,
+      height: buttonSize,
+    );
+
+    // Ambient elevation shadow matching drop-shadow(0 16px 32px ...)
+    final baseShadowColor =
+        isLight ? const Color(0xFF090E1C) : const Color(0xFF020617);
+    final baseShadowAlpha = isLight ? 0.20 : 0.46;
+    final shadowBaseOffset = Offset(0, (isLight ? 12 : 14) * stageScale);
+    final baseCornerRadius = buttonSize * (112.0 / 512.0);
+    // Soft shader-free 3-layer elevation shadow (avoids MaskFilter.blur shader stalls).
+    for (int i = 2; i >= 0; i--) {
+      final spread = (4.0 + i * 5.0) * stageScale;
+      final layerAlpha = baseShadowAlpha * (0.42 - i * 0.13);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          btnRect.shift(shadowBaseOffset + Offset(0, i * 2.5 * stageScale)).inflate(spread),
+          Radius.circular(baseCornerRadius + spread * 0.55),
+        ),
+        _aaPaint()..color = baseShadowColor.withValues(alpha: layerAlpha),
+      );
+    }
+
+    if (isFocused) {
+      final focusRRect = RRect.fromRectAndRadius(
+        btnRect.inflate(4.0 * stageScale),
+        Radius.circular(buttonSize * (112.0 / 512.0) + 4.0 * stageScale),
+      );
+      canvas.drawRRect(
+        focusRRect,
+        _aaPaint()
+          ..color = const Color(0xFF2DD4BF).withValues(alpha: 0.60)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.0 * stageScale,
+      );
+    }
+
+    canvas.save();
+    canvas.translate(btnRect.left, btnRect.top);
+    AzadiTowerRenderer.paint(
+      canvas,
+      btnRect.size,
+      _buildTowerFrame(),
+    );
+    canvas.restore();
   }
 
   AzadiTowerFrame _buildTowerFrame() {
@@ -503,8 +585,9 @@ class _ConnectStagePainter extends CustomPainter {
 
     switch (status) {
       case VpnConnectionStatus.idle:
-        glowOpacity =
-            reduceMotion ? 1.0 : lerpDouble(0.74, 1.0, _sine01(elapsedSec, 5.5))!;
+        glowOpacity = reduceMotion
+            ? 1.0
+            : lerpDouble(0.74, 1.0, _ConnectStageMath.sine01(elapsedSec, 5.5))!;
         if (isHovered) {
           rimOverrideColor = const Color(0xFF5EEAD4);
           rimOverrideOp = 0.55;
@@ -541,7 +624,7 @@ class _ConnectStagePainter extends CustomPainter {
           }
 
           // Horizon pulse (1.35s)
-          final hWave = _sine01(elapsedSec, 1.35);
+          final hWave = _ConnectStageMath.sine01(elapsedSec, 1.35);
           horizonScaleX = lerpDouble(0.88, 1.08, hWave)!;
           horizonOp = lerpDouble(0.42, 0.92, hWave)!;
 
@@ -570,7 +653,8 @@ class _ConnectStagePainter extends CustomPainter {
         }
       case VpnConnectionStatus.connected:
         if (!reduceMotion) {
-          glowOpacity = lerpDouble(0.74, 1.0, _sine01(elapsedSec, 3.8))!;
+          glowOpacity =
+              lerpDouble(0.74, 1.0, _ConnectStageMath.sine01(elapsedSec, 3.8))!;
 
           // 3.8s connected tunnel wave (stagger 0.17s) + one-shot t6 bloom
           for (var i = 0; i < 6; i++) {
@@ -638,7 +722,7 @@ class _ConnectStagePainter extends CustomPainter {
             }
           }
 
-          final hWave = _sine01(elapsedSec, 3.8);
+          final hWave = _ConnectStageMath.sine01(elapsedSec, 3.8);
           horizonScaleX = lerpDouble(0.88, 1.08, hWave)!;
           horizonOp = lerpDouble(0.42, 0.92, hWave)!;
 
@@ -673,7 +757,7 @@ class _ConnectStagePainter extends CustomPainter {
             final k = _shakeCurve.transform((burstMs / 480.0).clamp(0.0, 1.0));
             monumentOffsetX = _sampleShake(k) * (512.0 / 214.0);
           }
-          final beat = _errorHeartbeat(elapsedSec);
+          final beat = _ConnectStageMath.errorHeartbeat(elapsedSec);
           tBright[4] = beat.brightness;
           tBright[5] = beat.brightness;
           for (var i = 0; i < 5; i++) {
@@ -713,12 +797,29 @@ class _ConnectStagePainter extends CustomPainter {
     );
   }
 
-  static double _sine01(double elapsedSec, double periodSec) {
+  static double _sampleShake(double t) {
+    const stops = <double>[0.0, 0.14, 0.30, 0.46, 0.62, 0.78, 0.90, 1.0];
+    const offsets = <double>[0.0, -11.0, 10.0, -7.0, 6.0, -3.0, 2.0, 0.0];
+    for (var i = 0; i < stops.length - 1; i++) {
+      if (t <= stops[i + 1]) {
+        final localT = (t - stops[i]) / (stops[i + 1] - stops[i]);
+        return lerpDouble(offsets[i], offsets[i + 1], localT)!;
+      }
+    }
+    return 0.0;
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConnectButtonBodyPainter oldDelegate) => true;
+}
+
+abstract final class _ConnectStageMath {
+  static double sine01(double elapsedSec, double periodSec) {
     final rad = (elapsedSec / periodSec) * math.pi * 2.0;
     return 0.5 - 0.5 * math.cos(rad);
   }
 
-  static ({double opacity, double brightness}) _errorHeartbeat(
+  static ({double opacity, double brightness}) errorHeartbeat(
     double elapsedSec,
   ) {
     final p = (elapsedSec % 1.8) / 1.8;
@@ -749,68 +850,6 @@ class _ConnectStagePainter extends CustomPainter {
       brightness: lerpDouble(1.32, 0.95, k)!,
     );
   }
-
-  static double _sampleShake(double t) {
-    const stops = <double>[0.0, 0.14, 0.30, 0.46, 0.62, 0.78, 0.90, 1.0];
-    const offsets = <double>[0.0, -11.0, 10.0, -7.0, 6.0, -3.0, 2.0, 0.0];
-    for (var i = 0; i < stops.length - 1; i++) {
-      if (t <= stops[i + 1]) {
-        final localT = (t - stops[i]) / (stops[i + 1] - stops[i]);
-        return lerpDouble(offsets[i], offsets[i + 1], localT)!;
-      }
-    }
-    return 0.0;
-  }
-
-  static void _drawScaledRRect(
-    Canvas canvas,
-    Rect baseRect,
-    double radius,
-    double scale,
-    Paint paint,
-  ) {
-    final c = baseRect.center;
-    final rect = Rect.fromCenter(
-      center: c,
-      width: baseRect.width * scale,
-      height: baseRect.height * scale,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius * scale)),
-      paint,
-    );
-  }
-
-  static final Map<String, Path> _dashedRRectCache = <String, Path>{};
-
-  static void _drawDashedRRect(
-    Canvas canvas,
-    RRect rrect, {
-    required double dashLength,
-    required double gapLength,
-    required Paint paint,
-  }) {
-    final cacheKey =
-        '${rrect.left.toStringAsFixed(1)}_${rrect.width.toStringAsFixed(1)}_${rrect.tlRadiusX.toStringAsFixed(1)}_${dashLength.toStringAsFixed(1)}_${gapLength.toStringAsFixed(1)}';
-    var dashed = _dashedRRectCache[cacheKey];
-    if (dashed == null) {
-      dashed = Path();
-      final source = Path()..addRRect(rrect);
-      for (final metric in source.computeMetrics()) {
-        var dist = 0.0;
-        while (dist < metric.length) {
-          final next = math.min(dist + dashLength, metric.length);
-          dashed.addPath(metric.extractPath(dist, next), Offset.zero);
-          dist += dashLength + gapLength;
-        }
-      }
-      _dashedRRectCache[cacheKey] = dashed;
-    }
-    canvas.drawPath(dashed, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ConnectStagePainter oldDelegate) => true;
 }
 
 class _CircularBreathingAura extends StatelessWidget {
@@ -937,6 +976,7 @@ class _CircularBreathingAura extends StatelessWidget {
 
             return Transform.scale(
               scale: scale,
+              filterQuality: FilterQuality.high,
               child: Opacity(
                 opacity: opacity,
                 child: child,

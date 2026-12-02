@@ -22,6 +22,7 @@ class SettingsRepository {
   static const String _keyWindowsConnectionMode = 'windows.connectionMode';
   static const String _keyCloseButtonBehavior = 'windows.closeButtonBehavior';
   static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
+  static const String _keyWindowsStartupMode = 'windows.startupMode';
   static const String _keyAutoConnectOnLaunch = 'vpn.autoConnectOnLaunch';
   static const String _keyAnonymousDiagnostics =
       'telemetry.anonymousDiagnosticsEnabled';
@@ -64,6 +65,11 @@ class SettingsRepository {
       _ => CloseButtonBehavior.askEveryTime,
     };
 
+    final startupModeString = _prefs.getString(_keyWindowsStartupMode);
+    final windowsStartupMode = startupModeString == 'open-window'
+        ? WindowsStartupMode.openWindow
+        : WindowsStartupMode.silentInTray;
+
     return AppSettings(
       themeMode: themeMode,
       localeCode: normalizedLocale,
@@ -78,6 +84,7 @@ class SettingsRepository {
       windowsConnectionMode: windowsConnectionMode,
       closeButtonBehavior: closeButtonBehavior,
       launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
+      windowsStartupMode: windowsStartupMode,
       autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
       anonymousDiagnosticsEnabled:
           _prefs.getBool(_keyAnonymousDiagnostics) ?? true,
@@ -144,6 +151,14 @@ class SettingsRepository {
 
   Future<void> saveLaunchOnStartup(bool enabled) async {
     await _prefs.setBool(_keyLaunchOnStartup, enabled);
+  }
+
+  Future<void> saveWindowsStartupMode(WindowsStartupMode mode) async {
+    final value = switch (mode) {
+      WindowsStartupMode.silentInTray => 'silent-in-tray',
+      WindowsStartupMode.openWindow => 'open-window',
+    };
+    await _prefs.setString(_keyWindowsStartupMode, value);
   }
 
   Future<void> saveAutoConnectOnLaunch(bool enabled) async {

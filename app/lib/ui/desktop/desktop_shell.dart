@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
-import '../../core/constants/asset_paths.dart';
 import '../../core/constants/brand_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/announcement_service.dart';
@@ -166,11 +165,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   ),
                   child: Column(
                     children: [
-                      // Brand row (60px) — seamless transparent vector lockup matching Stitch
-                      Container(
+                      // Brand row (60px) — locked 38x38 icon across Collapse/Expand + proportional 24px Wordmark
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOut,
                         height: 60,
                         padding: EdgeInsets.symmetric(
-                          horizontal: _sidebarCollapsed ? 0 : 18,
+                          horizontal: _sidebarCollapsed ? 16.5 : 18,
                         ),
                         decoration: BoxDecoration(
                           border: Border(
@@ -179,37 +180,49 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                             ),
                           ),
                         ),
-                        alignment: _sidebarCollapsed
-                            ? Alignment.center
-                            : AlignmentDirectional.centerStart,
-                        child: _sidebarCollapsed
-                            ? SvgPicture.asset(
-                                AssetPaths.iconConnected,
+                        alignment: Alignment.centerLeft,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Row(
+                            children: [
+                              const SizedBox(
                                 width: 38,
                                 height: 38,
-                              )
-                            : Directionality(
-                                textDirection: TextDirection.ltr,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SvgPicture.asset(
-                                      AssetPaths.iconConnected,
-                                      width: 32,
-                                      height: 32,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Flexible(
-                                      child: CustomPaint(
-                                        size: const Size(128, 20),
-                                        painter: AzadiWordmarkPainter(
-                                          isLight: !palette.isDark,
+                                child: CustomPaint(
+                                  size: Size.square(38),
+                                  painter: AzadiStaticLogoPainter(),
+                                ),
+                              ),
+                              Expanded(
+                                child: ClipRect(
+                                  child: OverflowBox(
+                                    alignment: Alignment.centerLeft,
+                                    minWidth: 0,
+                                    maxWidth: 170,
+                                    minHeight: 0,
+                                    maxHeight: 26,
+                                    child: AnimatedOpacity(
+                                      duration: const Duration(
+                                        milliseconds: 140,
+                                      ),
+                                      curve: Curves.easeOut,
+                                      opacity: _sidebarCollapsed ? 0.0 : 1.0,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 10),
+                                        child: CustomPaint(
+                                          size: const Size(153, 24),
+                                          painter: AzadiWordmarkPainter(
+                                            isLight: !palette.isDark,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
                       ),
 
                       // Primary 5-item navigation
@@ -803,8 +816,8 @@ class _HeaderIconSquareButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          width: 32,
-          height: 32,
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
             color: palette.cardSurface,
             borderRadius: BorderRadius.circular(10),
@@ -875,6 +888,7 @@ class _WindowChromeControls extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(width: 4),
         _ChromeGlyphButton(
           tooltip: isFa
               ? (isMaximized ? 'بازگردانی' : 'بزرگ کردن')
@@ -888,22 +902,23 @@ class _WindowChromeControls extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(width: 4),
         Tooltip(
           message: isFa ? 'بستن' : 'Close',
           child: AzadiHoverRegion(
             onTap: onClosePressed,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             builder: (context, hovered) {
               final hoverRed = palette.isDark
                   ? AzadiColors.statusError
                   : const Color(0xFFDC2626);
               return AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                width: 32,
-                height: 28,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: hovered ? hoverRed : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
                 child: AzadiIcon(
@@ -938,14 +953,14 @@ class _ChromeGlyphButton extends StatelessWidget {
       message: tooltip,
       child: AzadiHoverRegion(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          width: 32,
-          height: 28,
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
             color: hovered ? palette.cardSurface : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Center(child: builder(hovered)),
         ),

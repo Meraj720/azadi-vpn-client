@@ -117,12 +117,20 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
         );
       }
       if (!mounted) return;
+      // Ensure frame 0 replaces the previous warm-up backbuffer across
+      // double/triple-buffered swapchains while alpha is still 0.
+      _timeline.value = 0.0;
       setState(() {
         _warmupOverrideMs = null;
         _settlingReveal = true;
       });
-      await _pumpAndWaitFrame(timeoutMs: 120);
-      if (!mounted) return;
+      for (var i = 0; i < 2; i++) {
+        if (mounted) {
+          setState(() => _warmupPumpNonce++);
+        }
+        await _pumpAndWaitFrame(timeoutMs: 140);
+        if (!mounted) return;
+      }
 
       // Reveal HWND at alpha=255 and strip WS_EX_LAYERED, then wait 3 calm
       // post-reveal frames (~48ms) so Windows DWM composition settles cleanly
@@ -222,6 +230,7 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
           opacity: fadeOut.clamp(0.0, 1.0),
           child: Transform.scale(
             scale: scaleOut,
+            filterQuality: FilterQuality.high,
             child: _SplashCanvas(
               ms: ms,
               isLight: isLight,
@@ -324,6 +333,7 @@ class _SplashCanvas extends StatelessWidget {
               bottom: -16,
               child: Transform.scale(
                 scale: haloState.scale,
+                filterQuality: FilterQuality.high,
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(iconSize * 0.30),
@@ -353,6 +363,7 @@ class _SplashCanvas extends StatelessWidget {
               offset: Offset(0, iconSpring.translateY),
               child: Transform.scale(
                 scale: iconSpring.scale,
+                filterQuality: FilterQuality.high,
                 child: Stack(
                   clipBehavior: Clip.none,
                   alignment: Alignment.center,
@@ -564,6 +575,7 @@ class _SplashCanvas extends StatelessWidget {
               opacity: glowProgress,
               child: Transform.scale(
                 scale: lerpDouble(0.92, 1.0, glowProgress)!,
+                filterQuality: FilterQuality.high,
                 child: RepaintBoundary(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -735,17 +747,14 @@ class _SplashTowerSkyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sx = size.width / 512.0;
-    final sy = size.height / 512.0;
-    canvas.save();
-    canvas.scale(sx, sy);
-    canvas.clipRRect(AzadiTowerVector.outerSquircle);
-    AzadiTowerRenderer.paintSkyBackground(
-      canvas,
-      AzadiTowerPalette.connected,
-      1.0,
-    );
-    canvas.restore();
+    AzadiTowerRenderer.paintStaticCached(canvas, size, 'splash_sky', (c) {
+      c.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
+      AzadiTowerRenderer.paintSkyBackground(
+        c,
+        AzadiTowerPalette.connected,
+        1.0,
+      );
+    });
   }
 
   @override
@@ -757,19 +766,16 @@ class _SplashTowerShellPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sx = size.width / 512.0;
-    final sy = size.height / 512.0;
-    const p = AzadiTowerPalette.connected;
-    final frame = AzadiTowerFrame(palette: p);
-    canvas.save();
-    canvas.scale(sx, sy);
-    canvas.save();
-    canvas.clipRRect(AzadiTowerVector.outerSquircle);
-    AzadiTowerRenderer.paintMonumentStaticShell(canvas, p);
-    AzadiTowerRenderer.paintMonumentVaultAndMarble(canvas, p);
-    canvas.restore();
-    AzadiTowerRenderer.paintRim(canvas, frame);
-    canvas.restore();
+    AzadiTowerRenderer.paintStaticCached(canvas, size, 'splash_shell', (c) {
+      const p = AzadiTowerPalette.connected;
+      const frame = AzadiTowerFrame(palette: p);
+      c.save();
+      c.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
+      AzadiTowerRenderer.paintMonumentStaticShell(c, p);
+      AzadiTowerRenderer.paintMonumentVaultAndMarble(c, p);
+      c.restore();
+      AzadiTowerRenderer.paintRim(c, frame);
+    });
   }
 
   @override
@@ -809,7 +815,7 @@ class _SplashTunnelHorizonPainter extends CustomPainter {
 
     canvas.save();
     canvas.scale(sx, sy);
-    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
     AzadiTowerRenderer.paintTunnelAndHorizon(
       canvas,
       AzadiTowerFrame(
@@ -860,7 +866,7 @@ class _SplashCrownAndRibsPainter extends CustomPainter {
 
     canvas.save();
     canvas.scale(sx, sy);
-    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
     AzadiTowerRenderer.paintCrownAndRibs(
       canvas,
       AzadiTowerFrame(
@@ -905,6 +911,8 @@ class _ArchWatermarkPainter extends CustomPainter {
     canvas.drawPath(
       _outerArch,
       Paint()
+        ..isAntiAlias = true
+        ..filterQuality = FilterQuality.high
         ..color = strokeColor.withValues(alpha: 0.045)
         ..strokeWidth = 1.5
         ..style = PaintingStyle.stroke,
@@ -912,6 +920,8 @@ class _ArchWatermarkPainter extends CustomPainter {
     canvas.drawPath(
       _innerArch,
       Paint()
+        ..isAntiAlias = true
+        ..filterQuality = FilterQuality.high
         ..color = strokeColor.withValues(alpha: 0.035)
         ..strokeWidth = 1.2
         ..style = PaintingStyle.stroke,

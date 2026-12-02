@@ -359,5 +359,30 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byType(AzadiSplashOverlay), findsNothing);
     });
+
+    testWidgets(
+        'startedMinimized=true disables Splash overlay and splash audio chime',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'appearance.skipSplashScreen': false,
+        'audio.splashChime': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final audioBridge = _RecordingAudioBridge();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider
+                .overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(audioBridge),
+          ],
+          child: const AzadiApp(startedMinimized: true),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(AzadiSplashOverlay), findsNothing);
+      expect(audioBridge.played, isEmpty);
+    });
   });
 }

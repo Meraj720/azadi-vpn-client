@@ -164,6 +164,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Start Azadi VPN minimized in the System Tray when you sign in';
 
   @override
+  String get launchOnStartupOpenWindowSubtitle =>
+      'Open the main Azadi VPN window on screen when you sign in';
+
+  @override
+  String get launchOnStartupSilentInTray => 'Silent in System Tray';
+
+  @override
+  String get launchOnStartupOpenWindow => 'Open Window';
+
+  @override
   String get autoConnectTitle => 'Auto-Connect on Launch';
 
   @override

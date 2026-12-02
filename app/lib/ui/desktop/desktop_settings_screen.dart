@@ -123,11 +123,15 @@ class DesktopSettingsScreen extends ConsumerWidget {
               ),
               _rowDivider(palette),
 
-              // Launch on Startup
+              // Launch on Startup + Startup Mode (Silent in System Tray / Open Window)
               _DesktopSettingRow(
                 icon: AzadiIconId.autoConnect,
                 title: l10n.launchOnStartupTitle,
-                subtitle: l10n.launchOnStartupSubtitle,
+                subtitle: settings.launchOnStartup &&
+                        settings.windowsStartupMode ==
+                            WindowsStartupMode.openWindow
+                    ? l10n.launchOnStartupOpenWindowSubtitle
+                    : l10n.launchOnStartupSubtitle,
                 trailing: AzadiSwitchPill(
                   value: settings.launchOnStartup,
                   semanticLabel: l10n.launchOnStartupTitle,
@@ -136,6 +140,27 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     playTap();
                   },
                 ),
+                bottomControl: settings.launchOnStartup
+                    ? AzadiSegmentedControl<WindowsStartupMode>(
+                        height: 34,
+                        expanded: true,
+                        selectedValue: settings.windowsStartupMode,
+                        onSelected: (mode) {
+                          playTap();
+                          notifier.setWindowsStartupMode(mode);
+                        },
+                        options: [
+                          (
+                            value: WindowsStartupMode.silentInTray,
+                            label: l10n.launchOnStartupSilentInTray,
+                          ),
+                          (
+                            value: WindowsStartupMode.openWindow,
+                            label: l10n.launchOnStartupOpenWindow,
+                          ),
+                        ],
+                      )
+                    : null,
               ),
               _rowDivider(palette),
 

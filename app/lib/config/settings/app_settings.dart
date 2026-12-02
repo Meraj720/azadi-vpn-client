@@ -21,6 +21,12 @@ enum CloseButtonBehavior {
   quitCompletely,
 }
 
+/// Windows startup presentation mode when Launch on Windows Startup is enabled.
+enum WindowsStartupMode {
+  silentInTray,
+  openWindow,
+}
+
 /// Local-only persisted user settings for Azadi VPN.
 ///
 /// Strictly device-local (per `docs/05-security-privacy-threat-model.md`).
@@ -39,6 +45,7 @@ class AppSettings {
     this.windowsConnectionMode = WindowsConnectionMode.tun,
     this.closeButtonBehavior = CloseButtonBehavior.askEveryTime,
     this.launchOnStartup = false,
+    this.windowsStartupMode = WindowsStartupMode.silentInTray,
     this.autoConnectOnLaunch = false,
     this.anonymousDiagnosticsEnabled = true,
     this.preferredRelayId = 'auto',
@@ -76,8 +83,12 @@ class AppSettings {
   /// Action taken when the user clicks the desktop `×` close button.
   final CloseButtonBehavior closeButtonBehavior;
 
-  /// Registers `AzadiVPN --minimized` under `HKCU\...\Run` on Windows.
+  /// Registers `AzadiVPN` under `HKCU\...\Run` on Windows.
   final bool launchOnStartup;
+
+  /// Controls whether Windows startup runs silently in System Tray (`--minimized`)
+  /// or opens the main desktop window normally.
+  final WindowsStartupMode windowsStartupMode;
 
   /// Automatically initiates VPN connection when the app starts.
   final bool autoConnectOnLaunch;
@@ -111,6 +122,7 @@ class AppSettings {
     WindowsConnectionMode? windowsConnectionMode,
     CloseButtonBehavior? closeButtonBehavior,
     bool? launchOnStartup,
+    WindowsStartupMode? windowsStartupMode,
     bool? autoConnectOnLaunch,
     bool? anonymousDiagnosticsEnabled,
     String? preferredRelayId,
@@ -133,6 +145,7 @@ class AppSettings {
           windowsConnectionMode ?? this.windowsConnectionMode,
       closeButtonBehavior: closeButtonBehavior ?? this.closeButtonBehavior,
       launchOnStartup: launchOnStartup ?? this.launchOnStartup,
+      windowsStartupMode: windowsStartupMode ?? this.windowsStartupMode,
       autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
       anonymousDiagnosticsEnabled:
           anonymousDiagnosticsEnabled ?? this.anonymousDiagnosticsEnabled,
@@ -158,6 +171,7 @@ class AppSettings {
             other.windowsConnectionMode == windowsConnectionMode &&
             other.closeButtonBehavior == closeButtonBehavior &&
             other.launchOnStartup == launchOnStartup &&
+            other.windowsStartupMode == windowsStartupMode &&
             other.autoConnectOnLaunch == autoConnectOnLaunch &&
             other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled &&
             other.preferredRelayId == preferredRelayId &&
@@ -179,6 +193,7 @@ class AppSettings {
         windowsConnectionMode,
         closeButtonBehavior,
         launchOnStartup,
+        windowsStartupMode,
         autoConnectOnLaunch,
         anonymousDiagnosticsEnabled,
         preferredRelayId,

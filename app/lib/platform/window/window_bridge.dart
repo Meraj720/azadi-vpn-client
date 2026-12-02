@@ -242,12 +242,18 @@ class PlatformWindowBridge {
     }
   }
 
-  Future<bool> setLaunchOnStartup(bool enabled) async {
+  Future<bool> setLaunchOnStartup(
+    bool enabled, {
+    bool silentInTray = true,
+  }) async {
     if (!_isWindows) return false;
     try {
       return await _channel.invokeMethod<bool>(
             'setLaunchOnStartup',
-            <String, Object?>{'enabled': enabled},
+            <String, Object?>{
+              'enabled': enabled,
+              'silentInTray': silentInTray,
+            },
           ) ??
           false;
     } on MissingPluginException {

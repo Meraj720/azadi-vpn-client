@@ -1,10 +1,20 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/vpn/vpn_state.dart';
 import 'azadi_tower_vector.dart';
+
+Paint _aaPaint() => Paint()
+  ..isAntiAlias = true
+  ..filterQuality = ui.FilterQuality.high;
+
+/// Trilinear mipmapped sampling (`FilterQuality.medium`) for downscaling
+/// `2x` supersampled `ui.Image`s cleanly in Skia without Mitchell ringing.
+Paint _imageDrawPaint() => Paint()
+  ..isAntiAlias = true
+  ..filterQuality = ui.FilterQuality.medium;
 
 /// Complete 4-state color palette for Azadi Tower matching
 /// `assets/azadi-connect-button-studio.html` lines 356-425 verbatim.
@@ -237,11 +247,13 @@ class AzadiTowerPalette {
     AzadiTowerPalette b,
     double t,
   ) {
+    if (t <= 0.0 || identical(a, b)) return a;
+    if (t >= 1.0) return b;
     return AzadiTowerPalette(
       glow1: Color.lerp(a.glow1, b.glow1, t)!,
       glow2: Color.lerp(a.glow2, b.glow2, t)!,
       rim: Color.lerp(a.rim, b.rim, t)!,
-      rimOpacity: lerpDouble(a.rimOpacity, b.rimOpacity, t)!,
+      rimOpacity: ui.lerpDouble(a.rimOpacity, b.rimOpacity, t)!,
       t1Top: Color.lerp(a.t1Top, b.t1Top, t)!,
       t1Bot: Color.lerp(a.t1Bot, b.t1Bot, t)!,
       t2: Color.lerp(a.t2, b.t2, t)!,
@@ -335,6 +347,81 @@ class AzadiTowerFrame {
 /// Shared 512x512 Azadi Tower Squircle renderer used by both the Connect Button
 /// and the 1.7s Portal Awakening Splash Screen.
 abstract final class AzadiTowerRenderer {
+  static final Map<String, ui.Image> _staticRasterCache = <String, ui.Image>{};
+
+  static void _cacheImage(String key, ui.Image image) {
+    if (_staticRasterCache.length >= 24) {
+      final oldestKey = _staticRasterCache.keys.first;
+      _staticRasterCache.remove(oldestKey);
+    }
+    _staticRasterCache[key] = image;
+  }
+
+  static String? _steadyPaletteKey(AzadiTowerPalette p) {
+    if (identical(p, AzadiTowerPalette.idle)) return 'idle';
+    if (identical(p, AzadiTowerPalette.connecting)) return 'connecting';
+    if (identical(p, AzadiTowerPalette.connected)) return 'connected';
+    if (identical(p, AzadiTowerPalette.error)) return 'error';
+    return null;
+  }
+
+  /// Renders a deterministic `512x512` tower layer, using a cached `2x`
+  /// supersampled `ui.Image` when drawn at desktop/mobile icon sizes (`<= 320px`,
+  /// including the `214px` Connect Button) so diagonal monument edges remain
+  /// smooth on `1.0x` Windows displays.
+  static void paintStaticCached(
+    Canvas canvas,
+    Size dstSize,
+    String cacheKey,
+    void Function(Canvas canvas512) draw512, {
+    Size? targetLogicalSize,
+  }) {
+    if (dstSize.width <= 0 || dstSize.height <= 0) return;
+    final rasterSize = targetLogicalSize ?? dstSize;
+
+    if (rasterSize.width <= 320.0 && rasterSize.height <= 320.0) {
+      const double supersample = 2.0;
+      final imgW = math.max(2, (rasterSize.width * supersample).round());
+      final imgH = math.max(2, (rasterSize.height * supersample).round());
+      final key = '${cacheKey}_${imgW}x$imgH';
+      var image = _staticRasterCache[key];
+      if (image == null) {
+        final recorder = ui.PictureRecorder();
+        final recCanvas = Canvas(recorder);
+        recCanvas.scale(imgW / 512.0, imgH / 512.0);
+        draw512(recCanvas);
+        final picture = recorder.endRecording();
+        image = picture.toImageSync(imgW, imgH);
+        picture.dispose();
+        _cacheImage(key, image);
+      }
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
+        Offset.zero & dstSize,
+        _imageDrawPaint(),
+      );
+      return;
+    }
+
+    canvas.save();
+    canvas.scale(dstSize.width / 512.0, dstSize.height / 512.0);
+    draw512(canvas);
+    canvas.restore();
+  }
+
+  /// Paints the static Connected Azadi Tower Squircle logo using `2x`
+  /// supersampling at small icon sizes (such as the `38x38` desktop sidebar).
+  static void paintStaticConnectedLogo(Canvas canvas, Size size) {
+    paintStaticCached(canvas, size, 'logo_connected_full', (c) {
+      paint(
+        c,
+        const Size(512, 512),
+        const AzadiTowerFrame(palette: AzadiTowerPalette.connected),
+      );
+    });
+  }
+
   static Color adjustBrightness(Color color, double factor) {
     if (factor > 1.0) {
       final t = ((factor - 1.0) * 0.68).clamp(0.0, 0.78);
@@ -361,7 +448,7 @@ abstract final class AzadiTowerRenderer {
 
     // 1. Squircle clip + Hero Sky background
     canvas.save();
-    canvas.clipRRect(AzadiTowerVector.outerSquircle);
+    canvas.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
 
     paintSkyBackground(canvas, p, frame.glowOpacity);
     paintTunnelAndHorizon(canvas, frame);
@@ -375,9 +462,33 @@ abstract final class AzadiTowerRenderer {
       canvas.translate(-256, -245.5);
     }
 
-    paintMonumentStaticShell(canvas, p);
-    paintWingPulse(canvas, frame);
-    paintMonumentVaultAndMarble(canvas, p);
+    final paletteKey = (frame.monumentOffsetX.abs() < 0.0001 &&
+            (frame.monumentScale - 1.0).abs() < 0.0001 &&
+            size.width <= 320.0)
+        ? _steadyPaletteKey(p)
+        : null;
+
+    if (paletteKey != null) {
+      paintStaticCached(
+        canvas,
+        const Size(512, 512),
+        'shell_$paletteKey',
+        (c) => paintMonumentStaticShell(c, p),
+        targetLogicalSize: size,
+      );
+      paintWingPulse(canvas, frame);
+      paintStaticCached(
+        canvas,
+        const Size(512, 512),
+        'vault_marble_$paletteKey',
+        (c) => paintMonumentVaultAndMarble(c, p),
+        targetLogicalSize: size,
+      );
+    } else {
+      paintMonumentStaticShell(canvas, p);
+      paintWingPulse(canvas, frame);
+      paintMonumentVaultAndMarble(canvas, p);
+    }
     paintCrownAndRibs(canvas, frame);
 
     canvas.restore(); // monument
@@ -396,7 +507,7 @@ abstract final class AzadiTowerRenderer {
     AzadiTowerPalette p,
     double glowOpacity,
   ) {
-    final skyPaint = Paint()
+    final skyPaint = _aaPaint()
       ..shader = const LinearGradient(
         begin: Alignment(-0.76, -1.0),
         end: Alignment(0.76, 1.0),
@@ -410,7 +521,7 @@ abstract final class AzadiTowerRenderer {
     canvas.drawRect(const Rect.fromLTWH(0, 0, 512, 512), skyPaint);
 
     if (glowOpacity > 0.001) {
-      final glowPaint = Paint()
+      final glowPaint = _aaPaint()
         ..shader = RadialGradient(
           center: const Alignment(0.0, 0.36),
           radius: 1.04,
@@ -429,14 +540,14 @@ abstract final class AzadiTowerRenderer {
   static void paintTunnelAndHorizon(Canvas canvas, AzadiTowerFrame frame) {
     final p = frame.palette;
     canvas.save();
-    canvas.clipPath(AzadiTowerVector.tunnelClip);
+    canvas.clipPath(AzadiTowerVector.tunnelClip, doAntiAlias: true);
 
     _drawScaledTunnelStep(
       canvas,
       AzadiTowerVector.tunnelSteps[0],
       center: const Offset(256, 342),
       scale: frame.tunnelScales[0],
-      paint: Paint()
+      paint: _aaPaint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -465,7 +576,7 @@ abstract final class AzadiTowerRenderer {
         AzadiTowerVector.tunnelSteps[stepIdx],
         center: tunnelCenters[i],
         scale: frame.tunnelScales[stepIdx],
-        paint: Paint()
+        paint: _aaPaint()
           ..color = adjustBrightness(
             tunnelColors[i],
             frame.tunnelBrightness[stepIdx],
@@ -473,7 +584,7 @@ abstract final class AzadiTowerRenderer {
       );
     }
 
-    final floorPaint = Paint()
+    final floorPaint = _aaPaint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -486,7 +597,7 @@ abstract final class AzadiTowerRenderer {
       ).createShader(const Rect.fromLTWH(174, 381.5, 164, 26.5));
     canvas.drawPath(AzadiTowerVector.tunnelFloor, floorPaint);
 
-    final railPaint = Paint()
+    final railPaint = _aaPaint()
       ..color = p.rail.withValues(alpha: 0.50)
       ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
@@ -507,7 +618,7 @@ abstract final class AzadiTowerRenderer {
       canvas.translate(256, 418.5);
       canvas.scale(frame.horizonScaleX, 1.0);
       canvas.translate(-256, -418.5);
-      final horizonPaint = Paint()
+      final horizonPaint = _aaPaint()
         ..shader = LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
@@ -525,7 +636,7 @@ abstract final class AzadiTowerRenderer {
 
   /// Paints the static side wings and accents (`512x512` space).
   static void paintMonumentStaticShell(Canvas canvas, AzadiTowerPalette p) {
-    final sideWingPaint = Paint()
+    final sideWingPaint = _aaPaint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -534,7 +645,7 @@ abstract final class AzadiTowerRenderer {
     canvas.drawPath(AzadiTowerVector.leftWingBody, sideWingPaint);
     canvas.drawPath(AzadiTowerVector.rightWingBody, sideWingPaint);
 
-    final sideAccentPaint = Paint()..color = p.sideAccent;
+    final sideAccentPaint = _aaPaint()..color = p.sideAccent;
     for (final rect in AzadiTowerVector.wingAccents) {
       canvas.drawRRect(rect, sideAccentPaint);
     }
@@ -544,7 +655,7 @@ abstract final class AzadiTowerRenderer {
     if (frame.wingPulseOpacity > 0.001 &&
         frame.wingPulseStart != null &&
         frame.wingPulseEnd != null) {
-      final wingPulsePaint = Paint()
+      final wingPulsePaint = _aaPaint()
         ..color = frame.palette.pulseColor
             .withValues(alpha: frame.wingPulseOpacity)
         ..strokeWidth = 3.4
@@ -565,8 +676,8 @@ abstract final class AzadiTowerRenderer {
   /// Paints the static Muqarnas vault ceiling and cream marble front body (`512x512`).
   static void paintMonumentVaultAndMarble(Canvas canvas, AzadiTowerPalette p) {
     canvas.save();
-    canvas.clipPath(AzadiTowerVector.vaultClip);
-    final vaultPaint = Paint()
+    canvas.clipPath(AzadiTowerVector.vaultClip, doAntiAlias: true);
+    final vaultPaint = _aaPaint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -579,7 +690,7 @@ abstract final class AzadiTowerRenderer {
       ).createShader(const Rect.fromLTWH(150, 180, 212, 235));
     canvas.drawRect(const Rect.fromLTWH(150, 180, 212, 235), vaultPaint);
 
-    final vaultRibPaint = Paint()
+    final vaultRibPaint = _aaPaint()
       ..color = p.vaultRib.withValues(alpha: 0.90)
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round
@@ -589,7 +700,7 @@ abstract final class AzadiTowerRenderer {
     }
     canvas.restore(); // vaultClip
 
-    final marblePaint = Paint()
+    final marblePaint = _aaPaint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -605,7 +716,7 @@ abstract final class AzadiTowerRenderer {
     for (var i = 0; i < AzadiTowerVector.crownWindows.length; i++) {
       final b = frame.crownBrightness[i];
       final op = frame.crownOpacities[i];
-      final crownPaint = Paint()
+      final crownPaint = _aaPaint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -620,8 +731,8 @@ abstract final class AzadiTowerRenderer {
     }
 
     canvas.save();
-    canvas.clipPath(AzadiTowerVector.frontBody);
-    final baseRibPaint = Paint()
+    canvas.clipPath(AzadiTowerVector.frontBody, doAntiAlias: true);
+    final baseRibPaint = _aaPaint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -654,7 +765,7 @@ abstract final class AzadiTowerRenderer {
     if (frame.ribPulseOpacity > 0.001 &&
         frame.ribPulseStart != null &&
         frame.ribPulseEnd != null) {
-      final pulsePaint = Paint()
+      final pulsePaint = _aaPaint()
         ..color = p.pulseColor.withValues(alpha: frame.ribPulseOpacity)
         ..strokeWidth = 4.4
         ..strokeCap = StrokeCap.round
@@ -679,7 +790,7 @@ abstract final class AzadiTowerRenderer {
     final rimAlpha = frame.rimOverrideOpacity ?? p.rimOpacity;
     canvas.drawRRect(
       AzadiTowerVector.baseRimRRect,
-      Paint()
+      _aaPaint()
         ..color = rimColor.withValues(alpha: rimAlpha)
         ..strokeWidth = 2.5
         ..style = PaintingStyle.stroke,
@@ -694,7 +805,7 @@ abstract final class AzadiTowerRenderer {
         AzadiTowerVector.borderTrackPath,
         frame.comet1Start!,
         0.22,
-        Paint()
+        _aaPaint()
           ..color = const Color(0xFFFEF08A)
           ..strokeWidth = 5.5
           ..strokeCap = StrokeCap.round
@@ -707,7 +818,7 @@ abstract final class AzadiTowerRenderer {
         AzadiTowerVector.borderTrackPath,
         frame.comet2Start!,
         0.14,
-        Paint()
+        _aaPaint()
           ..color = const Color(0xFFF59E0B).withValues(alpha: 0.55)
           ..strokeWidth = 4.5
           ..strokeCap = StrokeCap.round
@@ -717,7 +828,7 @@ abstract final class AzadiTowerRenderer {
 
     // 7. Border seal (CONNECTED lock-in / ERROR heartbeat)
     if (frame.borderSealOpacity > 0.001 && frame.borderSealProgress > 0.001) {
-      final sealPaint = Paint()
+      final sealPaint = _aaPaint()
         ..color = frame.borderSealColor.withValues(alpha: frame.borderSealOpacity)
         ..strokeWidth = 4.5
         ..strokeCap = StrokeCap.round
@@ -802,6 +913,20 @@ abstract final class AzadiTowerRenderer {
   }
 }
 
+/// Renders the static Connected Azadi Tower Squircle logo at any icon size
+/// with `2x` supersampled raster caching on small sizes.
+class AzadiStaticLogoPainter extends CustomPainter {
+  const AzadiStaticLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    AzadiTowerRenderer.paintStaticConnectedLogo(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(covariant AzadiStaticLogoPainter oldDelegate) => false;
+}
+
 /// Renders the exact official `AZADI •))) VPN` wordmark (`-4 72 612 96` viewBox)
 /// with per-arc opacity/glow controls for the 3 Splash signal waves (`w1..w3`).
 class AzadiWordmarkPainter extends CustomPainter {
@@ -821,129 +946,186 @@ class AzadiWordmarkPainter extends CustomPainter {
   final bool drawLetters;
   final bool drawWaves;
 
+  bool get _hasDefaultWaves =>
+      waveOpacities[0] == 1.0 &&
+      waveOpacities[1] == 1.0 &&
+      waveOpacities[2] == 1.0 &&
+      waveOffsetsX[0] == 0.0 &&
+      waveOffsetsX[1] == 0.0 &&
+      waveOffsetsX[2] == 0.0 &&
+      waveBrightness[0] == 1.0 &&
+      waveBrightness[1] == 1.0 &&
+      waveBrightness[2] == 1.0;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    if (drawLetters && size.height <= 64.0) {
+      final includeWavesInCache = drawWaves && _hasDefaultWaves;
+      const double supersample = 2.0;
+      final imgW = math.max(2, (size.width * supersample).round());
+      final imgH = math.max(2, (size.height * supersample).round());
+      final cacheKey =
+          'wordmark_${isLight}_${includeWavesInCache}_${imgW}x$imgH';
+      var image = AzadiTowerRenderer._staticRasterCache[cacheKey];
+      if (image == null) {
+        final recorder = ui.PictureRecorder();
+        final recCanvas = Canvas(recorder);
+        recCanvas.scale(imgW / 612.0, imgH / 96.0);
+        recCanvas.translate(4.0, -72.0);
+        _paintLetters(recCanvas);
+        if (includeWavesInCache) {
+          _paintWaves(recCanvas);
+        }
+        final picture = recorder.endRecording();
+        image = picture.toImageSync(imgW, imgH);
+        picture.dispose();
+        AzadiTowerRenderer._cacheImage(cacheKey, image);
+      }
+
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
+        Offset.zero & size,
+        _imageDrawPaint(),
+      );
+
+      if (drawWaves && !includeWavesInCache) {
+        canvas.save();
+        canvas.scale(size.width / 612.0, size.height / 96.0);
+        canvas.translate(4.0, -72.0);
+        _paintWaves(canvas);
+        canvas.restore();
+      }
+      return;
+    }
+
     canvas.save();
     canvas.scale(size.width / 612.0, size.height / 96.0);
     canvas.translate(4.0, -72.0);
-
     if (drawLetters) {
-      final bodyPaint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: isLight ? const [0.0, 1.0] : const [0.0, 0.52, 1.0],
-          colors: isLight
-              ? const [Color(0xFF111C35), Color(0xFF090E1C)]
-              : const [
-                  Color(0xFFFFFFFF),
-                  Color(0xFFFCF9F4),
-                  Color(0xFFF2EAE0),
-                ],
-        ).createShader(const Rect.fromLTWH(0, 75, 400, 87));
+      _paintLetters(canvas);
+    }
+    if (drawWaves) {
+      _paintWaves(canvas);
+    }
+    canvas.restore();
+  }
 
-      final crownPaint = isLight
-          ? (Paint()..color = const Color(0xFF2DD4BF))
-          : (Paint()
-            ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0.0, 0.52, 1.0],
-              colors: [
+  void _paintLetters(Canvas canvas) {
+    final bodyPaint = _aaPaint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: isLight ? const [0.0, 1.0] : const [0.0, 0.52, 1.0],
+        colors: isLight
+            ? const [Color(0xFF111C35), Color(0xFF090E1C)]
+            : const [
+                Color(0xFFFFFFFF),
+                Color(0xFFFCF9F4),
+                Color(0xFFF2EAE0),
+              ],
+      ).createShader(const Rect.fromLTWH(0, 75, 400, 87));
+
+    final crownPaint = isLight
+        ? (_aaPaint()..color = const Color(0xFF2DD4BF))
+        : (_aaPaint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0.0, 0.52, 1.0],
+            colors: [
+              Color(0xFF0D9488),
+              Color(0xFF0F766E),
+              Color(0xFF0B5F66),
+            ],
+          ).createShader(const Rect.fromLTWH(0, 80, 300, 35)));
+
+    final diamondPaint =
+        isLight ? (_aaPaint()..color = const Color(0xFF14B8A6)) : crownPaint;
+
+    final keyPaint = _aaPaint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.52, 1.0],
+        colors: isLight
+            ? const [
+                Color(0xFF5EEAD4),
+                Color(0xFF2DD4BF),
+                Color(0xFF14B8A6),
+              ]
+            : const [
+                Color(0xFF0F766E),
+                Color(0xFF0B5F66),
+                Color(0xFF07444E),
+              ],
+      ).createShader(const Rect.fromLTWH(349, 86, 30, 64));
+
+    final vpnPaint = _aaPaint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.52, 1.0],
+        colors: isLight
+            ? const [
                 Color(0xFF0D9488),
                 Color(0xFF0F766E),
                 Color(0xFF0B5F66),
+              ]
+            : const [
+                Color(0xFF5EEAD4),
+                Color(0xFF2DD4BF),
+                Color(0xFF14B8A6),
               ],
-            ).createShader(const Rect.fromLTWH(0, 80, 300, 35)));
+      ).createShader(const Rect.fromLTWH(419, 78, 190, 86));
 
-      final diamondPaint =
-          isLight ? (Paint()..color = const Color(0xFF14B8A6)) : crownPaint;
-
-      final keyPaint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.0, 0.52, 1.0],
-          colors: isLight
-              ? const [
-                  Color(0xFF5EEAD4),
-                  Color(0xFF2DD4BF),
-                  Color(0xFF14B8A6),
-                ]
-              : const [
-                  Color(0xFF0F766E),
-                  Color(0xFF0B5F66),
-                  Color(0xFF07444E),
-                ],
-        ).createShader(const Rect.fromLTWH(349, 86, 30, 64));
-
-      final vpnPaint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.0, 0.52, 1.0],
-          colors: isLight
-              ? const [
-                  Color(0xFF0D9488),
-                  Color(0xFF0F766E),
-                  Color(0xFF0B5F66),
-                ]
-              : const [
-                  Color(0xFF5EEAD4),
-                  Color(0xFF2DD4BF),
-                  Color(0xFF14B8A6),
-                ],
-        ).createShader(const Rect.fromLTWH(419, 78, 190, 86));
-
-      // A Z A D I
-      canvas.drawPath(AzadiWordmarkVector.a1Body, bodyPaint);
-      canvas.drawPath(AzadiWordmarkVector.a2Body, bodyPaint);
-      for (final arch in AzadiWordmarkVector.aArches) {
-        canvas.drawPath(arch, crownPaint);
-      }
-      for (final diamond in AzadiWordmarkVector.aDiamonds) {
-        canvas.drawPath(diamond, diamondPaint);
-      }
-      canvas.drawPath(AzadiWordmarkVector.letterZ, bodyPaint);
-      canvas.drawPath(AzadiWordmarkVector.letterD, bodyPaint);
-      canvas.drawPath(AzadiWordmarkVector.letterIBody, bodyPaint);
-      canvas.drawPath(AzadiWordmarkVector.letterIKey, keyPaint);
-
-      // VPN
-      canvas.drawPath(AzadiWordmarkVector.letterV, vpnPaint);
-      canvas.drawPath(AzadiWordmarkVector.letterP, vpnPaint);
-      canvas.drawPath(AzadiWordmarkVector.letterN, vpnPaint);
+    // A Z A D I
+    canvas.drawPath(AzadiWordmarkVector.a1Body, bodyPaint);
+    canvas.drawPath(AzadiWordmarkVector.a2Body, bodyPaint);
+    for (final arch in AzadiWordmarkVector.aArches) {
+      canvas.drawPath(arch, crownPaint);
     }
-
-    if (drawWaves) {
-      // 3 Signal waves
-      final waveColors = isLight
-          ? const [Color(0xFF0B5F66), Color(0xFF0D9488), Color(0xFF2DD4BF)]
-          : const [Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0D7B7D)];
-      const waveWidths = <double>[3.4, 2.7, 2.0];
-
-      for (var i = 0; i < 3; i++) {
-        final op = waveOpacities[i].clamp(0.0, 1.0);
-        if (op <= 0.001) continue;
-        canvas.save();
-        canvas.translate(waveOffsetsX[i], 0);
-        final color = AzadiTowerRenderer.adjustBrightness(
-          waveColors[i],
-          waveBrightness[i],
-        ).withValues(alpha: op);
-        canvas.drawPath(
-          AzadiWordmarkVector.signalWaves[i],
-          Paint()
-            ..color = color
-            ..strokeWidth = waveWidths[i]
-            ..strokeCap = StrokeCap.round
-            ..style = PaintingStyle.stroke,
-        );
-        canvas.restore();
-      }
+    for (final diamond in AzadiWordmarkVector.aDiamonds) {
+      canvas.drawPath(diamond, diamondPaint);
     }
+    canvas.drawPath(AzadiWordmarkVector.letterZ, bodyPaint);
+    canvas.drawPath(AzadiWordmarkVector.letterD, bodyPaint);
+    canvas.drawPath(AzadiWordmarkVector.letterIBody, bodyPaint);
+    canvas.drawPath(AzadiWordmarkVector.letterIKey, keyPaint);
 
-    canvas.restore();
+    // VPN
+    canvas.drawPath(AzadiWordmarkVector.letterV, vpnPaint);
+    canvas.drawPath(AzadiWordmarkVector.letterP, vpnPaint);
+    canvas.drawPath(AzadiWordmarkVector.letterN, vpnPaint);
+  }
+
+  void _paintWaves(Canvas canvas) {
+    final waveColors = isLight
+        ? const [Color(0xFF0B5F66), Color(0xFF0D9488), Color(0xFF2DD4BF)]
+        : const [Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0D7B7D)];
+    const waveWidths = <double>[3.4, 2.7, 2.0];
+
+    for (var i = 0; i < 3; i++) {
+      final op = waveOpacities[i].clamp(0.0, 1.0);
+      if (op <= 0.001) continue;
+      canvas.save();
+      canvas.translate(waveOffsetsX[i], 0);
+      final color = AzadiTowerRenderer.adjustBrightness(
+        waveColors[i],
+        waveBrightness[i],
+      ).withValues(alpha: op);
+      canvas.drawPath(
+        AzadiWordmarkVector.signalWaves[i],
+        _aaPaint()
+          ..color = color
+          ..strokeWidth = waveWidths[i]
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
+      canvas.restore();
+    }
   }
 
   @override
