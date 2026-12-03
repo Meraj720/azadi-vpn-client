@@ -643,6 +643,7 @@ class RemoteAdsConfig {
 class RemoteConfigPayload {
   const RemoteConfigPayload({
     this.schemaVersion = 1,
+    this.configVersion = 0,
     this.updatedAt = '',
     this.ttlSeconds = 3600,
     this.mirrors = EndpointConstants.defaultRemoteConfigMirrors,
@@ -655,6 +656,7 @@ class RemoteConfigPayload {
   });
 
   final int schemaVersion;
+  final int configVersion;
   final String updatedAt;
   final int ttlSeconds;
   final List<String> mirrors;
@@ -665,6 +667,32 @@ class RemoteConfigPayload {
   final List<RemoteAnnouncement> announcements;
   final RemoteAdsConfig ads;
 
+  DateTime? get updatedAtUtc => DateTime.tryParse(updatedAt)?.toUtc();
+
+  /// Returns true if accepting `this` payload over [current] would roll back a
+  /// monotonic [configVersion] or [updatedAtUtc] timestamp (anti-replay guard).
+  bool isRollbackComparedTo(RemoteConfigPayload current) {
+    if (current.configVersion > 0) {
+      if (configVersion < current.configVersion) {
+        return true;
+      }
+      if (configVersion > current.configVersion) {
+        return false;
+      }
+    } else if (configVersion > 0) {
+      return false;
+    }
+
+    final incomingTs = updatedAtUtc;
+    final currentTs = current.updatedAtUtc;
+    if (incomingTs != null &&
+        currentTs != null &&
+        incomingTs.isBefore(currentTs)) {
+      return true;
+    }
+    return false;
+  }
+
   factory RemoteConfigPayload.defaults() => const RemoteConfigPayload();
 
   static RemoteConfigPayload? tryParse(Map<String, Object?> map) {
@@ -672,6 +700,8 @@ class RemoteConfigPayload {
     if (schemaVersion != 1) {
       return null;
     }
+    final rawConfigVersion = (map['config_version'] as num?)?.toInt() ?? 0;
+    final configVersion = rawConfigVersion < 0 ? 0 : rawConfigVersion;
 
     final mirrors = <String>[];
     if (map['mirrors'] is List) {
@@ -695,6 +725,7 @@ class RemoteConfigPayload {
 
     return RemoteConfigPayload(
       schemaVersion: schemaVersion,
+      configVersion: configVersion,
       updatedAt: map['updated_at']?.toString() ?? '',
       ttlSeconds: ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
       mirrors: mirrors.isNotEmpty
@@ -711,6 +742,7 @@ class RemoteConfigPayload {
 
   Map<String, Object?> toJson() => <String, Object?>{
         'schema_version': schemaVersion,
+        if (configVersion > 0) 'config_version': configVersion,
         'updated_at': updatedAt,
         'ttl_seconds': ttlSeconds,
         'mirrors': mirrors,

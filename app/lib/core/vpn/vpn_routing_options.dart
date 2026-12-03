@@ -108,7 +108,7 @@ class AzadiCountryOption {
   final String nameFa;
 }
 
-/// Supported exit country options for `--exit-loc <CC>` and `--psiphon-region <CC>`.
+/// Supported exit country options for `--exit-loc <CC>`.
 abstract final class AzadiCountries {
   /// Excludes Iran exit colos in Global (Anti-Sanction) mode (`--exit-loc !IR`).
   static const String nonIranSpec = '!IR';

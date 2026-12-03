@@ -160,6 +160,11 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
         anyTamperDetected = true;
         continue;
       }
+      if (state.source != RemoteConfigSource.bundledDefault &&
+          parsed.isRollbackComparedTo(state.config)) {
+        anyTamperDetected = true;
+        continue;
+      }
 
       await ref.read(settingsRepositoryProvider).saveVerifiedRemoteConfigCache(
             configJson: payloadText,
@@ -210,6 +215,16 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
     }
     final parsed = _decodeAndValidate(configJson);
     if (parsed == null) {
+      state = state.copyWith(
+        rejectedTamperCount: state.rejectedTamperCount + 1,
+      );
+      return false;
+    }
+    if (state.source != RemoteConfigSource.bundledDefault &&
+        parsed.isRollbackComparedTo(state.config)) {
+      state = state.copyWith(
+        rejectedTamperCount: state.rejectedTamperCount + 1,
+      );
       return false;
     }
 

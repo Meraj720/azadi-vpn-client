@@ -560,10 +560,7 @@ class WindowsUserProxyRunner {
     final out = <String>[exeName];
     for (var i = 0; i < args.length; i++) {
       final token = args[i];
-      if (i > 0 &&
-          (args[i - 1] == '--config' ||
-              args[i - 1] == '--psiphon-dir' ||
-              args[i - 1] == '--psiphon-bin')) {
+      if (i > 0 && args[i - 1] == '--config') {
         out.add(token.split(Platform.pathSeparator).last);
       } else if (i > 0 && args[i - 1] == '--upstream') {
         out.add('<upstream>');

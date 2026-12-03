@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,9 +9,12 @@ import '../vpn/singbox_config_builder.dart';
 import 'remote_config_models.dart';
 
 /// Resolves Global (`VLESS + XTLS-Vision + Reality`) nodes strictly from:
-/// 1. Optional local git-ignored test file (`%LOCALAPPDATA%\AzadiVPN\global_node_override.json`)
-/// 2. Ed25519-signed `remoteConfig.vpnRouting.globalNodes`
-/// 3. Any signed `VLESS + Reality` node inside `remoteConfig.vpnRouting.emergencyNodes`
+/// 1. Ed25519-signed `remoteConfig.vpnRouting.globalNodes` (randomly shuffled
+///    when multiple signed nodes exist for load balancing)
+/// 2. Any signed `VLESS + Reality` node inside `remoteConfig.vpnRouting.emergencyNodes`
+/// 3. Optional local git-ignored test file inside user-owned `%LOCALAPPDATA%\AzadiVPN\`
+///    ONLY when signed `globalNodes` is empty (or an explicit [overrideFilePath]
+///    is supplied by unit tests).
 ///
 /// Zero IPs, UUIDs, SNIs, or Reality keys are ever hardcoded in source code.
 abstract final class GlobalNodeLoader {
@@ -28,12 +32,6 @@ abstract final class GlobalNodeLoader {
         );
         candidates.add(
           '$localAppData${Platform.pathSeparator}AzadiVPN${Platform.pathSeparator}runtime${Platform.pathSeparator}$overrideFileName',
-        );
-      }
-      final progData = Platform.environment['ProgramData']?.trim();
-      if (progData != null && progData.isNotEmpty) {
-        candidates.add(
-          '$progData${Platform.pathSeparator}AzadiVPN${Platform.pathSeparator}$overrideFileName',
         );
       }
     }
@@ -98,6 +96,7 @@ abstract final class GlobalNodeLoader {
   static Future<List<EmergencyRescueNode>> resolveGlobalRealityNodes({
     required RemoteConfigPayload remoteConfig,
     String? overrideFilePath,
+    Random? random,
   }) async {
     final collected = <EmergencyRescueNode>[];
     final seenEndpoints = <String>{};
@@ -113,24 +112,41 @@ abstract final class GlobalNodeLoader {
       }
     }
 
-    File? overrideFile;
-    if (overrideFilePath != null && overrideFilePath.trim().isNotEmpty) {
-      final candidate = File(overrideFilePath.trim());
-      if (candidate.existsSync()) overrideFile = candidate;
-    } else {
-      overrideFile = await findLocalOverrideFile();
+    // 1. Ed25519-signed Global nodes always take highest priority, shuffled
+    //    when multiple nodes exist so free-tier traffic distributes evenly.
+    final signedGlobal = remoteConfig.vpnRouting.globalNodes
+        .where((n) => n.isVlessReality)
+        .toList(growable: true);
+    if (signedGlobal.length > 1) {
+      signedGlobal.shuffle(random ?? Random.secure());
     }
+    addUnique(signedGlobal);
 
-    if (overrideFile != null) {
-      try {
-        addUnique(parseOverrideJsonText(await overrideFile.readAsString()));
-      } on Object {
-        // Malformed or unreadable override file fails safely to signed config.
+    // 2. Signed Ed25519 emergency VLESS + Reality nodes follow next.
+    addUnique(remoteConfig.vpnRouting.emergencyNodes);
+
+    // 3. Local user-owned override is fallback-only when signed global_nodes
+    //    is empty (or when overrideFilePath is passed explicitly in tests).
+    final explicitPath = overrideFilePath?.trim();
+    final hasExplicitOverride = explicitPath != null && explicitPath.isNotEmpty;
+    if (hasExplicitOverride || remoteConfig.vpnRouting.globalNodes.isEmpty) {
+      File? overrideFile;
+      if (hasExplicitOverride) {
+        final candidate = File(explicitPath);
+        if (candidate.existsSync()) overrideFile = candidate;
+      } else {
+        overrideFile = await findLocalOverrideFile();
+      }
+
+      if (overrideFile != null) {
+        try {
+          addUnique(parseOverrideJsonText(await overrideFile.readAsString()));
+        } on Object {
+          // Malformed or unreadable override file fails safely.
+        }
       }
     }
 
-    addUnique(remoteConfig.vpnRouting.globalNodes);
-    addUnique(remoteConfig.vpnRouting.emergencyNodes);
     return List<EmergencyRescueNode>.unmodifiable(collected);
   }
 }

@@ -616,8 +616,8 @@ List<({String value, String label, String description})> stage1ProtocolOptions(
         value: 'auto',
         label: isFa ? 'هوشمند (Auto Multi-Core)' : 'Auto (Multi-Core)',
         description: isFa
-            ? 'انتخاب خودکار بین Aether، Psiphon، Tor و نود اضطراری'
-            : 'Automatic chain: Aether MASQUE -> WG -> Psiphon',
+            ? 'انتخاب خودکار بین Aether MASQUE، WireGuard و نود اضطراری'
+            : 'Automatic chain: Aether MASQUE -> WG -> Rescue',
       ),
       (
         value: 'aether_masque',
@@ -634,11 +634,11 @@ List<({String value, String label, String description})> stage1ProtocolOptions(
             : 'High-speed WireGuard WARP transport',
       ),
       (
-        value: 'psiphon',
-        label: 'Psiphon',
+        value: 'global_reality',
+        label: 'VLESS + Reality',
         description: isFa
-            ? 'مسیر پشتیبان شبکه جهانی Psiphon'
-            : 'Multi-transport anti-censorship Psiphon relay',
+            ? 'تونل مستقیم ضدتحریم از طریق نود امضاشده'
+            : 'Direct anti-sanction signed VLESS + Reality relay',
       ),
     ];
 

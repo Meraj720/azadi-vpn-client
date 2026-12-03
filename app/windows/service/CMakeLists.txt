@@ -28,20 +28,6 @@ if(DEFINED FLUTTER_VERSION_BUILD)
   target_compile_definitions(AzadiVpnService PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 endif()
 
-if(DEFINED ENV{AZADI_PSIPHON_PROPAGATION_CHANNEL_ID})
-  target_compile_definitions(AzadiVpnService PRIVATE
-    "AZADI_PSIPHON_PROPAGATION_CHANNEL_ID=\"$ENV{AZADI_PSIPHON_PROPAGATION_CHANNEL_ID}\"")
-else()
-  target_compile_definitions(AzadiVpnService PRIVATE "AZADI_PSIPHON_PROPAGATION_CHANNEL_ID=\"\"")
-endif()
-
-if(DEFINED ENV{AZADI_PSIPHON_SPONSOR_ID})
-  target_compile_definitions(AzadiVpnService PRIVATE
-    "AZADI_PSIPHON_SPONSOR_ID=\"$ENV{AZADI_PSIPHON_SPONSOR_ID}\"")
-else()
-  target_compile_definitions(AzadiVpnService PRIVATE "AZADI_PSIPHON_SPONSOR_ID=\"\"")
-endif()
-
 target_link_libraries(AzadiVpnService PRIVATE
   "advapi32.lib"
   "iphlpapi.lib"

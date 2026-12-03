@@ -30,7 +30,7 @@ class EffectiveRemoteRouting {
         remoteConfig.vpnRouting.emergencyNodes.isNotEmpty;
     final filteredPriority = remoteConfig.vpnRouting.enginePriority
         .where((key) {
-          if (key == 'tor' || key == 'psiphon') return false;
+          if (VpnCoreEngine.fromRemoteKey(key) == null) return false;
           if (key == 'emergency_nodes' && !emergencyEnabled) return false;
           return true;
         })

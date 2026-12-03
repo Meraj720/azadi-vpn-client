@@ -393,14 +393,16 @@ void main() {
       expect(find.text('Session Events'), findsOneWidget);
       expect(find.text('Stream Status'), findsOneWidget);
 
-      // Switch to About tab: strict Stage 1 metadata (no Xray / MIT / v1.4.2 / azadivpn.org).
+      // Switch to About tab: strict Stage 1 metadata (no Xray / Psiphon / v1.4.2 / azadivpn.org).
       await tester.tap(find.text('About').first);
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('v${BrandConstants.appVersion}'), findsWidgets);
       expect(find.textContaining('sing-box'), findsWidgets);
+      expect(find.textContaining('VLESS Reality'), findsWidgets);
       expect(find.textContaining('AGPL-3.0'), findsWidgets);
       expect(find.textContaining('Xray'), findsNothing);
-      expect(find.textContaining('VLESS'), findsNothing);
+      expect(find.textContaining('Psiphon'), findsNothing);
+      expect(find.textContaining('Frankfurt #04'), findsNothing);
       expect(find.textContaining('v1.4.2'), findsNothing);
       expect(find.textContaining('azadivpn.org'), findsNothing);
       expect(find.textContaining('No-Logs Audited'), findsNothing);

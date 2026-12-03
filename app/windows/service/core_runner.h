@@ -46,15 +46,21 @@ class CoreRunner {
 
  private:
   bool StartUpstreamCoreLocked(const JsonValue& req, std::string* err_code,
-                               std::string* err_msg);
+                               std::string* err_msg,
+                               std::vector<HANDLE>* detached_watchdogs);
   bool ActivateTunLocked(const JsonValue& req, std::string* err_code,
-                         std::string* err_msg);
-  void StopProcessesLocked();
-  void TeardownProcessesLocked(bool stop_watchdog_thread);
+                         std::string* err_msg,
+                         std::unique_lock<std::mutex>* lock,
+                         std::vector<HANDLE>* detached_watchdogs);
+  HANDLE StopProcessesLocked();
+  HANDLE TeardownProcessesLocked(bool stop_watchdog_thread);
   void CleanupOrphanedCoresLocked(DWORD exclude_pid_1 = 0,
                                   DWORD exclude_pid_2 = 0) const;
-  void StartWatchdogLocked();
-  void StopWatchdog();
+  void StartWatchdogLocked(std::unique_lock<std::mutex>* lock,
+                           std::vector<HANDLE>* detached_watchdogs);
+  HANDLE DetachWatchdogLocked();
+  static void JoinAndCloseWatchdogThread(HANDLE thread);
+  static void JoinAndCloseWatchdogHandles(std::vector<HANDLE>* handles);
   void WatchdogLoop();
 
   std::wstring BuildSingBoxConfigJson(const std::string& engine_key,

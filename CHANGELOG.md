@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Security**
+
+* **Code Audit Hardening (`global_node_loader.dart`, `remote_config_models.dart`, `remote_config_service.dart`, `core_runner.h/.cpp`, `windows/service/CMakeLists.txt`, `desktop_about_screen.dart`, `settings_components.dart`):**
+  * **Global Node Trust Boundary & Random Load Balancing (`global_node_loader.dart`):** Removed shared `%ProgramData%\AzadiVPN\` override path, enforced Ed25519-signed `globalNodes` / `emergencyNodes` priority ahead of local `%LOCALAPPDATA%` fallback (read only when `globalNodes` is empty or explicit `overrideFilePath` is passed in tests), and shuffled multi-node `globalNodes` lists via `Random.secure()` (with injectable RNG for deterministic tests).
+  * **Remote Config Anti-Rollback (`remote_config_models.dart`, `remote_config_service.dart`, `admin-tool/lib/main.dart`):** Added monotonic `config_version` + `updatedAtUtc` rollback detection (`isRollbackComparedTo`) enforced in both `refresh()` and `verifyAndApplyRaw()`, rejecting signed downgrade/replay manifests and incrementing `rejectedTamperCount`.
+  * **Windows Service Concurrency & Outbound Hardening (`core_runner.h/.cpp`):** Eliminated the 2-second `WatchdogLoop` mutex deadlock in `StopProcessesLocked()` / `OnPowerResume()` / `StopAll()` / `HandleCommandJson()` by signaling `watchdog_stop_event_`, detaching `watchdog_thread_` under `mutex_`, joining outside the lock, and re-checking `watchdog_stop_event_` after acquiring `mutex_`; tightened `ValidateEmergencyOutbound` to disallow `socks`/`http`, `detour` chaining, control/whitespace characters, and loopback/unspecified hosts (`127.*`, `localhost`, `::1`, `0.0.0.0`, `::`).
+  * **Final Psiphon/Tor Purge:** Removed remaining UI strings, protocol options, C++ CMake definitions (`AZADI_PSIPHON_*`), and comments across Dart and Windows C++ service files.
+
 ## **Changed**
 
 * **Stage 1 Final Core Architecture — Complete Psiphon Removal & Direct Global `VLESS + XTLS-Vision + Reality` (`app/`, `admin-tool/`, `scripts/`, `docs/`, `.gitignore`):**

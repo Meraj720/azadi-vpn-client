@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cwctype>
+#include <utility>
 
 namespace azadi::service {
 
@@ -162,8 +163,7 @@ std::string SummarizeSafeCommandFlags(const std::wstring& cmd_line) {
   for (size_t i = 1; i < tokens.size(); ++i) {
     out.push_back(' ');
     const std::string& prev = tokens[i - 1];
-    if (prev == "--config" || prev == "-c" || prev == "--psiphon-dir" ||
-        prev == "--psiphon-bin" || prev == "-D") {
+    if (prev == "--config" || prev == "-c" || prev == "-D") {
       out.append(BasenameOfPathUtf8(tokens[i]));
     } else if (prev == "--upstream") {
       out.append("<upstream>");
@@ -388,21 +388,56 @@ bool IsValidEndpointHostPort(const std::string& s) {
   return port >= 1 && port <= 65535;
 }
 
+bool IsLoopbackOrUnspecifiedHost(const std::string& server) {
+  std::string lower;
+  lower.reserve(server.size());
+  for (const unsigned char c : server) {
+    lower.push_back(static_cast<char>(std::tolower(c)));
+  }
+  if (lower == "localhost" || lower == "localhost.localdomain" ||
+      lower == "0.0.0.0" || lower == "::1" || lower == "[::1]" ||
+      lower == "::" || lower == "[::]" || lower == "127.0.0.1" ||
+      lower.rfind("127.", 0) == 0 || lower.rfind("::ffff:127.", 0) == 0) {
+    return true;
+  }
+  static constexpr const char kDotLocalhost[] = ".localhost";
+  const size_t suffix_len = sizeof(kDotLocalhost) - 1;
+  if (lower.size() > suffix_len &&
+      lower.rfind(kDotLocalhost) == lower.size() - suffix_len) {
+    return true;
+  }
+  return false;
+}
+
 bool ValidateEmergencyOutbound(const JsonValue* obj) {
   if (obj == nullptr || obj->type != JsonValue::Type::kObject) {
     return false;
   }
+  // Never allow indirect chaining to other internal/local outbounds.
+  if (obj->object_value.find("detour") != obj->object_value.end()) {
+    return false;
+  }
   const std::string type = obj->GetString("type");
-  const bool allowed_type = type == "vless" || type == "trojan" ||
-                            type == "vmess" || type == "shadowsocks" ||
-                            type == "hysteria2" || type == "tuic" ||
-                            type == "socks" || type == "http";
+  const bool allowed_type = type == "vless" || type == "hysteria2" ||
+                            type == "trojan" || type == "vmess" ||
+                            type == "shadowsocks" || type == "tuic";
   if (!allowed_type) {
     return false;
   }
   const std::string server = obj->GetString("server");
+  if (server.empty() || server.size() > 255) {
+    return false;
+  }
+  for (const unsigned char c : server) {
+    if (c <= 0x20 || c >= 0x7F || std::isspace(c)) {
+      return false;
+    }
+  }
+  if (IsLoopbackOrUnspecifiedHost(server)) {
+    return false;
+  }
   const int64_t port = obj->GetInt("server_port", 0);
-  return !server.empty() && server.size() <= 255 && port >= 1 && port <= 65535;
+  return port >= 1 && port <= 65535;
 }
 
 std::string Base64Encode(const std::string& input) {
@@ -793,78 +828,88 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
   }
 
   const std::string op = req.GetString("op");
-  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<HANDLE> detached_watchdogs;
+  std::string response;
 
-  if (connected_tick_ms_ > 0 && status_.status == "connected") {
-    status_.uptime_seconds = static_cast<int64_t>(
-        (::GetTickCount64() - connected_tick_ms_) / 1000ULL);
-  } else {
-    status_.uptime_seconds = 0;
-  }
+  {
+    std::unique_lock<std::mutex> lock(mutex_);
 
-  if (op == "ping" || op == "status") {
-    if (status_.status == "connecting" && upstream_proc_ != nullptr &&
-        !IsProcessRunning(upstream_proc_)) {
-      status_.last_diagnostic = FormatFailureDiagnostic(
-          last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
-          "Upstream core process exited prematurely during startup.");
-      StopProcessesLocked();
+    if (connected_tick_ms_ > 0 && status_.status == "connected") {
+      status_.uptime_seconds = static_cast<int64_t>(
+          (::GetTickCount64() - connected_tick_ms_) / 1000ULL);
+    } else {
+      status_.uptime_seconds = 0;
+    }
+
+    if (op == "ping" || op == "status") {
+      if (status_.status == "connecting" && upstream_proc_ != nullptr &&
+          !IsProcessRunning(upstream_proc_)) {
+        status_.last_diagnostic = FormatFailureDiagnostic(
+            last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
+            "Upstream core process exited prematurely during startup.");
+        if (HANDLE wd = StopProcessesLocked()) {
+          detached_watchdogs.push_back(wd);
+        }
+        status_.status = "idle";
+        status_.error_code = "CORE_UNAVAILABLE";
+        status_.socks_port = 0;
+      }
+      response = BuildResponse(true, status_);
+    } else if (op == "start_core") {
+      std::string err_code;
+      std::string err_msg;
+      if (!StartUpstreamCoreLocked(req, &err_code, &err_msg,
+                                   &detached_watchdogs)) {
+        ServiceStatusSnapshot snap = status_;
+        snap.error_code = err_code;
+        response = BuildResponse(false, snap, err_msg);
+      } else {
+        response = BuildResponse(true, status_);
+      }
+    } else if (op == "activate_tun") {
+      std::string err_code;
+      std::string err_msg;
+      if (!ActivateTunLocked(req, &err_code, &err_msg, &lock,
+                             &detached_watchdogs)) {
+        ServiceStatusSnapshot snap = status_;
+        snap.error_code = err_code;
+        response = BuildResponse(false, snap, err_msg);
+      } else {
+        response = BuildResponse(true, status_);
+      }
+    } else if (op == "flush_dns") {
+      FlushWindowsDnsCache();
+      response = BuildResponse(true, status_);
+    } else if (op == "stop") {
+      if (HANDLE wd = StopProcessesLocked()) {
+        detached_watchdogs.push_back(wd);
+      }
+      FlushWindowsDnsCache();
       status_.status = "idle";
-      status_.error_code = "CORE_UNAVAILABLE";
+      status_.engine_key.clear();
+      status_.error_code.clear();
+      status_.tun_stack.clear();
+      status_.reconnecting = false;
       status_.socks_port = 0;
+      status_.clash_api_port = 0;
+      status_.uptime_seconds = 0;
+      connected_tick_ms_ = 0;
+      response = BuildResponse(true, status_);
+    } else {
+      response = BuildResponse(false, status_, "Unsupported IPC operation.");
     }
-    return BuildResponse(true, status_);
   }
 
-  if (op == "start_core") {
-    std::string err_code;
-    std::string err_msg;
-    if (!StartUpstreamCoreLocked(req, &err_code, &err_msg)) {
-      ServiceStatusSnapshot snap = status_;
-      snap.error_code = err_code;
-      return BuildResponse(false, snap, err_msg);
-    }
-    return BuildResponse(true, status_);
-  }
-
-  if (op == "activate_tun") {
-    std::string err_code;
-    std::string err_msg;
-    if (!ActivateTunLocked(req, &err_code, &err_msg)) {
-      ServiceStatusSnapshot snap = status_;
-      snap.error_code = err_code;
-      return BuildResponse(false, snap, err_msg);
-    }
-    return BuildResponse(true, status_);
-  }
-
-  if (op == "flush_dns") {
-    FlushWindowsDnsCache();
-    return BuildResponse(true, status_);
-  }
-
-  if (op == "stop") {
-    StopProcessesLocked();
-    FlushWindowsDnsCache();
-    status_.status = "idle";
-    status_.engine_key.clear();
-    status_.error_code.clear();
-    status_.tun_stack.clear();
-    status_.reconnecting = false;
-    status_.socks_port = 0;
-    status_.clash_api_port = 0;
-    status_.uptime_seconds = 0;
-    connected_tick_ms_ = 0;
-    return BuildResponse(true, status_);
-  }
-
-  return BuildResponse(false, status_, "Unsupported IPC operation.");
+  JoinAndCloseWatchdogHandles(&detached_watchdogs);
+  return response;
 }
 
-bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
-                                         std::string* err_code,
-                                         std::string* err_msg) {
-  StopProcessesLocked();
+bool CoreRunner::StartUpstreamCoreLocked(
+    const JsonValue& req, std::string* err_code, std::string* err_msg,
+    std::vector<HANDLE>* detached_watchdogs) {
+  if (HANDLE wd = StopProcessesLocked()) {
+    detached_watchdogs->push_back(wd);
+  }
 
   const std::string engine_key = req.GetString("engineKey");
   if (!IsValidEngineKey(engine_key) || IsDirectSingBoxEngine(engine_key)) {
@@ -976,7 +1021,9 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       (scan_mode == "turbo") ? L" --turbo" : (L" --scan " + Utf8ToWide(scan_mode));
 
   for (MasqueVariant variant : variants) {
-    StopProcessesLocked();
+    if (HANDLE wd = StopProcessesLocked()) {
+      detached_watchdogs->push_back(wd);
+    }
     const int attempt_socks_port =
         ResolveAvailableLoopbackPort(requested_socks_port);
     status_.socks_port = attempt_socks_port;
@@ -1071,7 +1118,9 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       status_.last_diagnostic = FormatFailureDiagnostic(
           last_upstream_cmd_summary_, nullptr, upstream_stderr_buf_,
           "Failed to spawn aether.exe");
-      StopProcessesLocked();
+      if (HANDLE wd = StopProcessesLocked()) {
+        detached_watchdogs->push_back(wd);
+      }
       continue;
     }
     if (async_start) {
@@ -1083,7 +1132,9 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
       status_.last_diagnostic = FormatFailureDiagnostic(
           last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
           "aether.exe exited immediately after launch");
-      StopProcessesLocked();
+      if (HANDLE wd = StopProcessesLocked()) {
+        detached_watchdogs->push_back(wd);
+      }
       continue;
     }
     if (WaitForLoopbackTcpReady(attempt_socks_port, wait_budget,
@@ -1095,7 +1146,9 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
         last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
         "aether.exe SOCKS5 listener did not become ready in time");
   }
-  StopProcessesLocked();
+  if (HANDLE wd = StopProcessesLocked()) {
+    detached_watchdogs->push_back(wd);
+  }
   *err_code = "HANDSHAKE_TIMEOUT";
   *err_msg = status_.last_diagnostic.empty()
                  ? "Core loopback SOCKS5 port did not become ready in time."
@@ -1104,12 +1157,15 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
   return false;
 }
 
-bool CoreRunner::ActivateTunLocked(const JsonValue& req,
-                                   std::string* err_code,
-                                   std::string* err_msg) {
+bool CoreRunner::ActivateTunLocked(
+    const JsonValue& req, std::string* err_code, std::string* err_msg,
+    std::unique_lock<std::mutex>* lock,
+    std::vector<HANDLE>* detached_watchdogs) {
   std::string missing;
   if (!ValidateCoreBinariesExist(&missing)) {
-    StopProcessesLocked();
+    if (HANDLE wd = StopProcessesLocked()) {
+      detached_watchdogs->push_back(wd);
+    }
     *err_code = "CORE_UNAVAILABLE";
     *err_msg = "Missing required binary: " + missing;
     status_.status = "idle";
@@ -1126,7 +1182,9 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
   int socks_port = static_cast<int>(req.GetInt("socksPort", 0));
   const JsonValue* emergency_obj = req.Get("emergencyOutbound");
   if (IsDirectSingBoxEngine(engine_key)) {
-    StopProcessesLocked();
+    if (HANDLE wd = StopProcessesLocked()) {
+      detached_watchdogs->push_back(wd);
+    }
     if (!ValidateEmergencyOutbound(emergency_obj)) {
       *err_code = "CORE_UNAVAILABLE";
       *err_msg = "Invalid direct sing-box outbound payload.";
@@ -1134,7 +1192,9 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
       return false;
     }
   } else {
-    StopWatchdog();
+    if (HANDLE wd = DetachWatchdogLocked()) {
+      detached_watchdogs->push_back(wd);
+    }
     TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
     CleanupOrphanedCoresLocked(upstream_pid_, 0);
     if (status_.socks_port >= 1024 && status_.socks_port <= 65535 &&
@@ -1143,7 +1203,9 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
     }
     if (socks_port < 1024 || socks_port > 65535 ||
         !IsProcessRunning(upstream_proc_)) {
-      StopProcessesLocked();
+      if (HANDLE wd = StopProcessesLocked()) {
+        detached_watchdogs->push_back(wd);
+      }
       *err_code = "CORE_UNAVAILABLE";
       *err_msg = "Upstream SOCKS5 core process is not running.";
       status_.status = "idle";
@@ -1201,7 +1263,9 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
         attempt.stack, dns_server, clash_api_port, attempt.capture_ipv6,
         custom_rules_dir, emergency_obj);
     if (!WriteUtf8File(cfg_path, WideToUtf8(cfg_wide))) {
-      StopProcessesLocked();
+      if (HANDLE wd = StopProcessesLocked()) {
+        detached_watchdogs->push_back(wd);
+      }
       *err_code = "CORE_UNAVAILABLE";
       *err_msg = "Failed to write runtime sing-box configuration.";
       status_.status = "idle";
@@ -1233,7 +1297,9 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
   }
 
   if (!tun_ready) {
-    StopProcessesLocked();
+    if (HANDLE wd = StopProcessesLocked()) {
+      detached_watchdogs->push_back(wd);
+    }
     *err_code = "CORE_UNAVAILABLE";
     *err_msg = status_.last_diagnostic.empty()
                    ? "sing-box failed to initialize Wintun interface (mixed/gvisor)."
@@ -1254,7 +1320,7 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
   connected_tick_ms_ = ::GetTickCount64();
   status_.uptime_seconds = 0;
 
-  StartWatchdogLocked();
+  StartWatchdogLocked(lock, detached_watchdogs);
   return true;
 }
 
@@ -1679,23 +1745,63 @@ void CoreRunner::StopStderrCapture(HANDLE* thread, HANDLE* pipe_read) {
   }
 }
 
-void CoreRunner::StopProcessesLocked() {
-  TeardownProcessesLocked(true);
+HANDLE CoreRunner::StopProcessesLocked() {
+  return TeardownProcessesLocked(true);
 }
 
-void CoreRunner::TeardownProcessesLocked(bool stop_watchdog_thread) {
-  if (stop_watchdog_thread) {
-    StopWatchdog();
-  }
+HANDLE CoreRunner::TeardownProcessesLocked(bool stop_watchdog_thread) {
+  HANDLE detached_watchdog =
+      stop_watchdog_thread ? DetachWatchdogLocked() : nullptr;
   TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
   TerminateManagedJobProcess(&upstream_proc_, &upstream_pid_, &upstream_job_, false);
   StopStderrCapture(&singbox_stderr_thread_, &singbox_stderr_pipe_);
   StopStderrCapture(&upstream_stderr_thread_, &upstream_stderr_pipe_);
   CleanupOrphanedCoresLocked();
+  return detached_watchdog;
 }
 
-void CoreRunner::StartWatchdogLocked() {
-  StopWatchdog();
+HANDLE CoreRunner::DetachWatchdogLocked() {
+  if (watchdog_stop_event_ != nullptr) {
+    ::SetEvent(watchdog_stop_event_);
+  }
+  return std::exchange(watchdog_thread_, nullptr);
+}
+
+void CoreRunner::JoinAndCloseWatchdogThread(HANDLE thread) {
+  if (thread != nullptr) {
+    if (::GetCurrentThreadId() != ::GetThreadId(thread)) {
+      ::WaitForSingleObject(thread, 2000);
+    }
+    ::CloseHandle(thread);
+  }
+}
+
+void CoreRunner::JoinAndCloseWatchdogHandles(std::vector<HANDLE>* handles) {
+  if (handles == nullptr) return;
+  for (HANDLE thread : *handles) {
+    JoinAndCloseWatchdogThread(thread);
+  }
+  handles->clear();
+}
+
+void CoreRunner::StartWatchdogLocked(
+    std::unique_lock<std::mutex>* lock,
+    std::vector<HANDLE>* detached_watchdogs) {
+  if (HANDLE stale = DetachWatchdogLocked()) {
+    detached_watchdogs->push_back(stale);
+  }
+  if (!detached_watchdogs->empty()) {
+    if (lock != nullptr && lock->owns_lock()) {
+      lock->unlock();
+      JoinAndCloseWatchdogHandles(detached_watchdogs);
+      lock->lock();
+    } else {
+      JoinAndCloseWatchdogHandles(detached_watchdogs);
+    }
+  }
+  if (status_.status != "connected") {
+    return;
+  }
   if (watchdog_stop_event_ != nullptr) {
     ::ResetEvent(watchdog_stop_event_);
   }
@@ -1706,24 +1812,12 @@ void CoreRunner::StartWatchdogLocked() {
   watchdog_thread_ = ::CreateThread(nullptr, 0, entry, this, 0, nullptr);
 }
 
-void CoreRunner::StopWatchdog() {
-  if (watchdog_stop_event_ != nullptr) {
-    ::SetEvent(watchdog_stop_event_);
-  }
-  if (watchdog_thread_ != nullptr) {
-    if (::GetCurrentThreadId() != ::GetThreadId(watchdog_thread_)) {
-      ::WaitForSingleObject(watchdog_thread_, 2000);
-    }
-    ::CloseHandle(watchdog_thread_);
-    watchdog_thread_ = nullptr;
-  }
-}
-
 void CoreRunner::WatchdogLoop() {
   while (watchdog_stop_event_ != nullptr &&
          ::WaitForSingleObject(watchdog_stop_event_, 1000) == WAIT_TIMEOUT) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (status_.status != "connected") {
+    if (::WaitForSingleObject(watchdog_stop_event_, 0) == WAIT_OBJECT_0 ||
+        status_.status != "connected") {
       break;
     }
     const bool singbox_ok = IsProcessRunning(singbox_proc_);
@@ -1752,36 +1846,44 @@ void CoreRunner::WatchdogLoop() {
 }
 
 void CoreRunner::OnPowerResume() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (status_.status == "connected") {
-    const bool singbox_ok = IsProcessRunning(singbox_proc_);
-    const bool upstream_needed = !IsDirectSingBoxEngine(status_.engine_key);
-    const bool upstream_ok = !upstream_needed || IsProcessRunning(upstream_proc_);
-    if (!singbox_ok || !upstream_ok) {
-      TeardownProcessesLocked(true);
-      FlushWindowsDnsCache();
-      status_.status = "error";
-      status_.error_code = "NETWORK_UNAVAILABLE";
-      status_.tun_stack.clear();
-      status_.clash_api_port = 0;
-      connected_tick_ms_ = 0;
+  HANDLE detached_watchdog = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (status_.status == "connected") {
+      const bool singbox_ok = IsProcessRunning(singbox_proc_);
+      const bool upstream_needed = !IsDirectSingBoxEngine(status_.engine_key);
+      const bool upstream_ok = !upstream_needed || IsProcessRunning(upstream_proc_);
+      if (!singbox_ok || !upstream_ok) {
+        detached_watchdog = TeardownProcessesLocked(true);
+        FlushWindowsDnsCache();
+        status_.status = "error";
+        status_.error_code = "NETWORK_UNAVAILABLE";
+        status_.tun_stack.clear();
+        status_.clash_api_port = 0;
+        connected_tick_ms_ = 0;
+      }
     }
   }
+  JoinAndCloseWatchdogThread(detached_watchdog);
 }
 
 void CoreRunner::StopAll() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  StopProcessesLocked();
-  FlushWindowsDnsCache();
-  status_.status = "idle";
-  status_.engine_key.clear();
-  status_.error_code.clear();
-  status_.tun_stack.clear();
-  status_.reconnecting = false;
-  status_.socks_port = 0;
-  status_.clash_api_port = 0;
-  status_.uptime_seconds = 0;
-  connected_tick_ms_ = 0;
+  HANDLE detached_watchdog = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    detached_watchdog = StopProcessesLocked();
+    FlushWindowsDnsCache();
+    status_.status = "idle";
+    status_.engine_key.clear();
+    status_.error_code.clear();
+    status_.tun_stack.clear();
+    status_.reconnecting = false;
+    status_.socks_port = 0;
+    status_.clash_api_port = 0;
+    status_.uptime_seconds = 0;
+    connected_tick_ms_ = 0;
+  }
+  JoinAndCloseWatchdogThread(detached_watchdog);
 }
 
 std::string CoreRunner::BuildResponse(bool ok,

@@ -132,7 +132,7 @@ class AzadiSurfaceCard extends StatelessWidget {
 }
 
 /// Pure technical monoline relay/network emblem matching Stage 1 networks
-/// (`WARP`, `Psiphon`, `Tor`, `Emergency`, `Auto`) using only [AzadiIcon].
+/// (`WARP`, `VLESS + Reality`, `Emergency`, `Auto`) using only [AzadiIcon].
 class AzadiRelayEmblem extends StatelessWidget {
   const AzadiRelayEmblem({
     super.key,
@@ -151,13 +151,13 @@ class AzadiRelayEmblem extends StatelessWidget {
     final showFlag = CountryFlagIcon.isSupportedCountry(countryCode);
     final iconId = switch (countryCode.toLowerCase()) {
       'cf' => AzadiIconId.shieldProtected,
-      'psiphon' => AzadiIconId.protocolKey,
+      'global' => AzadiIconId.serversGlobe,
       'rescue' => AzadiIconId.tunMode,
       _ => AzadiIconId.smartConnect,
     };
     final accent = switch (countryCode) {
       'rescue' => AzadiColors.statusConnecting,
-      'tor' => AzadiColors.statusInfo,
+      'global' => AzadiColors.statusInfo,
       _ => palette.accent,
     };
 
@@ -738,10 +738,8 @@ class AzadiRelaySelectorCard extends StatelessWidget {
       targetId = 'aether_masque';
     } else if (normalized.contains('wireguard') || normalized.contains('wg')) {
       targetId = 'aether_wg';
-    } else if (normalized.contains('psiphon')) {
-      targetId = 'psiphon';
-    } else if (normalized.contains('tor') || normalized.contains('lyrebird')) {
-      targetId = 'tor';
+    } else if (normalized.contains('reality') || normalized.contains('vless')) {
+      targetId = 'global_reality';
     } else if (normalized.contains('emergency') ||
         normalized.contains('rescue')) {
       for (final g in groups) {

@@ -90,7 +90,7 @@ class RelaysUiState {
 }
 
 /// Builds real Stage 1 relay/engine groups (`Aether MASQUE`, `Aether WireGuard`,
-/// `Psiphon`, `Tor`, and Ed25519-verified `Emergency Rescue Nodes`).
+/// `Global VLESS + Reality`, and Ed25519-verified `Emergency Rescue Nodes`).
 class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
   @override
   RelaysUiState build() {

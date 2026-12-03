@@ -2,8 +2,8 @@
 
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
-* **Last Updated:** `2026-12-03`  
-* **Current Phase:** **Stage 1 Final Architecture Locked — Psiphon Removed & Global `VLESS + XTLS-Vision + Reality` Verified on Windows & Dart/C++** — Next: Clean Commit & Push to `origin/main` -> Android UI Polish & M7  
+* **Last Updated:** `2026-12-04`  
+* **Current Phase:** **Security & Stability Audit Complete — Anti-Rollback, Watchdog Deadlock Fix, Strict Outbound Guard, Global Load Balancing & Psiphon/Tor Text Purge Verified** — Next: Android UI Polish & M7  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 

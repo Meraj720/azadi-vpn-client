@@ -221,7 +221,8 @@ class DesktopAboutScreen extends ConsumerWidget {
                             _div(palette),
                             _SpecRow(
                               label: isFa ? 'موتور هسته' : 'Core Engine',
-                              value: 'sing-box + Aether 2.4.0 (Psiphon / Tor)',
+                              value:
+                                  'sing-box + Aether 2.4.0 (MASQUE & VLESS Reality)',
                               accent: true,
                             ),
                             _div(palette),
@@ -349,11 +350,11 @@ class DesktopAboutScreen extends ConsumerWidget {
                             ),
                             _div(palette),
                             _AckRow(
-                              title: 'Aether 2.4.0 / Psiphon / Tor',
+                              title: 'Aether 2.4.0 (MASQUE & WireGuard)',
                               subtitle: isFa
-                                  ? 'لایه چندگانه ضدسانسور و پل‌های مقاوم'
-                                  : 'Multi-layer anti-censorship relays & pluggable bridges',
-                              license: 'Open Source',
+                                  ? 'هسته ضدسانسور MASQUE و WireGuard'
+                                  : 'Anti-censorship MASQUE & WireGuard core',
+                              license: 'AGPL-3.0',
                             ),
                             _div(palette),
                             _AckRow(

@@ -66,9 +66,9 @@ abstract final class WindowsProcessAndPortHelper {
     }
   }
 
-  /// Terminates orphaned Azadi core processes (`aether.exe`, `sing-box.exe`,
-  /// `psiphon-tunnel-core.exe`, `lyrebird.exe`) whose executable path resides
-  /// inside [coresDirPath], leaving any third-party tools untouched.
+  /// Terminates orphaned Azadi core processes (`aether.exe`, `sing-box.exe`)
+  /// whose executable path resides inside [coresDirPath], leaving any
+  /// third-party tools untouched.
   static void terminateOrphanedCoresInDir(String coresDirPath) {
     if (kIsWeb || !Platform.isWindows || coresDirPath.isEmpty) return;
     final enumFn = _k32EnumProcesses;

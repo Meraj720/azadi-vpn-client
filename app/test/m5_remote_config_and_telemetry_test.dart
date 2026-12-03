@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
@@ -62,6 +63,8 @@ class _FakeHttpClient extends http.BaseClient {
 }
 
 Map<String, Object?> _sampleRemoteConfigMap({
+  int configVersion = 1,
+  String updatedAt = '2026-11-28T05:00:00Z',
   bool popupAdEnabled = false,
   bool videoAdEnabled = false,
   String minRequiredAndroid = '1.0.0',
@@ -73,7 +76,8 @@ Map<String, Object?> _sampleRemoteConfigMap({
 }) {
   return <String, Object?>{
     'schema_version': 1,
-    'updated_at': '2026-11-28T05:00:00Z',
+    'config_version': configVersion,
+    'updated_at': updatedAt,
     'ttl_seconds': 3600,
     'mirrors': <String>[
       'https://azadivpn.me/api/v1/remote-config.json',
@@ -342,6 +346,116 @@ void main() {
       expect(rcState.config.vpnRouting.emergencyNodes.length, 1);
       expect(rcState.config.vpnRouting.emergencyNodes.first.id, 'ir-rescue-1');
     });
+
+    test(
+        'enforces anti-rollback on older signed configs in verifyAndApplyRaw and refresh',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final ed = Ed25519();
+      final kp = await ed.newKeyPair();
+      final pubB64 = base64Encode((await kp.extractPublicKey()).bytes);
+
+      Future<(String json, String sig)> signConfig(
+        Map<String, Object?> map,
+      ) async {
+        final rawJson = jsonEncode(map);
+        final sig = await ed.sign(utf8.encode(rawJson), keyPair: kp);
+        return (rawJson, base64Encode(sig.bytes));
+      }
+
+      final v5 = await signConfig(
+        _sampleRemoteConfigMap(
+          configVersion: 5,
+          updatedAt: '2026-12-03T12:00:00Z',
+        ),
+      );
+      final v3 = await signConfig(
+        _sampleRemoteConfigMap(
+          configVersion: 3,
+          updatedAt: '2026-12-04T12:00:00Z',
+        ),
+      );
+      final v5OlderTimestamp = await signConfig(
+        _sampleRemoteConfigMap(
+          configVersion: 5,
+          updatedAt: '2026-12-02T12:00:00Z',
+        ),
+      );
+
+      final client = _FakeHttpClient((req, _) async {
+        if (req.url.path.endsWith('.json')) {
+          return http.Response.bytes(
+            utf8.encode(v3.$1),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          );
+        }
+        return http.Response(v3.$2, 200);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          ed25519ConfigVerifierProvider.overrideWithValue(
+            Ed25519ConfigVerifier(
+              primaryPublicKeyBase64: pubB64,
+              backupPublicKeyBase64: pubB64,
+            ),
+          ),
+          remoteConfigHttpClientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Let bootstrap complete before applying v5.
+      final notifier = container.read(remoteConfigProvider.notifier);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final appliedV5 = await notifier.verifyAndApplyRaw(
+        configJson: v5.$1,
+        signatureText: v5.$2,
+      );
+      expect(appliedV5, isTrue);
+      expect(container.read(remoteConfigProvider).config.configVersion, 5);
+      final countBeforeRollback =
+          container.read(remoteConfigProvider).rejectedTamperCount;
+
+      // Signed downgrade via verifyAndApplyRaw (configVersion 3 < 5) must fail.
+      final rejectedV3 = await notifier.verifyAndApplyRaw(
+        configJson: v3.$1,
+        signatureText: v3.$2,
+      );
+      expect(rejectedV3, isFalse);
+      expect(container.read(remoteConfigProvider).config.configVersion, 5);
+      expect(
+        container.read(remoteConfigProvider).rejectedTamperCount,
+        countBeforeRollback + 1,
+      );
+
+      // Signed timestamp rollback at equal configVersion must also fail.
+      final rejectedOlderTs = await notifier.verifyAndApplyRaw(
+        configJson: v5OlderTimestamp.$1,
+        signatureText: v5OlderTimestamp.$2,
+      );
+      expect(rejectedOlderTs, isFalse);
+      expect(
+        container.read(remoteConfigProvider).rejectedTamperCount,
+        countBeforeRollback + 2,
+      );
+
+      // Refresh against a mirror replaying v3 must also reject & retain v5.
+      final refreshed = await notifier.refresh();
+      expect(refreshed, isFalse);
+      expect(container.read(remoteConfigProvider).config.configVersion, 5);
+      expect(
+        container.read(remoteConfigProvider).rejectedTamperCount,
+        countBeforeRollback + 3,
+      );
+    });
   });
 
   group('7 Admin Controls, Play Flavor Guard & Ad Frequency Caps', () {
@@ -397,6 +511,97 @@ void main() {
       expect(parsed.first.isVlessReality, isTrue);
       expect(parsed.first.outboundConfig['type'], 'vless');
       expect(parsed.first.outboundConfig['flow'], 'xtls-rprx-vision');
+    });
+
+    test(
+        'GlobalNodeLoader prioritizes signed nodes first and randomly load-balances global_nodes',
+        () async {
+      final tmpDir = Directory.systemTemp.createTempSync('azadi_global_test_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final overrideFile = File(
+        '${tmpDir.path}${Platform.pathSeparator}global_node_override.json',
+      );
+      overrideFile.writeAsStringSync(
+        jsonEncode(<Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'local-fallback-1',
+            'country': 'FR',
+            'server': '203.0.113.200',
+            'server_port': 443,
+            'uuid': '99999999-2222-3333-4444-555555555555',
+            'flow': 'xtls-rprx-vision',
+            'sni': 'www.microsoft.com',
+            'public_key': 'c9m2cK4gL5M0y3vU7y8zW9x1P3q5R7s9T1u3V5w7X1Y',
+          },
+        ]),
+      );
+
+      final signedMap = _sampleRemoteConfigMap();
+      (signedMap['vpn_routing'] as Map<String, Object?>)['global_nodes'] =
+          <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'global-de-1',
+          'country': 'DE',
+          'server': '203.0.113.10',
+          'server_port': 443,
+          'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.microsoft.com',
+          'public_key': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        },
+        <String, Object?>{
+          'id': 'global-nl-2',
+          'country': 'NL',
+          'server': '203.0.113.11',
+          'server_port': 443,
+          'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.microsoft.com',
+          'public_key': 'ccccccccccccccccccccccccccccccccccccccccccc',
+        },
+        <String, Object?>{
+          'id': 'global-us-3',
+          'country': 'US',
+          'server': '203.0.113.12',
+          'server_port': 443,
+          'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee3',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.microsoft.com',
+          'public_key': 'ddddddddddddddddddddddddddddddddddddddddddd',
+        },
+      ];
+      final signedConfig = RemoteConfigPayload.tryParse(signedMap)!;
+
+      // Signed global nodes must precede any explicit override fallback.
+      final resolvedWithOverride =
+          await GlobalNodeLoader.resolveGlobalRealityNodes(
+        remoteConfig: signedConfig,
+        overrideFilePath: overrideFile.path,
+        random: Random(7),
+      );
+      expect(resolvedWithOverride.length, 4);
+      expect(resolvedWithOverride.last.id, 'local-fallback-1');
+
+      // Verify different RNG seeds produce distinct load-balanced orders.
+      final orderA = (await GlobalNodeLoader.resolveGlobalRealityNodes(
+        remoteConfig: signedConfig,
+        random: Random(1),
+      ))
+          .map((e) => e.id)
+          .toList();
+      final orderB = (await GlobalNodeLoader.resolveGlobalRealityNodes(
+        remoteConfig: signedConfig,
+        random: Random(42),
+      ))
+          .map((e) => e.id)
+          .toList();
+      expect(orderA.toSet(), <String>{
+        'global-de-1',
+        'global-nl-2',
+        'global-us-3',
+      });
+      expect(orderB.toSet(), orderA.toSet());
+      expect(orderA, isNot(equals(orderB)));
     });
 
     test('AdManager keeps popup & video ads off by default and enforces daily cap',
