@@ -104,9 +104,9 @@ abstract final class AzadiFormatters {
     return switch (settings.preferredRelayId) {
       'aether_masque' => 'Aether MASQUE',
       'aether_wg' => 'Aether WireGuard',
-      'psiphon' => 'Psiphon',
-      'tor' => 'Tor (Lyrebird)',
-      _ => isFa ? 'Auto (چندلایه)' : 'Auto (Multi-Core)',
+      _ => settings.isGlobalAntiSanction
+          ? 'VLESS + Reality'
+          : (isFa ? 'Auto (چندلایه)' : 'Auto (Multi-Core)'),
     };
   }
 

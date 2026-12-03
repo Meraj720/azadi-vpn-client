@@ -28,18 +28,16 @@ class EffectiveRemoteRouting {
     final flags = remoteConfig.featureFlags;
     final emergencyEnabled = flags.emergencyRescueEnabled &&
         remoteConfig.vpnRouting.emergencyNodes.isNotEmpty;
-    var filteredPriority = remoteConfig.vpnRouting.enginePriority
+    final filteredPriority = remoteConfig.vpnRouting.enginePriority
         .where((key) {
-          if (key == 'tor' && !flags.torFallbackEnabled) return false;
-          if (key == 'psiphon' && !flags.psiphonFallbackEnabled) return false;
+          if (key == 'tor' || key == 'psiphon') return false;
           if (key == 'emergency_nodes' && !emergencyEnabled) return false;
           return true;
         })
         .toList(growable: true);
 
     if (filteredPriority.isEmpty) {
-      filteredPriority =
-          EndpointConstants.defaultEnginePriority.toList(growable: true);
+      filteredPriority.addAll(EndpointConstants.defaultEnginePriority);
     }
 
     var resolvedEmergency = emergencyEnabled
@@ -63,6 +61,10 @@ class EffectiveRemoteRouting {
         filteredPriority.remove(pref);
         filteredPriority.insert(0, pref);
       }
+    } else if (settings.routeMode == AzadiRouteMode.autoDirect &&
+        settings.aetherProtocol == AetherProtocol.wireguard) {
+      filteredPriority.remove('aether_wg');
+      filteredPriority.insert(0, 'aether_wg');
     }
 
     return EffectiveRemoteRouting(
@@ -116,7 +118,8 @@ typedef CoreTransportStarter = Future<CoreAttemptOutcome> Function({
 });
 
 /// Executes Azadi VPN's Stage 1 automatic multi-core fallback chain:
-/// `Aether MASQUE` -> `Aether WireGuard` -> `Psiphon` -> `Tor (Lyrebird)` -> `Emergency Rescue Nodes`.
+/// `Aether MASQUE` -> `Aether WireGuard` -> `Emergency Rescue Nodes` (plus direct
+/// `Global VLESS + Reality` when Global Anti-Sanction mode is selected).
 class CoreOrchestrator {
   CoreOrchestrator();
 
@@ -134,8 +137,8 @@ class CoreOrchestrator {
 
   List<VpnCoreEngine> buildEligibleChain({
     required int androidSdkInt,
-    required bool hasPsiphonCredentials,
     required List<EmergencyRescueNode> emergencyNodes,
+    List<EmergencyRescueNode> globalNodes = const <EmergencyRescueNode>[],
     List<String>? customPriorityKeys,
   }) {
     final keys = customPriorityKeys != null && customPriorityKeys.isNotEmpty
@@ -151,8 +154,7 @@ class CoreOrchestrator {
       if (engine.requiresApi29 && androidSdkInt > 0 && androidSdkInt < 29) {
         continue;
       }
-      // Decision #3: skip Psiphon cleanly when credentials are not configured.
-      if (engine == VpnCoreEngine.psiphon && !hasPsiphonCredentials) {
+      if (engine == VpnCoreEngine.globalReality && globalNodes.isEmpty) {
         continue;
       }
       if (engine == VpnCoreEngine.emergencyNodes && emergencyNodes.isEmpty) {
@@ -165,12 +167,12 @@ class CoreOrchestrator {
 
   Future<CoreAttemptOutcome> connectWithFallback({
     required int androidSdkInt,
-    required bool hasPsiphonCredentials,
     required bool smartRouteEnabled,
     required String geoipIrRulePath,
     required String geositeIrRulePath,
     required List<EmergencyRescueNode> emergencyNodes,
     required CoreTransportStarter startTransport,
+    List<EmergencyRescueNode> globalNodes = const <EmergencyRescueNode>[],
     void Function(VpnCoreEngine engine)? onAttemptingEngine,
     List<String>? customPriorityKeys,
     SingBoxInboundMode inboundMode = SingBoxInboundMode.tun,
@@ -180,13 +182,14 @@ class CoreOrchestrator {
     List<String> processNamesBypass = const <String>[],
     String dnsServer = EndpointConstants.tunnelDohHost,
     int? clashApiPort = EndpointConstants.clashApiPort,
+    int? customMtu,
   }) async {
     _cancelled = false;
 
     final chain = buildEligibleChain(
       androidSdkInt: androidSdkInt,
-      hasPsiphonCredentials: hasPsiphonCredentials,
       emergencyNodes: emergencyNodes,
+      globalNodes: globalNodes,
       customPriorityKeys: customPriorityKeys,
     );
 
@@ -212,34 +215,91 @@ class CoreOrchestrator {
         VpnCoreEngine.aetherMasque ||
         VpnCoreEngine.aetherWireGuard =>
           EndpointConstants.aetherSocksPort,
-        VpnCoreEngine.psiphon => EndpointConstants.psiphonSocksPort,
-        VpnCoreEngine.tor => EndpointConstants.torSocksPort,
-        VpnCoreEngine.emergencyNodes => 0,
+        VpnCoreEngine.globalReality || VpnCoreEngine.emergencyNodes => 0,
       };
 
       final timeoutMs = switch (engine) {
         VpnCoreEngine.aetherMasque ||
         VpnCoreEngine.aetherWireGuard =>
           EndpointConstants.aetherConnectTimeoutMs,
-        VpnCoreEngine.psiphon => EndpointConstants.psiphonConnectTimeoutMs,
-        VpnCoreEngine.tor => EndpointConstants.torConnectTimeoutMs,
+        VpnCoreEngine.globalReality =>
+          EndpointConstants.globalRealityConnectTimeoutMs,
         VpnCoreEngine.emergencyNodes =>
           EndpointConstants.emergencyConnectTimeoutMs,
       };
 
-      final emergencyNode = engine == VpnCoreEngine.emergencyNodes
-          ? emergencyNodes.first
-          : null;
+      final directNodes = switch (engine) {
+        VpnCoreEngine.globalReality => globalNodes,
+        VpnCoreEngine.emergencyNodes => emergencyNodes,
+        _ => const <EmergencyRescueNode>[],
+      };
+
+      if (engine == VpnCoreEngine.globalReality ||
+          engine == VpnCoreEngine.emergencyNodes) {
+        for (final directNode in directNodes) {
+          if (_cancelled) {
+            throw const VpnOrchestrationAbortException(
+              errorCode: VpnErrorCode.none,
+              reason: 'Connection attempt cancelled by user.',
+            );
+          }
+          final effectiveMtu = customMtu != null
+              ? customMtu.clamp(1200, 1500)
+              : engine.defaultMtu;
+          final singboxJson = SingBoxConfigBuilder.buildJson(
+            SingBoxConfigInput(
+              emergencyNode: directNode,
+              smartRouteEnabled: smartRouteEnabled,
+              geoipIrRulePath: geoipIrRulePath,
+              geositeIrRulePath: geositeIrRulePath,
+              allowIpv6: false,
+              mtu: effectiveMtu,
+              inboundMode: inboundMode,
+              localProxyPort: localProxyPort,
+              tunInterfaceName: tunInterfaceName,
+              strictRoute: strictRoute,
+              processNamesBypass: processNamesBypass,
+              dnsServer: dnsServer,
+              clashApiPort: clashApiPort,
+            ),
+          );
+          try {
+            final outcome = await startTransport(
+              engine: engine,
+              singboxConfigJson: singboxJson,
+              hevSocks5Yaml: '',
+              socksPort: 0,
+              mtu: effectiveMtu,
+              connectTimeoutMs: timeoutMs,
+            );
+            if (_cancelled) {
+              throw const VpnOrchestrationAbortException(
+                errorCode: VpnErrorCode.none,
+                reason: 'Connection attempt cancelled by user.',
+              );
+            }
+            return outcome;
+          } on VpnOrchestrationAbortException {
+            rethrow;
+          } on Object catch (err) {
+            lastFailure = err;
+          }
+        }
+        continue;
+      }
+
+      final effectiveMtu = customMtu != null
+          ? customMtu.clamp(1200, 1500)
+          : engine.defaultMtu;
 
       final singboxJson = SingBoxConfigBuilder.buildJson(
         SingBoxConfigInput(
-          socksPort: emergencyNode == null ? socksPort : null,
-          emergencyNode: emergencyNode,
+          socksPort: socksPort,
           smartRouteEnabled: smartRouteEnabled,
           geoipIrRulePath: geoipIrRulePath,
           geositeIrRulePath: geositeIrRulePath,
           allowIpv6: false,
-          mtu: engine.defaultMtu,
+          mtu: effectiveMtu,
           inboundMode: inboundMode,
           localProxyPort: localProxyPort,
           tunInterfaceName: tunInterfaceName,
@@ -250,13 +310,11 @@ class CoreOrchestrator {
         ),
       );
 
-      final hevYaml = emergencyNode == null
-          ? SingBoxConfigBuilder.buildHevSocks5Yaml(
-              socksPort: socksPort,
-              mtu: engine.defaultMtu,
-              allowIpv6: false,
-            )
-          : '';
+      final hevYaml = SingBoxConfigBuilder.buildHevSocks5Yaml(
+        socksPort: socksPort,
+        mtu: effectiveMtu,
+        allowIpv6: false,
+      );
 
       try {
         final outcome = await startTransport(
@@ -264,7 +322,7 @@ class CoreOrchestrator {
           singboxConfigJson: singboxJson,
           hevSocks5Yaml: hevYaml,
           socksPort: socksPort,
-          mtu: engine.defaultMtu,
+          mtu: effectiveMtu,
           connectTimeoutMs: timeoutMs,
         );
         if (_cancelled) {

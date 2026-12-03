@@ -191,6 +191,41 @@ class WindowsSystemProxyManager {
   }
 
   /// Ensures any stale Azadi loopback proxy left after `sing-box` exit or crash
+  /// is cleaned up even if `proxy_backup.json` was missing, and refreshes WinINET.
+  Future<void> clearStaleAzadiProxyIfMatching({required int port}) async {
+    if (kIsWeb || !Platform.isWindows) return;
+    final restored = await restoreBackupIfPresent();
+    if (restored) return;
+
+    final current = readCurrentSystemProxy();
+    final enabled = (current['proxyEnable'] as num?)?.toInt() ?? 0;
+    final server = (current['proxyServer'] as String?)?.trim() ?? '';
+    if (enabled == 1 && server == '127.0.0.1:$port') {
+      using((arena) {
+        final hKeyPtr = arena<Pointer>();
+        final subKey = _internetSettingsSubKey.toPcwstr(allocator: arena);
+        final openErr = RegOpenKeyEx(
+          HKEY_CURRENT_USER,
+          subKey,
+          0,
+          KEY_READ | KEY_SET_VALUE,
+          hKeyPtr,
+        );
+        if (openErr.isError) return;
+        final hKey = HKEY(hKeyPtr.value);
+        try {
+          _writeDword(hKey, 'ProxyEnable', 0, arena);
+          RegDeleteValue(hKey, 'ProxyServer'.toPcwstr(allocator: arena));
+          RegDeleteValue(hKey, 'ProxyOverride'.toPcwstr(allocator: arena));
+        } finally {
+          RegCloseKey(hKey);
+        }
+      });
+    }
+    notifySystemProxyChanged();
+  }
+
+  /// Ensures any stale Azadi loopback proxy left after `sing-box` exit or crash
   /// is cleaned up and WinINET refreshes immediately.
   void notifySystemProxyChanged() {
     if (kIsWeb || !Platform.isWindows) return;

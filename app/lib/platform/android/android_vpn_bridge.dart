@@ -135,17 +135,6 @@ class AndroidVpnBridge {
     }
   }
 
-  Future<bool> hasPsiphonCredentials() async {
-    if (!_isAndroid) return false;
-    try {
-      return await _methodChannel
-              .invokeMethod<bool>('hasPsiphonCredentials') ??
-          false;
-    } on MissingPluginException {
-      return false;
-    }
-  }
-
   /// Reads Android productFlavor metadata (`IS_PLAY_FLAVOR` in `BuildConfig`)
   /// so Google Play In-App Updates only run on `play` builds and NEVER `direct`.
   Future<bool> isPlayFlavor() async {

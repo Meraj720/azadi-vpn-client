@@ -1,8 +1,7 @@
 <#
 .SYNOPSIS
   Reproducibly downloads, verifies, and stages all Azadi VPN Windows (x64)
-  multi-core native binaries (`sing-box.exe`, `aether.exe`, `pt/lyrebird.exe`,
-  `pt/psiphon-tunnel-core.exe`, and `wintun.dll`).
+  multi-core native binaries (`sing-box.exe`, `aether.exe`, and `wintun.dll`).
 
 .DESCRIPTION
   Keeps heavy Windows binaries out of Git history (`app/windows/cores/` stays
@@ -112,14 +111,10 @@ $aetherUnpack = Join-Path $WorkDir "aether-win-unpack"
 if (Test-Path $aetherUnpack) { Remove-Item -Recurse -Force $aetherUnpack }
 [System.IO.Compression.ZipFile]::ExtractToDirectory($aetherZip, $aetherUnpack)
 $aetherExe = Get-ChildItem $aetherUnpack -Recurse -Filter "aether.exe" | Select-Object -First 1
-$lyrebirdExe = Get-ChildItem $aetherUnpack -Recurse -Filter "lyrebird.exe" | Select-Object -First 1
-$psiphonExe = Get-ChildItem $aetherUnpack -Recurse -Filter "psiphon-tunnel-core.exe" | Select-Object -First 1
-if (-not $aetherExe -or -not $lyrebirdExe -or -not $psiphonExe) {
-  throw "Expected aether.exe, lyrebird.exe, and psiphon-tunnel-core.exe inside $aetherZip"
+if (-not $aetherExe) {
+  throw "Expected aether.exe inside $aetherZip"
 }
 Copy-Item $aetherExe.FullName (Join-Path $winCoresDir "aether.exe") -Force
-Copy-Item $lyrebirdExe.FullName (Join-Path $winCoresDir "pt\lyrebird.exe") -Force
-Copy-Item $psiphonExe.FullName (Join-Path $winCoresDir "pt\psiphon-tunnel-core.exe") -Force
 $aetherLicDir = Get-ChildItem $aetherUnpack -Recurse -Directory -Filter "LICENSES" | Select-Object -First 1
 if ($aetherLicDir) {
   Copy-Item "$($aetherLicDir.FullName)\*" (Join-Path $winCoresDir "LICENSES\") -Force -Recurse
@@ -147,8 +142,6 @@ Write-Output "=== 4. Staged Windows Binary SHA-256 Digests ==="
 @(
   "app/windows/cores/sing-box.exe",
   "app/windows/cores/aether.exe",
-  "app/windows/cores/pt/lyrebird.exe",
-  "app/windows/cores/pt/psiphon-tunnel-core.exe",
   "app/windows/cores/wintun.dll"
 ) | ForEach-Object {
   $full = Join-Path $repoRoot ($_.Replace('/', '\'))

@@ -18,6 +18,7 @@ enum VpnErrorCode {
   networkUnavailable,
   vpnPermissionDenied,
   disclosureDeclined,
+  globalNodeUnavailable,
 }
 
 @immutable

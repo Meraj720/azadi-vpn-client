@@ -10,6 +10,7 @@ import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/ad_manager.dart';
 import 'package:azadi_vpn/core/remote_config/ed25519_verifier.dart';
+import 'package:azadi_vpn/core/remote_config/global_node_loader.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_service.dart';
 import 'package:azadi_vpn/core/remote_config/telemetry_service.dart';
@@ -100,6 +101,20 @@ Map<String, Object?> _sampleRemoteConfigMap({
       'clean_warp_endpoints': <String>[
         '162.159.198.72:443',
         'bad endpoint with spaces',
+      ],
+      'global_nodes': <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'global-de-1',
+          'country': 'DE',
+          'server': '203.0.113.88',
+          'server_port': 443,
+          'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.cloudflare.com',
+          'public_key': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          'short_id': '01ab23cd',
+          'fingerprint': 'chrome',
+        },
       ],
       'emergency_nodes': <Map<String, Object?>>[
         <String, Object?>{
@@ -322,6 +337,8 @@ void main() {
       expect(rcState.config.officialLinks.telegram, isEmpty);
       expect(rcState.config.vpnRouting.cleanWarpEndpoints,
           <String>['162.159.198.72:443']);
+      expect(rcState.config.vpnRouting.globalNodes.length, 1);
+      expect(rcState.config.vpnRouting.globalNodes.first.isVlessReality, isTrue);
       expect(rcState.config.vpnRouting.emergencyNodes.length, 1);
       expect(rcState.config.vpnRouting.emergencyNodes.first.id, 'ir-rescue-1');
     });
@@ -339,7 +356,7 @@ void main() {
         settings: const AppSettings(),
         remoteConfig: parsed!,
       );
-      expect(routing.priorityKeys, <String>['emergency_nodes', 'tor', 'aether_masque']);
+      expect(routing.priorityKeys, <String>['emergency_nodes', 'aether_masque']);
       expect(routing.cleanWarpEndpoint, '162.159.198.72:443');
       expect(routing.emergencyNodes.length, 1);
 
@@ -347,6 +364,39 @@ void main() {
       expect(isSafeHttpsUrl('http://azadivpn.me/donate'), isFalse);
       expect(isSafeHttpsUrl('javascript:alert(1)'), isFalse);
       expect(isSafeHttpsUrl('file:///C:/Windows/win.ini'), isFalse);
+    });
+
+    test('GlobalNodeLoader parses VLESS Reality overrides and defaults stay clean',
+        () {
+      expect(RemoteConfigPayload.defaults().vpnRouting.globalNodes, isEmpty);
+
+      final parsed = GlobalNodeLoader.parseOverrideJsonText('''
+[
+  {
+    "id": "test-vless-1",
+    "country_code": "DE",
+    "server": "203.0.113.42",
+    "server_port": 443,
+    "uuid": "11111111-2222-3333-4444-555555555555",
+    "flow": "xtls-rprx-vision",
+    "sni": "www.microsoft.com",
+    "public_key": "c9m2cK4gL5M0y3vU7y8zW9x1P3q5R7s9T1u3V5w7X1Y",
+    "short_id": "a1b2"
+  },
+  {
+    "id": "invalid-missing-key",
+    "server": "203.0.113.99",
+    "server_port": 443,
+    "uuid": "11111111-2222-3333-4444-555555555555"
+  }
+]
+''');
+      expect(parsed.length, 1);
+      expect(parsed.first.id, 'test-vless-1');
+      expect(parsed.first.countryCode, 'DE');
+      expect(parsed.first.isVlessReality, isTrue);
+      expect(parsed.first.outboundConfig['type'], 'vless');
+      expect(parsed.first.outboundConfig['flow'], 'xtls-rprx-vision');
     });
 
     test('AdManager keeps popup & video ads off by default and enforces daily cap',

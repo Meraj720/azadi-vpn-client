@@ -12,6 +12,8 @@
 .env
 .env.*
 remote-config.sig
+global_node_override.json
+**/global_node_override.json
 
 # Private Operations Repo Boundary (docs/05 §5.1 — belong strictly to azadi-vpn-ops)
 admin-tool/

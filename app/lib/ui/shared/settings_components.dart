@@ -617,7 +617,7 @@ List<({String value, String label, String description})> stage1ProtocolOptions(
         label: isFa ? 'هوشمند (Auto Multi-Core)' : 'Auto (Multi-Core)',
         description: isFa
             ? 'انتخاب خودکار بین Aether، Psiphon، Tor و نود اضطراری'
-            : 'Automatic chain: Aether MASQUE -> WG -> Psiphon -> Tor',
+            : 'Automatic chain: Aether MASQUE -> WG -> Psiphon',
       ),
       (
         value: 'aether_masque',
@@ -639,13 +639,6 @@ List<({String value, String label, String description})> stage1ProtocolOptions(
         description: isFa
             ? 'مسیر پشتیبان شبکه جهانی Psiphon'
             : 'Multi-transport anti-censorship Psiphon relay',
-      ),
-      (
-        value: 'tor',
-        label: 'Tor (Lyrebird)',
-        description: isFa
-            ? 'مسیر مقاوم obfs4 و Snowflake با هسته Tor'
-            : 'Onion-routed Tor pluggable transport fallback',
       ),
     ];
 

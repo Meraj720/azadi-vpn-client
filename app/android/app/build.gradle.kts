@@ -14,11 +14,6 @@ if (hasKeystoreProperties) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
-val psiphonPropagationChannelId =
-    (System.getenv("AZADI_PSIPHON_PROPAGATION_CHANNEL_ID") ?: "").replace("\"", "\\\"")
-val psiphonSponsorId =
-    (System.getenv("AZADI_PSIPHON_SPONSOR_ID") ?: "").replace("\"", "\\\"")
-
 android {
     namespace = "me.azadivpn.app"
     compileSdk = 36
@@ -43,9 +38,6 @@ android {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
         }
-
-        buildConfigField("String", "PSIPHON_PROPAGATION_CHANNEL_ID", "\"$psiphonPropagationChannelId\"")
-        buildConfigField("String", "PSIPHON_SPONSOR_ID", "\"$psiphonSponsorId\"")
     }
 
     packaging {

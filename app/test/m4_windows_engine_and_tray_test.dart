@@ -9,13 +9,16 @@ import 'package:azadi_vpn/core/audio/audio_service.dart';
 import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
+import 'package:azadi_vpn/core/vpn/geo_rules_updater_service.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/platform/windows/socks5_health_prober.dart';
+import 'package:azadi_vpn/platform/windows/windows_process_and_port_helper.dart';
 import 'package:azadi_vpn/platform/windows/windows_tray_service.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_settings_screen.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
@@ -23,6 +26,8 @@ import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -167,8 +172,7 @@ void main() {
         () {
       const bypass = <String>[
         'aether.exe',
-        'psiphon-tunnel-core.exe',
-        'lyrebird.exe',
+        'sing-box.exe',
         'AzadiVpnService.exe',
       ];
 
@@ -237,9 +241,8 @@ void main() {
 
     test('CoreOrchestrator includes all Windows engines cleanly', () {
       final orch = CoreOrchestrator();
-      final withPsiphon = orch.buildEligibleChain(
+      final fullChain = orch.buildEligibleChain(
         androidSdkInt: 0,
-        hasPsiphonCredentials: true,
         emergencyNodes: const <EmergencyRescueNode>[
           EmergencyRescueNode(
             id: 'res-1',
@@ -252,27 +255,23 @@ void main() {
         ],
       );
       expect(
-        withPsiphon,
+        fullChain,
         <VpnCoreEngine>[
           VpnCoreEngine.aetherMasque,
           VpnCoreEngine.aetherWireGuard,
-          VpnCoreEngine.psiphon,
-          VpnCoreEngine.tor,
           VpnCoreEngine.emergencyNodes,
         ],
       );
 
-      final withoutCreds = orch.buildEligibleChain(
+      final withoutEmergency = orch.buildEligibleChain(
         androidSdkInt: 0,
-        hasPsiphonCredentials: false,
         emergencyNodes: const <EmergencyRescueNode>[],
       );
       expect(
-        withoutCreds,
+        withoutEmergency,
         <VpnCoreEngine>[
           VpnCoreEngine.aetherMasque,
           VpnCoreEngine.aetherWireGuard,
-          VpnCoreEngine.tor,
         ],
       );
     });
@@ -454,6 +453,103 @@ void main() {
       expect(latency, greaterThanOrEqualTo(1));
     });
 
+    test('WindowsProcessAndPortHelper falls back when preferred port is busy',
+        () async {
+      final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(occupied.close);
+
+      final resolved =
+          await WindowsProcessAndPortHelper.findAvailableLoopbackPort(
+        occupied.port,
+      );
+      expect(resolved, isNot(equals(occupied.port)));
+      expect(resolved, inInclusiveRange(1024, 65535));
+    });
+
+    test(
+        'SingBoxConfigBuilder supports mixed stack, direct udp dns without empty detour, and deferred system proxy',
+        () {
+      final map = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: 18190,
+          smartRouteEnabled: true,
+          geoipIrRulePath: r'C:\AzadiVPN\data\rules\geoip-ir.srs',
+          geositeIrRulePath: r'C:\AzadiVPN\data\rules\geosite-ir.srs',
+          inboundMode: SingBoxInboundMode.tun,
+          tunStack: 'mixed',
+          strictRoute: true,
+        ),
+      );
+      final tunIn =
+          (map['inbounds'] as List<Object?>).single as Map<String, Object?>;
+      expect(tunIn['stack'], 'mixed');
+      expect(tunIn['auto_route'], isTrue);
+      expect(tunIn['strict_route'], isTrue);
+
+      final dns = map['dns'] as Map<String, Object?>;
+      final dnsServers =
+          (dns['servers'] as List<Object?>).cast<Map<String, Object?>>();
+      final directDns = dnsServers.firstWhere((s) => s['tag'] == 'dns-direct');
+      expect(directDns['type'], 'udp');
+      expect(directDns['server'], '185.51.200.2');
+      expect(directDns.containsKey('detour'), isFalse);
+
+      final route = map['route'] as Map<String, Object?>;
+      expect(route['auto_detect_interface'], isTrue);
+      final routeRules =
+          (route['rules'] as List<Object?>).cast<Map<String, Object?>>();
+      expect(routeRules.first['action'], 'sniff');
+      expect(
+        routeRules.any((r) =>
+            r['domain_suffix'] is List &&
+            (r['domain_suffix'] as List).contains('.ir') &&
+            r['outbound'] == 'direct'),
+        isTrue,
+      );
+
+      final dnsRules =
+          (dns['rules'] as List<Object?>).cast<Map<String, Object?>>();
+      expect(
+        dnsRules.any((r) =>
+            r['domain_suffix'] is List &&
+            (r['domain_suffix'] as List).contains('.ir')),
+        isTrue,
+      );
+
+      final smartNoSrs = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: 18190,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '',
+          geositeIrRulePath: '',
+        ),
+      );
+      final smartNoSrsRules = ((smartNoSrs['route']
+              as Map<String, Object?>)['rules'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(
+        smartNoSrsRules.any((r) =>
+            r['domain_suffix'] is List &&
+            (r['domain_suffix'] as List).contains('.ir') &&
+            r['outbound'] == 'direct'),
+        isTrue,
+      );
+
+      final sysDeferred = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: 18190,
+          smartRouteEnabled: false,
+          geoipIrRulePath: '',
+          geositeIrRulePath: '',
+          inboundMode: SingBoxInboundMode.systemProxy,
+          manageSystemProxyInSingBox: false,
+        ),
+      );
+      final sysIn =
+          (sysDeferred['inbounds'] as List<Object?>).single as Map<String, Object?>;
+      expect(sysIn['set_system_proxy'], isFalse);
+    });
+
     test('VpnController never lets unexpected VpnErrorCode.none reset to IDLE',
         () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -474,7 +570,248 @@ void main() {
       expect(state.status, VpnConnectionStatus.error);
       expect(state.errorCode, VpnErrorCode.handshakeTimeout);
     });
+
+    test(
+        'VpnController updates connected latency via warm probe without replaying transition',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(repo),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(_WarmLatencyAdapter()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+      final initialState = container.read(vpnControllerProvider);
+      expect(initialState.status, VpnConnectionStatus.connected);
+      expect(initialState.latencyMs, 2400);
+      final initialSeq = initialState.transitionSeq;
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      final updatedState = container.read(vpnControllerProvider);
+      expect(updatedState.latencyMs, 42);
+      expect(updatedState.transitionSeq, initialSeq);
+    });
+
+    test('persists Step 2 route, protocol, country, and anti-censorship settings',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+
+      await repo.saveRouteMode(AzadiRouteMode.globalReality);
+      await repo.saveAetherProtocol(AetherProtocol.masqueAuto);
+      await repo.saveExitCountryCode('de');
+      await repo.saveAetherScanMode(AetherScanMode.verified);
+      await repo.saveDpiNoise(DpiNoiseProfile.gfw);
+      await repo.saveTlsFragmentEnabled(true);
+      await repo.saveTlsFragmentSize('10-20');
+      await repo.saveTlsFragmentDelay('3-8');
+      await repo.saveEchEnabled(true);
+      await repo.saveIpPreference(AetherIpPreference.both);
+      await repo.saveCustomMtu(1400);
+      await repo.saveUpstreamProxyUrl('socks5://127.0.0.1:1080');
+      await repo.saveLastSuccessfulMasqueVariant('h2');
+
+      final loaded = repo.load();
+      expect(loaded.routeMode, AzadiRouteMode.globalReality);
+      expect(loaded.isGlobalAntiSanction, isTrue);
+      expect(loaded.aetherProtocol, AetherProtocol.masqueAuto);
+      expect(loaded.exitCountryCode, 'DE');
+      expect(loaded.aetherScanMode, AetherScanMode.verified);
+      expect(loaded.dpiNoise, DpiNoiseProfile.gfw);
+      expect(loaded.tlsFragmentEnabled, isTrue);
+      expect(loaded.tlsFragmentSize, '10-20');
+      expect(loaded.tlsFragmentDelay, '3-8');
+      expect(loaded.echEnabled, isTrue);
+      expect(loaded.ipPreference, AetherIpPreference.both);
+      expect(loaded.customMtu, 1400);
+      expect(loaded.upstreamProxyUrl, 'socks5://127.0.0.1:1080');
+      expect(loaded.lastSuccessfulMasqueVariant, 'h2');
+      expect(AzadiRouteMode.values.length, 2);
+      expect(AzadiRouteMode.fromStorageKey('psiphon_only'), AzadiRouteMode.autoDirect);
+      expect(AetherProtocol.fromStorageKey('gool_classic'), AetherProtocol.gool);
+
+      expect(
+        VpnOptionValidators.sanitizeUpstreamProxyUrl('bad://1.2.3.4'),
+        isEmpty,
+      );
+      expect(
+        VpnOptionValidators.sanitizeFragmentSpec('abc;rm -rf', fallback: '8-16'),
+        '8-16',
+      );
+      expect(AzadiCountries.normalizeCode('xx'), 'auto');
+      expect(AzadiCountries.normalizeCode('!ir'), '!IR');
+      expect(AzadiCountries.byCode('DE').badge, 'DE');
+      expect(AzadiCountries.proLocations.length, 8);
+    });
+
+    test(
+        'Smart Reconnect triggers after 2 failed health ticks, honors 3-attempt cap, and rescanGateway forces rescan',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = _SmartReconnectAdapter();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(adapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+      await ctrl.handlePrimaryTap();
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 1);
+
+      // Single failed probe must NOT disconnect or reconnect.
+      adapter.healthResult = false;
+      await ctrl.runHealthCheckTickForTesting();
+      expect(adapter.connectCalls, 1);
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+
+      // Second consecutive failure triggers Smart Reconnect (#1).
+      adapter.healthResult = false;
+      await ctrl.runHealthCheckTickForTesting();
+      expect(adapter.connectCalls, 2);
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+
+      // Manual rescanGateway clears quick-reconnect hint & reconnects cleanly.
+      await ctrl.rescanGateway();
+      expect(adapter.rescanPreparedCount, 1);
+      expect(adapter.connectCalls, 3);
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+
+      // Exhaust 3 auto-reconnect attempts -> halts in error state (no loop).
+      for (var cycle = 0; cycle < 3; cycle++) {
+        adapter.healthResult = false;
+        await ctrl.runHealthCheckTickForTesting();
+        await ctrl.runHealthCheckTickForTesting();
+      }
+      adapter.healthResult = false;
+      await ctrl.runHealthCheckTickForTesting();
+      await ctrl.runHealthCheckTickForTesting();
+      expect(container.read(vpnControllerProvider).isError, isTrue);
+      await ctrl.handlePrimaryTap();
+      await ctrl.disconnect();
+    });
+
+    test('LiveTrafficMonitor extracts exit IP + country code and rejects invalid loc',
+        () {
+      final trace = LiveTrafficMonitorNotifier.extractTraceIpAndCountry(
+        'fl=123\nip=198.51.100.42\nloc=de\nwarp=on\n',
+      );
+      expect(trace.ip, '198.51.100.42');
+      expect(trace.countryCode, 'DE');
+
+      final maskedTrace = LiveTrafficMonitorNotifier.extractTraceIpAndCountry(
+        'ip=203.0.113.9\nloc=XX\n',
+      );
+      expect(maskedTrace.ip, '203.0.113.9');
+      expect(maskedTrace.countryCode, isNull);
+    });
+
+    test(
+        'GeoRulesUpdaterService commits valid SRS atomically, honors 7-day cadence, and protects prior rules on error',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final tempRulesDir =
+          await Directory.systemTemp.createTemp('azadi_geo_rules_test_');
+      addTearDown(() async {
+        if (tempRulesDir.existsSync()) {
+          await tempRulesDir.delete(recursive: true);
+        }
+      });
+
+      Uint8List makeValidSrs(int fillByte) {
+        final data = Uint8List(512)..fillRange(4, 512, fillByte);
+        data[0] = 0x53; // S
+        data[1] = 0x52; // R
+        data[2] = 0x53; // S
+        data[3] = 0x01; // version 1
+        return data;
+      }
+
+      var now = DateTime.utc(2026, 12, 3, 12, 0);
+      var failWithHtml = false;
+      final updater = GeoRulesUpdaterService(
+        prefs: prefs,
+        rulesDirResolver: () async => tempRulesDir,
+        clock: () => now,
+        clientFactory: () => MockClient((req) async {
+          if (failWithHtml) {
+            return http.Response('<html>error</html>', 200);
+          }
+          if (req.url.path.contains('geoip')) {
+            return http.Response.bytes(makeValidSrs(0x11), 200);
+          }
+          return http.Response.bytes(makeValidSrs(0x22), 200);
+        }),
+      );
+
+      // Must NOT run when VPN is disconnected.
+      expect(await updater.updateIfDue(isVpnConnected: false), isFalse);
+
+      // First connected run updates atomically and leaves no .tmp artifacts.
+      expect(await updater.updateIfDue(isVpnConnected: true), isTrue);
+      final geoipFile = File('${tempRulesDir.path}/geoip-ir.srs');
+      final geositeFile = File('${tempRulesDir.path}/geosite-ir.srs');
+      expect(GeoRulesUpdaterService.isValidSrsFile(geoipFile), isTrue);
+      expect(GeoRulesUpdaterService.isValidSrsFile(geositeFile), isTrue);
+      expect(File('${geoipFile.path}.tmp').existsSync(), isFalse);
+
+      // Skips updates inside 7-day cadence window.
+      now = now.add(const Duration(days: 3));
+      expect(await updater.updateIfDue(isVpnConnected: true), isFalse);
+
+      // Corrupt download after 7 days must NOT overwrite valid files.
+      now = now.add(const Duration(days: 5));
+      failWithHtml = true;
+      expect(await updater.updateIfDue(isVpnConnected: true), isFalse);
+      expect(GeoRulesUpdaterService.isValidSrsFile(geoipFile), isTrue);
+      expect(geoipFile.readAsBytesSync()[4], 0x11);
+    });
   });
+}
+
+class _WarmLatencyAdapter
+    implements VpnEngineAdapter, LiveLatencyMeasurableAdapter {
+  final StreamController<VpnEngineStatusUpdate> _ctrl =
+      StreamController<VpnEngineStatusUpdate>.broadcast();
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => _ctrl.stream;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE (TUN)',
+      latencyMs: 2400,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<int?> measureLiveLatencyMs() async => 42;
 }
 
 class _FailingNoneAdapter implements VpnEngineAdapter {
@@ -502,4 +839,46 @@ class _FailingNoneAdapter implements VpnEngineAdapter {
 
   @override
   Future<void> disconnect() async {}
+}
+
+class _SmartReconnectAdapter
+    implements VpnEngineAdapter, SmartReconnectCapableAdapter {
+  final StreamController<VpnEngineStatusUpdate> _ctrl =
+      StreamController<VpnEngineStatusUpdate>.broadcast();
+  int connectCalls = 0;
+  int rescanPreparedCount = 0;
+  bool healthResult = true;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => _ctrl.stream;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    connectCalls++;
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE (TUN)',
+      latencyMs: 55,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<bool> checkTunnelHealth({required bool allowLongerTimeout}) async {
+    return healthResult;
+  }
+
+  @override
+  void prepareGatewayRescan() {
+    rescanPreparedCount++;
+  }
 }

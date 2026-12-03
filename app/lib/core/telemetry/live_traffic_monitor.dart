@@ -28,6 +28,7 @@ class LiveTelemetryState {
     this.totalDownBytes = 0,
     this.totalUpBytes = 0,
     this.exitIp,
+    this.exitCountryCode,
     this.ipMasked = false,
     this.history = const <TrafficSample>[],
   });
@@ -40,6 +41,9 @@ class LiveTelemetryState {
   /// Populated strictly while `status == VpnConnectionStatus.connected`.
   /// Strictly `null` when disconnected/connecting/error (`--.--.--.--`).
   final String? exitIp;
+
+  /// 2-letter ISO exit country resolved from tunnel trace while connected.
+  final String? exitCountryCode;
   final bool ipMasked;
   final List<TrafficSample> history;
 
@@ -50,6 +54,8 @@ class LiveTelemetryState {
     int? totalUpBytes,
     String? exitIp,
     bool clearExitIp = false,
+    String? exitCountryCode,
+    bool clearExitCountryCode = false,
     bool? ipMasked,
     List<TrafficSample>? history,
   }) {
@@ -59,6 +65,9 @@ class LiveTelemetryState {
       totalDownBytes: totalDownBytes ?? this.totalDownBytes,
       totalUpBytes: totalUpBytes ?? this.totalUpBytes,
       exitIp: clearExitIp ? null : (exitIp ?? this.exitIp),
+      exitCountryCode: clearExitCountryCode
+          ? null
+          : (exitCountryCode ?? this.exitCountryCode),
       ipMasked: ipMasked ?? this.ipMasked,
       history: history ?? this.history,
     );
@@ -132,9 +141,9 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
       ..connectionTimeout = const Duration(seconds: 2);
     _trafficClient = client;
 
+    final clashPort = ref.read(activeClashApiPortProvider);
     client
-        .get(EndpointConstants.clashApiHost, EndpointConstants.clashApiPort,
-            '/traffic')
+        .get(EndpointConstants.clashApiHost, clashPort, '/traffic')
         .then((req) => req.close())
         .then((resp) {
       if (!_activeConnected) return;
@@ -211,9 +220,12 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
                 .transform(utf8.decoder)
                 .join()
                 .timeout(const Duration(seconds: 3));
-            final parsedIp = _extractIpFromBody(body);
-            if (parsedIp != null && _activeConnected) {
-              state = state.copyWith(exitIp: parsedIp);
+            final parsed = extractTraceIpAndCountry(body);
+            if (parsed.ip != null && _activeConnected) {
+              state = state.copyWith(
+                exitIp: parsed.ip,
+                exitCountryCode: parsed.countryCode,
+              );
               return;
             }
           }
@@ -226,21 +238,58 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
     }
   }
 
-  static String? _extractIpFromBody(String body) {
+  /// Extracts IP and optional 2-letter `loc=` country code from Cloudflare trace
+  /// or plain-IP responses without persisting any PII.
+  static ({String? ip, String? countryCode}) extractTraceIpAndCountry(
+    String body,
+  ) {
+    String? foundIp;
+    String? foundCountry;
     final lines = const LineSplitter().convert(body);
     for (final line in lines) {
       if (line.startsWith('ip=')) {
         final candidate = line.substring(3).trim();
-        if (InternetAddress.tryParse(candidate) != null) return candidate;
+        if (InternetAddress.tryParse(candidate) != null) {
+          foundIp = candidate;
+        }
+      } else if (line.startsWith('loc=')) {
+        final cc = line.substring(4).trim().toUpperCase();
+        if (cc.length == 2 &&
+            cc != 'XX' &&
+            cc != 'T1' &&
+            RegExp(r'^[A-Z]{2}$').hasMatch(cc)) {
+          foundCountry = cc;
+        }
       }
+    }
+    if (foundIp != null) {
+      return (ip: foundIp, countryCode: foundCountry);
     }
     final trimmed = body.trim();
     if (InternetAddress.tryParse(trimmed) != null) {
-      return trimmed;
+      return (ip: trimmed, countryCode: foundCountry);
     }
-    return null;
+    return (ip: null, countryCode: null);
   }
 }
+
+class ActiveClashApiPortNotifier extends Notifier<int> {
+  @override
+  int build() => EndpointConstants.clashApiPort;
+
+  void setPort(int port) {
+    if (port >= 1024 && port <= 65535) {
+      state = port;
+    }
+  }
+}
+
+/// Tracks the active local Clash API port (defaults to 18290, or dynamic free
+/// fallback if 18290 was occupied by another app on Windows).
+final activeClashApiPortProvider =
+    NotifierProvider<ActiveClashApiPortNotifier, int>(
+  ActiveClashApiPortNotifier.new,
+);
 
 final liveTrafficMonitorProvider =
     NotifierProvider<LiveTrafficMonitorNotifier, LiveTelemetryState>(

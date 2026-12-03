@@ -25,6 +25,7 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_dialogs.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
+import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
@@ -108,6 +109,21 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,
     );
+
+    final isEmergency = settings.preferredRelayId.startsWith('emergency:');
+    final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
+    final homeRelayTitle = isEmergency
+        ? activeRelay.title
+        : (isGlobal ? l10n.homePlanGlobalTitle : l10n.homePlanTurboTitle);
+    final homeRelaySubtitle = (vpn.isConnected || vpn.isConnecting)
+        ? activeRelay.subtitle
+        : (isGlobal
+            ? (isFa
+                ? 'sing-box • VLESS + XTLS-Vision + Reality'
+                : 'sing-box • VLESS + XTLS-Vision + Reality')
+            : (isFa
+                ? 'Aether MASQUE • نهایت سرعت مستقیم'
+                : 'Aether MASQUE (Direct) • Max Speed'));
 
     final announcements = ref
         .watch(activeAnnouncementsProvider)
@@ -368,7 +384,10 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                 vpn.isConnecting
                                     ? (vpn.connectingStage ??
                                         l10n.vpnConnectingSub)
-                                    : l10n.vpnErrorHandshakeTimeout,
+                                    : (vpn.errorCode ==
+                                            VpnErrorCode.globalNodeUnavailable
+                                        ? l10n.vpnErrorGlobalNodeUnavailable
+                                        : l10n.vpnErrorHandshakeTimeout),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12.5,
@@ -463,6 +482,7 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                           ),
                                         ),
                                       ),
+                                      const SizedBox(width: 6),
                                       _MobileMiniIconBtn(
                                         tooltip: telemetry.ipMasked
                                             ? (isFa ? 'نمایش IP' : 'Show IP')
@@ -574,14 +594,45 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                           ),
                           const SizedBox(height: 10),
 
-                          // Active Relay Selector
-                          AzadiRelaySelectorCard(
-                            title: activeRelay.title,
-                            subtitle: activeRelay.subtitle,
-                            countryCode: activeRelay.countryCode,
-                            pingMs: activeRelay.pingMs,
-                            isFa: isFa,
-                            onTap: widget.onOpenServers,
+                          // Active Relay Selector + Rescan Gateway
+                          Row(
+                            children: [
+                              Expanded(
+                                child: AzadiRelaySelectorCard(
+                                  title: homeRelayTitle,
+                                  subtitle: homeRelaySubtitle,
+                                  countryCode: (vpn.isConnected &&
+                                          telemetry.exitCountryCode != null &&
+                                          CountryFlagIcon.isSupportedCountry(
+                                            telemetry.exitCountryCode!,
+                                          ))
+                                      ? telemetry.exitCountryCode!
+                                      : (isGlobal ? 'auto' : activeRelay.countryCode),
+                                  pingMs: activeRelay.pingMs,
+                                  isFa: isFa,
+                                  onTap: widget.onOpenServers,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: l10n.rescanGatewayTooltip,
+                                child: AzadiSurfaceCard(
+                                  onTap: vpn.isConnected
+                                      ? () => ref
+                                          .read(vpnControllerProvider.notifier)
+                                          .rescanGateway()
+                                      : null,
+                                  padding: const EdgeInsets.all(14),
+                                  child: AzadiIcon(
+                                    AzadiIconId.refreshPing,
+                                    size: 18,
+                                    state: vpn.isConnected
+                                        ? AzadiIconState.active
+                                        : AzadiIconState.inactive,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 10),
 

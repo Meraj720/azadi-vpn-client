@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,8 @@ import 'core/remote_config/announcement_service.dart';
 import 'core/remote_config/remote_config_models.dart';
 import 'core/remote_config/telemetry_service.dart';
 import 'core/remote_config/update_service.dart';
+import 'core/telemetry/in_memory_log_store.dart';
+import 'core/vpn/geo_rules_updater_service.dart';
 import 'core/vpn/vpn_controller.dart';
 import 'core/vpn/vpn_state.dart';
 import 'platform/window/window_bridge.dart';
@@ -58,6 +61,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   WindowsTrayService? _trayService;
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
+  ProviderSubscription<VpnConnectionStatus>? _geoRulesVpnSub;
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
   bool _postSplashPromptsScheduled = false;
@@ -160,6 +164,33 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       );
     }
 
+    if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _geoRulesVpnSub = ref.listenManual<VpnConnectionStatus>(
+        vpnControllerProvider.select((s) => s.status),
+        (prev, next) {
+          if (next == VpnConnectionStatus.connected &&
+              prev != VpnConnectionStatus.connected) {
+            Future<void>.delayed(const Duration(seconds: 3), () async {
+              if (!mounted) return;
+              if (ref.read(vpnControllerProvider).isConnected) {
+                final updated = await ref
+                    .read(geoRulesUpdaterServiceProvider)
+                    .updateIfDue(isVpnConnected: true);
+                if (updated && mounted) {
+                  ref.read(inMemoryLogStoreProvider.notifier).add(
+                        level: AzadiLogLevel.info,
+                        module: 'route',
+                        message:
+                            'Updated geoip-ir.srs & geosite-ir.srs atomically.',
+                      );
+                }
+              }
+            });
+          }
+        },
+      );
+    }
+
     Future<void>.microtask(() {
       if (!mounted) return;
       unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
@@ -237,7 +268,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
       await ref
           .read(vpnControllerProvider.notifier)
           .disconnect()
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 6));
     } on Object {
       // Never block user-requested exit if tunnel teardown stalls.
     }
@@ -257,6 +288,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     _deferredServicesTimer = null;
     _vpnSub?.close();
     _settingsSub?.close();
+    _geoRulesVpnSub?.close();
     unawaited(_windowModeSub?.cancel());
     unawaited(_trayService?.dispose());
     super.dispose();

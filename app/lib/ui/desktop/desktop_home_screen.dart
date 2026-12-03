@@ -19,6 +19,7 @@ import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
+import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
@@ -138,6 +139,20 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,
     );
+    final isEmergency = settings.preferredRelayId.startsWith('emergency:');
+    final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
+    final homeRelayTitle = isEmergency
+        ? activeRelay.title
+        : (isGlobal ? l10n.homePlanGlobalTitle : l10n.homePlanTurboTitle);
+    final homeRelaySubtitle = (vpn.isConnected || vpn.isConnecting)
+        ? activeRelay.subtitle
+        : (isGlobal
+            ? (isFa
+                ? 'sing-box • VLESS + XTLS-Vision + Reality'
+                : 'sing-box • VLESS + XTLS-Vision + Reality')
+            : (isFa
+                ? 'Aether MASQUE • نهایت سرعت مستقیم'
+                : 'Aether MASQUE (Direct) • Max Speed'));
 
     final announcements = ref
         .watch(activeAnnouncementsProvider)
@@ -315,7 +330,13 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                         vpn.isConnecting
                                             ? (vpn.connectingStage ??
                                                 l10n.vpnConnectingSub)
-                                            : l10n.vpnErrorHandshakeTimeout,
+                                            : (vpn.errorCode ==
+                                                    VpnErrorCode
+                                                        .globalNodeUnavailable
+                                                ? l10n
+                                                    .vpnErrorGlobalNodeUnavailable
+                                                : l10n
+                                                    .vpnErrorHandshakeTimeout),
                                         style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w600,
@@ -549,13 +570,37 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                AzadiRelaySelectorCard(
-                                  title: activeRelay.title,
-                                  subtitle: activeRelay.subtitle,
-                                  countryCode: activeRelay.countryCode,
-                                  pingMs: activeRelay.pingMs,
-                                  isFa: isFa,
-                                  onTap: widget.onOpenServers,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: AzadiRelaySelectorCard(
+                                        title: homeRelayTitle,
+                                        subtitle: homeRelaySubtitle,
+                                        countryCode: (vpn.isConnected &&
+                                                telemetry.exitCountryCode !=
+                                                    null &&
+                                                CountryFlagIcon
+                                                    .isSupportedCountry(
+                                                  telemetry.exitCountryCode!,
+                                                ))
+                                            ? telemetry.exitCountryCode!
+                                            : (isGlobal
+                                                ? 'auto'
+                                                : activeRelay.countryCode),
+                                        pingMs: activeRelay.pingMs,
+                                        isFa: isFa,
+                                        onTap: widget.onOpenServers,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _DesktopRescanGatewayButton(
+                                      enabled: vpn.isConnected,
+                                      tooltip: l10n.rescanGatewayTooltip,
+                                      onTap: () => ref
+                                          .read(vpnControllerProvider.notifier)
+                                          .rescanGateway(),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 10),
 
@@ -909,6 +954,56 @@ class _DesktopQuickSwitchCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DesktopRescanGatewayButton extends StatelessWidget {
+  const _DesktopRescanGatewayButton({
+    required this.enabled,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final bool enabled;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Tooltip(
+      message: tooltip,
+      child: AzadiHoverRegion(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(14),
+        builder: (context, hovered) => AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: enabled ? 1.0 : 0.45,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: 56,
+            height: 60,
+            decoration: BoxDecoration(
+              color: hovered && enabled
+                  ? palette.cardHover
+                  : palette.cardSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: hovered && enabled
+                    ? palette.accent.withValues(alpha: 0.45)
+                    : palette.borderSubtle,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: AzadiIcon(
+              AzadiIconId.refreshPing,
+              size: 20,
+              state: enabled ? AzadiIconState.active : AzadiIconState.inactive,
+            ),
+          ),
+        ),
       ),
     );
   }

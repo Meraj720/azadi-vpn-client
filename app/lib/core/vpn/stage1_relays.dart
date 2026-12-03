@@ -10,8 +10,6 @@ import 'singbox_config_builder.dart';
 
 enum Stage1RelayCategory {
   warp,
-  psiphon,
-  tor,
   emergency,
 }
 
@@ -69,8 +67,6 @@ class RelaysUiState {
     this.pingsMs = const <String, int>{
       'aether_masque': 46,
       'aether_wg': 54,
-      'psiphon': 92,
-      'tor': 148,
     },
     this.isPinging = false,
     this.expandedGroupIds = const <String>{'warp', 'emergency'},
@@ -147,52 +143,6 @@ class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
           ),
         ],
       ),
-      if (flags.psiphonFallbackEnabled)
-        const Stage1RelayGroup(
-          id: 'psiphon',
-          titleEn: 'Psiphon Global Network',
-          titleFa: 'شبکه جهانی Psiphon',
-          countryCode: 'psiphon',
-          category: Stage1RelayCategory.psiphon,
-          relays: <Stage1RelayItem>[
-            Stage1RelayItem(
-              id: 'psiphon',
-              groupId: 'psiphon',
-              titleEn: 'Psiphon Auto Tunnel',
-              titleFa: 'تونل خودکار Psiphon',
-              subtitleEn: 'OSSH / meek multi-transport',
-              subtitleFa: 'مسیر چندلایه ضدسانسور Psiphon',
-              countryCode: 'psiphon',
-              transportBadge: 'Psiphon',
-              category: Stage1RelayCategory.psiphon,
-              probeHost: '1.1.1.1',
-              probePort: 443,
-            ),
-          ],
-        ),
-      if (flags.torFallbackEnabled)
-        const Stage1RelayGroup(
-          id: 'tor',
-          titleEn: 'Tor Pluggable Network',
-          titleFa: 'شبکه ناشناس Tor',
-          countryCode: 'tor',
-          category: Stage1RelayCategory.tor,
-          relays: <Stage1RelayItem>[
-            Stage1RelayItem(
-              id: 'tor',
-              groupId: 'tor',
-              titleEn: 'Tor Bridges (obfs4 / Snowflake)',
-              titleFa: 'پل‌های Tor (obfs4 / Snowflake)',
-              subtitleEn: 'Onion-routed emergency transport',
-              subtitleFa: 'مسیر پیازی مقاوم با پل‌های عمومی',
-              countryCode: 'tor',
-              transportBadge: 'Tor (Lyrebird)',
-              category: Stage1RelayCategory.tor,
-              probeHost: '209.148.46.65',
-              probePort: 443,
-            ),
-          ],
-        ),
     ];
 
     if (flags.emergencyRescueEnabled &&

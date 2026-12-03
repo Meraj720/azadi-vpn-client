@@ -13,6 +13,7 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
+import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 
 /// Desktop Settings screen matching `assets/ui-layouts/windows/*/azadi_vpn_settings_desktop_*`
@@ -267,55 +268,6 @@ class DesktopSettingsScreen extends ConsumerWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              // Preferred Stage 1 Protocol / Engine
-              _DesktopSettingRow(
-                icon: AzadiIconId.protocolKey,
-                title: isFa ? 'موتور / پروتکل ترجیحی' : 'Preferred Transport',
-                subtitle: isFa
-                    ? 'اولویت زنجیره خودکار مرحله ۱'
-                    : 'Stage 1 fallback priority lead',
-                onTap: () {
-                  playTap();
-                  showSettingsChoiceModal<String>(
-                    context: context,
-                    title: isFa ? 'انتخاب موتور اتصال' : 'Preferred Transport',
-                    selectedValue: settings.preferredRelayId,
-                    onSelected: notifier.setPreferredRelayId,
-                    options: stage1ProtocolOptions(isFa),
-                  );
-                },
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.activeTint,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: palette.activeBorder),
-                      ),
-                      child: Text(
-                        settings.preferredRelayId == 'auto'
-                            ? 'Auto'
-                            : settings.preferredRelayId,
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: palette.accent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
-                  ],
-                ),
-              ),
-              _rowDivider(palette),
-
               // Windows Connection Mode
               _DesktopSettingRow(
                 icon: AzadiIconId.tunMode,
@@ -432,6 +384,11 @@ class DesktopSettingsScreen extends ConsumerWidget {
               // Split Tunneling intentionally omitted in v1.0 per PRD & §12.1
             ],
           ),
+        ),
+        const SizedBox(height: 16),
+        AzadiAntiCensorshipSettingsCard(
+          onBeforeAction: playTap,
+          asBottomSheet: false,
         ),
         const SizedBox(height: 20),
 

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-/// Stage 1 automatic multi-core engines in priority order (`docs/04` §2).
+/// Stage 1 automatic engines in priority order (`docs/04` §2).
 enum VpnCoreEngine {
   aetherMasque(
     remoteKey: 'aether_masque',
@@ -14,17 +14,11 @@ enum VpnCoreEngine {
     requiresApi29: true,
     defaultMtu: 1380,
   ),
-  psiphon(
-    remoteKey: 'psiphon',
-    displayName: 'Psiphon',
+  globalReality(
+    remoteKey: 'global_reality',
+    displayName: 'VLESS + Reality',
     requiresApi29: false,
     defaultMtu: 1400,
-  ),
-  tor(
-    remoteKey: 'tor',
-    displayName: 'Tor (Lyrebird)',
-    requiresApi29: true,
-    defaultMtu: 1280,
   ),
   emergencyNodes(
     remoteKey: 'emergency_nodes',
@@ -55,21 +49,176 @@ enum VpnCoreEngine {
   }
 }
 
-/// Sanitized sing-box direct emergency node configuration (VLESS/Trojan/CDN),
-/// delivered dynamically or via runtime environment (never hardcoded secrets).
+/// Sanitized `sing-box` direct outbound node (`VLESS + XTLS-Vision + Reality`
+/// for Global mode, or signed Emergency Rescue node), delivered via signed
+/// Remote Config or local git-ignored test override (never hardcoded secrets).
 class EmergencyRescueNode {
   const EmergencyRescueNode({
     required this.id,
     required this.outboundConfig,
+    this.countryCode,
   });
 
   final String id;
   final Map<String, Object?> outboundConfig;
+  final String? countryCode;
+
+  bool get isVlessReality {
+    if ((outboundConfig['type']?.toString() ?? '').toLowerCase() != 'vless') {
+      return false;
+    }
+    final tls = outboundConfig['tls'];
+    if (tls is! Map) return false;
+    final reality = tls['reality'];
+    return reality is Map &&
+        reality['enabled'] == true &&
+        (reality['public_key']?.toString().trim().isNotEmpty ?? false);
+  }
 
   Map<String, Object?> toSingBoxOutbound({String tag = 'proxy'}) {
     final copy = Map<String, Object?>.from(outboundConfig);
     copy['tag'] = tag;
     return copy;
+  }
+
+  static const Set<String> allowedFingerprints = <String>{
+    'chrome',
+    'firefox',
+    'safari',
+    'ios',
+    'android',
+    'edge',
+    'random',
+    'randomized',
+  };
+
+  /// Parses either:
+  /// 1) Structured Global `VLESS + Reality` JSON:
+  ///    `{ "server": ..., "server_port": 443, "uuid": ..., "flow": "xtls-rprx-vision", "sni": ..., "public_key": ..., "short_id": ..., "fingerprint": "chrome" }`
+  /// 2) Full `sing-box` outbound map (`type`, `server`, `server_port`, nested `tls`, etc.).
+  static EmergencyRescueNode? tryParse(
+    Map<String, Object?> raw, {
+    required String fallbackId,
+    required Set<String> allowedTypes,
+  }) {
+    final rawType = (raw['type']?.toString().trim() ?? 'vless').toLowerCase();
+    final server = raw['server']?.toString().trim() ?? '';
+    final port = (raw['server_port'] as num?)?.toInt() ?? 0;
+    if (!allowedTypes.contains(rawType) ||
+        server.isEmpty ||
+        server.length > 255 ||
+        RegExp(r'[\s\x00-\x1f]').hasMatch(server) ||
+        port < 1 ||
+        port > 65535) {
+      return null;
+    }
+
+    final rawId = raw['id']?.toString().trim();
+    final id = (rawId != null && rawId.isNotEmpty) ? rawId : fallbackId;
+    final rawCountry =
+        (raw['country'] ?? raw['country_code'])?.toString().trim().toUpperCase();
+    final countryCode =
+        (rawCountry != null && RegExp(r'^[A-Z]{2}$').hasMatch(rawCountry))
+            ? rawCountry
+            : null;
+
+    // Normalize flat VLESS + Reality fields into canonical sing-box 1.14+ schema.
+    if (rawType == 'vless' &&
+        (raw['tls'] is! Map) &&
+        ((raw['public_key']?.toString().trim().isNotEmpty ?? false) ||
+            (raw['sni']?.toString().trim().isNotEmpty ?? false) ||
+            (raw['server_name']?.toString().trim().isNotEmpty ?? false))) {
+      final uuid = raw['uuid']?.toString().trim() ?? '';
+      final sni =
+          (raw['sni'] ?? raw['server_name'])?.toString().trim() ?? '';
+      final publicKey = raw['public_key']?.toString().trim() ?? '';
+      final shortId = raw['short_id']?.toString().trim() ?? '';
+      final rawFlow = raw['flow']?.toString().trim() ?? 'xtls-rprx-vision';
+      final flow =
+          (rawFlow == 'xtls-rprx-vision' || rawFlow.isEmpty)
+              ? rawFlow
+              : 'xtls-rprx-vision';
+      final rawFp =
+          (raw['fingerprint']?.toString().trim().toLowerCase() ?? 'chrome');
+      final fingerprint =
+          allowedFingerprints.contains(rawFp) ? rawFp : 'chrome';
+
+      if (uuid.isEmpty ||
+          uuid.length > 128 ||
+          RegExp(r'[\s\x00-\x1f]').hasMatch(uuid) ||
+          sni.isEmpty ||
+          sni.length > 255 ||
+          RegExp(r'[\s\x00-\x1f]').hasMatch(sni) ||
+          !RegExp(r'^[A-Za-z0-9_-]{32,64}=*$').hasMatch(publicKey) ||
+          (shortId.isNotEmpty && !RegExp(r'^[0-9a-fA-F]{1,16}$').hasMatch(shortId))) {
+        return null;
+      }
+
+      final normalized = buildVlessRealityOutbound(
+        server: server,
+        serverPort: port,
+        uuid: uuid,
+        sni: sni,
+        publicKey: publicKey,
+        shortId: shortId,
+        flow: flow,
+        fingerprint: fingerprint,
+      );
+      return EmergencyRescueNode(
+        id: id,
+        outboundConfig: normalized,
+        countryCode: countryCode,
+      );
+    }
+
+    final map = Map<String, Object?>.from(raw);
+    map.remove('id');
+    map.remove('country');
+    map.remove('country_code');
+    map.remove('label');
+    return EmergencyRescueNode(
+      id: id,
+      outboundConfig: map,
+      countryCode: countryCode,
+    );
+  }
+
+  /// Builds a validated `sing-box` 1.14+ `VLESS + XTLS-Vision + Reality` outbound map.
+  static Map<String, Object?> buildVlessRealityOutbound({
+    required String server,
+    required int serverPort,
+    required String uuid,
+    required String sni,
+    required String publicKey,
+    String shortId = '',
+    String flow = 'xtls-rprx-vision',
+    String fingerprint = 'chrome',
+    String tag = 'proxy',
+  }) {
+    final safeFp = allowedFingerprints.contains(fingerprint.toLowerCase())
+        ? fingerprint.toLowerCase()
+        : 'chrome';
+    return <String, Object?>{
+      'type': 'vless',
+      'tag': tag,
+      'server': server,
+      'server_port': serverPort,
+      'uuid': uuid,
+      if (flow.isNotEmpty) 'flow': flow,
+      'tls': <String, Object?>{
+        'enabled': true,
+        'server_name': sni,
+        'utls': <String, Object?>{
+          'enabled': true,
+          'fingerprint': safeFp,
+        },
+        'reality': <String, Object?>{
+          'enabled': true,
+          'public_key': publicKey,
+          if (shortId.isNotEmpty) 'short_id': shortId,
+        },
+      },
+    };
   }
 }
 
@@ -99,6 +248,8 @@ class SingBoxConfigInput {
     this.processNamesBypass = const <String>[],
     this.dnsServer = '1.1.1.1',
     this.clashApiPort = 18290,
+    this.tunStack = 'gvisor',
+    this.manageSystemProxyInSingBox = true,
   });
 
   final String socksHost;
@@ -117,6 +268,8 @@ class SingBoxConfigInput {
   final List<String> processNamesBypass;
   final String dnsServer;
   final int? clashApiPort;
+  final String tunStack;
+  final bool manageSystemProxyInSingBox;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -131,7 +284,7 @@ abstract final class SingBoxConfigBuilder {
     }
 
     final safeMtu = input.mtu.clamp(1200, 1500);
-    final smartRouteReady = input.smartRouteEnabled &&
+    final srsReady = input.smartRouteEnabled &&
         input.geoipIrRulePath.isNotEmpty &&
         input.geositeIrRulePath.isNotEmpty;
 
@@ -151,6 +304,7 @@ abstract final class SingBoxConfigBuilder {
       _ => '1.1.1.1',
     };
 
+    final needDirectDns = input.smartRouteEnabled || input.emergencyNode != null;
     final dnsServers = <Map<String, Object?>>[
       if (normalizedDns == '9.9.9.9')
         <String, Object?>{
@@ -167,19 +321,26 @@ abstract final class SingBoxConfigBuilder {
           'server': normalizedDns,
           'detour': 'proxy',
         },
-      if (smartRouteReady)
+      if (needDirectDns)
         <String, Object?>{
-          'type': 'local',
+          'type': 'udp',
           'tag': 'dns-direct',
+          'server': '185.51.200.2',
         },
     ];
 
     final dnsRules = <Map<String, Object?>>[
-      if (smartRouteReady)
+      if (input.smartRouteEnabled) ...<Map<String, Object?>>[
         <String, Object?>{
-          'rule_set': <String>['geosite-ir'],
+          'domain_suffix': <String>['.ir'],
           'server': 'dns-direct',
         },
+        if (srsReady)
+          <String, Object?>{
+            'rule_set': <String>['geosite-ir'],
+            'server': 'dns-direct',
+          },
+      ],
     ];
 
     final tunAddresses = <String>[
@@ -204,13 +365,20 @@ abstract final class SingBoxConfigBuilder {
         'ip_is_private': true,
         'outbound': 'direct',
       },
-      if (smartRouteReady)
+      if (input.smartRouteEnabled) ...<Map<String, Object?>>[
         <String, Object?>{
-          'rule_set': <String>['geoip-ir', 'geosite-ir'],
+          'domain_suffix': <String>['.ir'],
           'outbound': 'direct',
         },
+        if (srsReady)
+          <String, Object?>{
+            'rule_set': <String>['geosite-ir', 'geoip-ir'],
+            'outbound': 'direct',
+          },
+      ],
     ];
 
+    final safeTunStack = input.tunStack == 'mixed' ? 'mixed' : 'gvisor';
     final Map<String, Object?> inboundConfig = switch (input.inboundMode) {
       SingBoxInboundMode.tun => <String, Object?>{
           'type': 'tun',
@@ -222,14 +390,14 @@ abstract final class SingBoxConfigBuilder {
           'mtu': safeMtu,
           'auto_route': true,
           'strict_route': input.strictRoute,
-          'stack': 'gvisor',
+          'stack': safeTunStack,
         },
       SingBoxInboundMode.systemProxy => <String, Object?>{
           'type': 'mixed',
           'tag': 'mixed-in',
           'listen': '127.0.0.1',
           'listen_port': input.localProxyPort.clamp(1024, 65535),
-          'set_system_proxy': true,
+          'set_system_proxy': input.manageSystemProxyInSingBox,
         },
       SingBoxInboundMode.localProxy => <String, Object?>{
           'type': 'mixed',
@@ -242,8 +410,8 @@ abstract final class SingBoxConfigBuilder {
 
     final routeConfig = <String, Object?>{
       'auto_detect_interface': true,
-      if (smartRouteReady) 'default_domain_resolver': 'dns-direct',
-      if (smartRouteReady)
+      if (needDirectDns) 'default_domain_resolver': 'dns-direct',
+      if (srsReady)
         'rule_set': <Map<String, Object?>>[
           <String, Object?>{
             'type': 'local',

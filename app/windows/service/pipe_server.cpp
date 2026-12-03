@@ -126,8 +126,9 @@ void PipeServer::HandleClientConnection(HANDLE pipe) {
     if (!ok) {
       const DWORD err = ::GetLastError();
       if (err == ERROR_IO_PENDING) {
-        HANDLE waits[2] = {stop_event_, ov.hEvent};
-        const DWORD sig = ::WaitForMultipleObjects(2, waits, FALSE, 15000);
+        HANDLE waits[3] = {stop_event_, ov.hEvent, parent_proc_};
+        const DWORD wait_count = parent_proc_ != nullptr ? 3U : 2U;
+        const DWORD sig = ::WaitForMultipleObjects(wait_count, waits, FALSE, 15000);
         if (sig == WAIT_OBJECT_0 + 1) {
           ok = ::GetOverlappedResult(pipe, &ov, &bytes_read, FALSE);
         } else {

@@ -9,6 +9,7 @@ import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/core/vpn/vpn_routing_options.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
@@ -17,6 +18,7 @@ import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_tray_popover.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_servers_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
@@ -24,6 +26,7 @@ import 'package:azadi_vpn/ui/mobile/mobile_shell.dart';
 import 'package:azadi_vpn/ui/shared/azadi_dialogs.dart';
 import 'package:azadi_vpn/ui/shared/azadi_formatters.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
+import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
 import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
@@ -172,9 +175,9 @@ void main() {
         remoteConfig: RemoteConfigPayload.defaults(),
       );
       final resolved = resolveActiveRelayDisplay(
-        preferredRelayId: 'psiphon',
+        preferredRelayId: 'auto',
         groups: groups,
-        pingsMs: const <String, int>{'aether_masque': 41, 'psiphon': 92},
+        pingsMs: const <String, int>{'aether_masque': 41},
         isFa: false,
         liveLatencyMs: 39,
         vpnStatus: VpnConnectionStatus.connected,
@@ -294,6 +297,7 @@ void main() {
       // Desktop second Quick Toggle is real Auto-Connect (updates settings).
       expect(find.text('Smart Route'), findsOneWidget);
       expect(find.text('Auto-Connect'), findsOneWidget);
+      expect(find.byTooltip('Rescan Gateway'), findsOneWidget);
       await tester.tap(
         find.byWidgetPredicate(
           (w) => w is AzadiSwitchPill && w.semanticLabel == 'Auto-Connect',
@@ -308,19 +312,56 @@ void main() {
       expect(find.text('Protected & Encrypted'), findsOneWidget);
       expect(find.text('Aether MASQUE'), findsWidgets);
 
-      // Switch to Servers tab: Custom hidden behind custom_configs_enabled == false.
+      // Switch to Servers tab: simplified 2-mode Free Plan (Turbo vs Global)
+      // + Pro Locations (Coming Soon); legacy route/protocol/Psiphon clutter hidden.
       await tester.tap(find.text('Servers').first);
       await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Smart Connect'), findsWidgets);
+      expect(find.text('Turbo (Anti-Filter)'), findsOneWidget);
+      expect(find.text('Global (Anti-Sanction & AI)'), findsOneWidget);
+      expect(find.text('Pro Locations'), findsOneWidget);
+      expect(find.text('Coming Soon'), findsOneWidget);
+      expect(find.text('Germany'), findsOneWidget);
+      expect(find.text('Connection Mode'), findsNothing);
+      expect(find.text('Aether Protocol'), findsNothing);
+      expect(find.text('Aether (Direct)'), findsNothing);
+      expect(find.text('Psiphon Only'), findsNothing);
+      expect(find.text('Exit Location'), findsNothing);
       expect(find.text('Custom'), findsNothing);
       expect(find.text('Add Custom Config'), findsNothing);
-      expect(find.text('Cloudflare WARP Network'), findsOneWidget);
-      expect(find.text('Psiphon Global Network'), findsOneWidget);
+      expect(find.text('Cloudflare WARP Network'), findsNothing);
+      expect(find.text('Psiphon Global Network'), findsNothing);
+      expect(find.text('Tor Only'), findsNothing);
 
-      // Switch to Settings tab: Sound Effects modal has 3 toggles; Close Behavior present; Split Tunneling hidden.
+      // Selecting Global (Anti-Sanction & AI) sets globalReality (sing-box VLESS+Reality).
+      await tester.tap(find.text('Global (Anti-Sanction & AI)'));
+      await tester.pump(const Duration(milliseconds: 100));
+      final globalLoaded = SettingsRepository(prefs).load();
+      expect(globalLoaded.isGlobalAntiSanction, isTrue);
+      expect(globalLoaded.routeMode, AzadiRouteMode.globalReality);
+
+      // Tapping a Pro country shows Coming Soon notice without overwriting active plan.
+      await tester.tap(find.text('Germany'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.textContaining('Germany (Pro) is coming soon'),
+        findsOneWidget,
+      );
+      expect(SettingsRepository(prefs).load().isGlobalAntiSanction, isTrue);
+
+      // Switching back to Turbo restores direct fast MASQUE mode.
+      await tester.tap(find.text('Turbo (Anti-Filter)'));
+      await tester.pump(const Duration(milliseconds: 100));
+      final turboLoaded = SettingsRepository(prefs).load();
+      expect(turboLoaded.isGlobalAntiSanction, isFalse);
+      expect(turboLoaded.routeMode, AzadiRouteMode.autoDirect);
+
+      // Switch to Settings tab: collapsed Advanced Anti-Censorship, no duplicate Preferred Transport, Split Tunneling hidden.
       await tester.tap(find.text('Settings').first);
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Split Tunneling'), findsNothing);
+      expect(find.text('Preferred Transport'), findsNothing);
+      expect(find.text('Advanced Anti-Censorship'), findsOneWidget);
+      expect(find.text('DPI Noise Profile'), findsNothing);
       expect(find.text('Close Button Behavior'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
 
@@ -432,5 +473,62 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('English (Inter • LTR)'), findsOneWidget);
     });
+
+    testWidgets(
+      'CountryFlagIcon paints vector flags for all 13 countries and falls back cleanly for auto',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: Wrap(
+                spacing: 8,
+                children: [
+                  for (final code in CountryFlagIcon.supportedIsoCodes)
+                    CountryFlagIcon(countryCode: code, size: 20),
+                  const CountryFlagIcon(countryCode: 'auto', size: 20),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(find.byType(Icon), findsNothing);
+        expect(find.byType(CountryFlagIcon), findsNWidgets(14));
+        expect(find.byType(AzadiIcon), findsOneWidget);
+        expect(
+          find.byType(CustomPaint),
+          findsAtLeastNWidgets(CountryFlagIcon.supportedIsoCodes.length),
+        );
+      },
+    );
+
+    testWidgets(
+      'AzadiRelaySelectorCard renders CountryFlagIcon when connected exit country code is provided',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.light().copyWith(
+              extensions: const [AzadiPaletteExtension.light],
+            ),
+            home: const Scaffold(
+              body: AzadiRelaySelectorCard(
+                title: 'Smart Connect',
+                subtitle: 'Aether MASQUE',
+                countryCode: 'DE',
+                pingMs: 36,
+                isFa: false,
+                onTap: _noop,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.byType(Icon), findsNothing);
+        expect(find.byType(CountryFlagIcon), findsOneWidget);
+      },
+    );
   });
 }
+
+void _noop() {}

@@ -1,16 +1,248 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 
 #include "core_runner.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cwctype>
 
 namespace azadi::service {
 
+struct StderrRingBuffer {
+  std::mutex mu;
+  std::string tail;
+
+  void Append(const char* data, size_t len) {
+    std::lock_guard<std::mutex> lk(mu);
+    tail.append(data, len);
+    constexpr size_t kMaxKeep = 2048;
+    if (tail.size() > kMaxKeep) {
+      tail.erase(0, tail.size() - kMaxKeep);
+    }
+  }
+
+  std::string CopyTail() {
+    std::lock_guard<std::mutex> lk(mu);
+    return tail;
+  }
+};
+
 namespace {
+
+std::wstring Utf8ToWide(const std::string& utf8);
+std::string WideToUtf8(const std::wstring& wide);
+
+std::string ScrubDiagnosticText(const std::string& input) {
+  std::string out = input;
+  // Redact Windows user profile folder names (e.g. C:\Users\<name>\ -> C:\Users\<user>\)
+  for (const char* marker : {"\\Users\\", "\\users\\", "/Users/"}) {
+    size_t pos = 0;
+    const size_t mlen = ::strlen(marker);
+    while ((pos = out.find(marker, pos)) != std::string::npos) {
+      const size_t start = pos + mlen;
+      size_t end = start;
+      while (end < out.size() && out[end] != '\\' && out[end] != '/' &&
+             out[end] != ' ' && out[end] != '"' && out[end] != '\'') {
+        ++end;
+      }
+      if (end > start) {
+        out.replace(start, end - start, "<user>");
+      }
+      pos = start + 6;
+    }
+  }
+  // Mask non-loopback IPv4 literals so client/edge IPs are never logged raw.
+  std::string masked;
+  masked.reserve(out.size());
+  size_t i = 0;
+  while (i < out.size()) {
+    if (std::isdigit(static_cast<unsigned char>(out[i]))) {
+      size_t j = i;
+      int dots = 0;
+      int seg_len = 0;
+      bool valid = true;
+      while (j < out.size()) {
+        const unsigned char ch = static_cast<unsigned char>(out[j]);
+        if (std::isdigit(ch)) {
+          if (++seg_len > 3) {
+            valid = false;
+            break;
+          }
+        } else if (ch == '.') {
+          if (seg_len == 0 || ++dots > 3) {
+            valid = false;
+            break;
+          }
+          seg_len = 0;
+        } else {
+          break;
+        }
+        ++j;
+      }
+      if (valid && dots == 3 && seg_len > 0) {
+        const std::string token = out.substr(i, j - i);
+        if (token.rfind("127.", 0) == 0 || token.rfind("172.19.", 0) == 0 ||
+            token == "0.0.0.0" || token == "1.1.1.1" || token == "8.8.8.8" ||
+            token == "9.9.9.9" || token == "185.51.200.2") {
+          masked.append(token);
+        } else {
+          masked.append("<redacted-ip>");
+        }
+        i = j;
+        continue;
+      }
+    }
+    masked.push_back(out[i]);
+    ++i;
+  }
+  return masked;
+}
+
+std::string ExtractLastNonEmptyLine(const std::string& raw) {
+  std::string last;
+  size_t pos = 0;
+  while (pos < raw.size()) {
+    size_t nl = raw.find_first_of("\r\n", pos);
+    if (nl == std::string::npos) nl = raw.size();
+    std::string line = raw.substr(pos, nl - pos);
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) {
+      line.pop_back();
+    }
+    size_t lead = 0;
+    while (lead < line.size() && (line[lead] == ' ' || line[lead] == '\t')) {
+      ++lead;
+    }
+    if (lead < line.size()) {
+      last = line.substr(lead);
+    }
+    pos = nl + 1;
+  }
+  if (last.size() > 260) {
+    last = last.substr(last.size() - 260);
+  }
+  return ScrubDiagnosticText(last);
+}
+
+std::string BasenameOfPathUtf8(const std::string& path) {
+  std::string clean = path;
+  if (clean.size() >= 2 && clean.front() == '"' && clean.back() == '"') {
+    clean = clean.substr(1, clean.size() - 2);
+  }
+  const size_t slash = clean.find_last_of("\\/");
+  return slash == std::string::npos ? clean : clean.substr(slash + 1);
+}
+
+std::string SummarizeSafeCommandFlags(const std::wstring& cmd_line) {
+  const std::string utf8 = WideToUtf8(cmd_line);
+  std::vector<std::string> tokens;
+  std::string cur;
+  bool in_quotes = false;
+  for (const char c : utf8) {
+    if (c == '"') {
+      in_quotes = !in_quotes;
+      continue;
+    }
+    if (!in_quotes && (c == ' ' || c == '\t')) {
+      if (!cur.empty()) {
+        tokens.push_back(cur);
+        cur.clear();
+      }
+    } else {
+      cur.push_back(c);
+    }
+  }
+  if (!cur.empty()) tokens.push_back(cur);
+  if (tokens.empty()) return "";
+
+  std::string out = BasenameOfPathUtf8(tokens[0]);
+  for (size_t i = 1; i < tokens.size(); ++i) {
+    out.push_back(' ');
+    const std::string& prev = tokens[i - 1];
+    if (prev == "--config" || prev == "-c" || prev == "--psiphon-dir" ||
+        prev == "--psiphon-bin" || prev == "-D") {
+      out.append(BasenameOfPathUtf8(tokens[i]));
+    } else if (prev == "--upstream") {
+      out.append("<upstream>");
+    } else {
+      out.append(ScrubDiagnosticText(tokens[i]));
+    }
+  }
+  return out;
+}
+
+void PopulateSelfBinaryMetadata(ServiceStatusSnapshot* snap) {
+  wchar_t buf[MAX_PATH * 2] = {};
+  const DWORD len = ::GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+  if (len > 0) {
+    const std::wstring exe_path(buf, len);
+    snap->service_exe_path = WideToUtf8(exe_path);
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (::GetFileAttributesExW(exe_path.c_str(), GetFileExInfoStandard, &fad)) {
+      snap->service_file_size =
+          (static_cast<int64_t>(fad.nFileSizeHigh) << 32) |
+          static_cast<int64_t>(fad.nFileSizeLow);
+      const uint64_t ft =
+          (static_cast<uint64_t>(fad.ftLastWriteTime.dwHighDateTime) << 32) |
+          static_cast<uint64_t>(fad.ftLastWriteTime.dwLowDateTime);
+      constexpr uint64_t kEpochDiff100ns = 116444736000000000ULL;
+      if (ft > kEpochDiff100ns) {
+        snap->service_mtime_ms =
+            static_cast<int64_t>((ft - kEpochDiff100ns) / 10000ULL);
+      }
+    }
+  }
+}
+
+struct StderrReaderArgs {
+  HANDLE pipe_read = nullptr;
+  std::shared_ptr<StderrRingBuffer> buffer;
+};
+
+DWORD WINAPI StderrReaderThreadProc(LPVOID param) {
+  std::unique_ptr<StderrReaderArgs> args(
+      reinterpret_cast<StderrReaderArgs*>(param));
+  if (!args || args->pipe_read == nullptr || !args->buffer) {
+    return 0;
+  }
+  char chunk[512];
+  DWORD bytes_read = 0;
+  while (::ReadFile(args->pipe_read, chunk, sizeof(chunk), &bytes_read, nullptr) &&
+         bytes_read > 0) {
+    args->buffer->Append(chunk, static_cast<size_t>(bytes_read));
+  }
+  ::CloseHandle(args->pipe_read);
+  return 0;
+}
+
+std::string FormatFailureDiagnostic(const std::string& cmd_summary,
+                                    HANDLE proc,
+                                    const std::shared_ptr<StderrRingBuffer>& buf,
+                                    const std::string& reason) {
+  std::string exit_part = "running/timeout";
+  if (proc != nullptr) {
+    DWORD code = 0;
+    if (::GetExitCodeProcess(proc, &code) && code != STILL_ACTIVE) {
+      exit_part = std::to_string(code);
+    }
+  }
+  std::string stderr_line;
+  if (buf) {
+    stderr_line = ExtractLastNonEmptyLine(buf->CopyTail());
+  }
+  std::string out = reason;
+  if (!cmd_summary.empty()) {
+    out += " | cmd=[" + cmd_summary + "]";
+  }
+  out += " | exitCode=" + exit_part;
+  if (!stderr_line.empty()) {
+    out += " | stderr=" + stderr_line;
+  }
+  return out;
+}
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return L"";
@@ -67,8 +299,12 @@ bool IsProcessRunning(HANDLE proc) {
 }
 
 bool IsValidEngineKey(const std::string& key) {
-  return key == "aether_masque" || key == "aether_wg" || key == "psiphon" ||
-         key == "tor" || key == "emergency_nodes";
+  return key == "aether_masque" || key == "aether_wg" ||
+         key == "global_reality" || key == "emergency_nodes";
+}
+
+bool IsDirectSingBoxEngine(const std::string& key) {
+  return key == "global_reality" || key == "emergency_nodes";
 }
 
 bool IsSafeToken(const std::string& s, size_t max_len) {
@@ -81,14 +317,54 @@ bool IsSafeToken(const std::string& s, size_t max_len) {
   return true;
 }
 
-bool IsSafeBridgeLine(const std::string& s) {
-  if (s.empty() || s.size() > 512) return false;
+bool IsValidCountryCode(const std::string& s) {
+  if (s.size() == 2) {
+    return std::isupper(static_cast<unsigned char>(s[0])) &&
+           std::isupper(static_cast<unsigned char>(s[1]));
+  }
+  if (s.size() == 3 && s[0] == '!') {
+    return std::isupper(static_cast<unsigned char>(s[1])) &&
+           std::isupper(static_cast<unsigned char>(s[2]));
+  }
+  return false;
+}
+
+std::string SanitizeFragmentSpec(const std::string& s,
+                                 const std::string& fallback) {
+  if (s.empty() || s.size() > 16) return fallback;
+  size_t dash_count = 0;
+  for (size_t i = 0; i < s.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c == '-') {
+      if (i == 0 || i + 1 >= s.size() || ++dash_count > 1) return fallback;
+    } else if (!std::isdigit(c)) {
+      return fallback;
+    }
+  }
+  return s;
+}
+
+bool IsSafeUpstreamUrl(const std::string& s) {
+  if (s.empty() || s.size() > 256) return false;
+  const bool valid_scheme = s.rfind("socks5://", 0) == 0 ||
+                            s.rfind("http://", 0) == 0 ||
+                            s.rfind("https://", 0) == 0;
+  if (!valid_scheme) return false;
   for (const unsigned char c : s) {
-    if (c < 0x20 || c > 0x7E) {
+    if (c <= 0x20 || c >= 0x7F || c == '"' || c == '\'' || c == ';') {
       return false;
     }
   }
   return true;
+}
+
+std::string AllowlistOrDefault(const std::string& val,
+                               const std::vector<const char*>& allowed,
+                               const std::string& fallback) {
+  for (const char* item : allowed) {
+    if (val == item) return val;
+  }
+  return fallback;
 }
 
 bool IsValidEndpointHostPort(const std::string& s) {
@@ -165,6 +441,75 @@ void FlushWindowsDnsCache() {
   }
 }
 
+std::wstring ToLowerWide(const std::wstring& s) {
+  std::wstring out = s;
+  for (wchar_t& ch : out) {
+    ch = static_cast<wchar_t>(::towlower(ch));
+  }
+  return out;
+}
+
+bool StartsWithIgnoreCase(const std::wstring& value,
+                          const std::wstring& prefix) {
+  if (prefix.empty() || value.size() < prefix.size()) return false;
+  return ToLowerWide(value.substr(0, prefix.size())) == ToLowerWide(prefix);
+}
+
+bool IsManagedCoreImageName(const wchar_t* exe_file) {
+  if (exe_file == nullptr) return false;
+  const std::wstring lower = ToLowerWide(exe_file);
+  return lower == L"aether.exe" || lower == L"sing-box.exe";
+}
+
+bool IsLoopbackPortAvailable(int port) {
+  if (port < 1024 || port > 65535) return false;
+  SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (sock == INVALID_SOCKET) return false;
+  BOOL exclusive = TRUE;
+  ::setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+               reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
+  addr.sin_port = ::htons(static_cast<u_short>(port));
+  const bool ok =
+      (::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  ::closesocket(sock);
+  return ok;
+}
+
+int AllocateEphemeralLoopbackPort() {
+  SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (sock == INVALID_SOCKET) return 0;
+  BOOL exclusive = TRUE;
+  ::setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+               reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
+  addr.sin_port = 0;
+  int port = 0;
+  if (::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+    int len = sizeof(addr);
+    if (::getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &len) == 0) {
+      port = static_cast<int>(::ntohs(addr.sin_port));
+    }
+  }
+  ::closesocket(sock);
+  return port;
+}
+
+HANDLE CreateKillOnCloseJob() {
+  HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
+  if (job != nullptr) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
+    jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli,
+                              sizeof(jeli));
+  }
+  return job;
+}
+
 std::wstring GetExecutableDir() {
   wchar_t buf[MAX_PATH] = {};
   const DWORD len = ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
@@ -198,14 +543,27 @@ bool LaunchBackgroundChild(const std::wstring& exe_path,
                            const std::wstring& working_dir,
                            const std::vector<std::pair<std::wstring, std::wstring>>& extra_env,
                            HANDLE job_object, bool new_console_group,
-                           HANDLE* out_proc, DWORD* out_pid) {
+                           HANDLE* out_proc, DWORD* out_pid,
+                           std::shared_ptr<StderrRingBuffer>* out_buf,
+                           HANDLE* out_reader_thread) {
   SECURITY_ATTRIBUTES nul_sa{};
   nul_sa.nLength = sizeof(nul_sa);
   nul_sa.bInheritHandle = TRUE;
   HANDLE nul_in = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                 &nul_sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  HANDLE nul_out = ::CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                 &nul_sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE pipe_read = nullptr;
+  HANDLE pipe_write = nullptr;
+  if (!::CreatePipe(&pipe_read, &pipe_write, &nul_sa, 0)) {
+    pipe_read = nullptr;
+    pipe_write = nullptr;
+  } else {
+    ::SetHandleInformation(pipe_read, HANDLE_FLAG_INHERIT, 0);
+  }
+  HANDLE nul_out = INVALID_HANDLE_VALUE;
+  if (pipe_write == nullptr) {
+    nul_out = ::CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            &nul_sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  }
 
   std::vector<wchar_t> cmd_buf(command_line.begin(), command_line.end());
   cmd_buf.push_back(L'\0');
@@ -236,8 +594,11 @@ bool LaunchBackgroundChild(const std::wstring& exe_path,
   si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
   si.wShowWindow = SW_HIDE;
   si.hStdInput = nul_in != INVALID_HANDLE_VALUE ? nul_in : nullptr;
-  si.hStdOutput = nul_out != INVALID_HANDLE_VALUE ? nul_out : nullptr;
-  si.hStdError = nul_out != INVALID_HANDLE_VALUE ? nul_out : nullptr;
+  HANDLE std_sink = pipe_write != nullptr
+                        ? pipe_write
+                        : (nul_out != INVALID_HANDLE_VALUE ? nul_out : nullptr);
+  si.hStdOutput = std_sink;
+  si.hStdError = std_sink;
 
   DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT;
   if (new_console_group) {
@@ -254,9 +615,28 @@ bool LaunchBackgroundChild(const std::wstring& exe_path,
 
   if (nul_in != INVALID_HANDLE_VALUE) ::CloseHandle(nul_in);
   if (nul_out != INVALID_HANDLE_VALUE) ::CloseHandle(nul_out);
+  if (pipe_write != nullptr) ::CloseHandle(pipe_write);
 
   if (!ok) {
+    if (pipe_read != nullptr) ::CloseHandle(pipe_read);
     return false;
+  }
+
+  if (pipe_read != nullptr) {
+    auto buf = std::make_shared<StderrRingBuffer>();
+    StderrReaderArgs* args = new StderrReaderArgs{pipe_read, buf};
+    HANDLE reader_h = ::CreateThread(nullptr, 0, StderrReaderThreadProc, args, 0, nullptr);
+    if (reader_h != nullptr) {
+      if (out_buf != nullptr) *out_buf = buf;
+      if (out_reader_thread != nullptr) {
+        *out_reader_thread = reader_h;
+      } else {
+        ::CloseHandle(reader_h);
+      }
+    } else {
+      delete args;
+      ::CloseHandle(pipe_read);
+    }
   }
 
   if (job_object != nullptr) {
@@ -281,10 +661,6 @@ CoreRunner::~CoreRunner() {
     ::CloseHandle(watchdog_stop_event_);
     watchdog_stop_event_ = nullptr;
   }
-  if (job_object_ != nullptr) {
-    ::CloseHandle(job_object_);
-    job_object_ = nullptr;
-  }
 }
 
 bool CoreRunner::Initialize() {
@@ -292,22 +668,95 @@ bool CoreRunner::Initialize() {
   cores_dir_ = exe_dir_ + L"\\cores";
   runtime_dir_ = CreateRuntimeDir(running_as_scm_service_);
   status_.service_mode = running_as_scm_service_;
+  PopulateSelfBinaryMetadata(&status_);
 
   WSADATA wsa{};
   ::WSAStartup(MAKEWORD(2, 2), &wsa);
 
-  job_object_ = ::CreateJobObjectW(nullptr, nullptr);
-  if (job_object_ != nullptr) {
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
-    jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    ::SetInformationJobObject(job_object_, JobObjectExtendedLimitInformation,
-                              &jeli, sizeof(jeli));
-  }
   watchdog_stop_event_ = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  CleanupOrphanedCoresLocked();
   return true;
 }
 
-std::wstring CoreRunner::ResolveRulesDir() const {
+int CoreRunner::ResolveAvailableLoopbackPort(int preferred_port,
+                                             int exclude_port) const {
+  const int clamped = std::clamp(preferred_port, 1024, 65535);
+  for (int offset = 0; offset < 32; ++offset) {
+    const int candidate = clamped + offset;
+    if (candidate > 65535) break;
+    if (candidate == exclude_port) continue;
+    if (IsLoopbackPortAvailable(candidate)) {
+      return candidate;
+    }
+  }
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    const int ephem = AllocateEphemeralLoopbackPort();
+    if (ephem >= 1024 && ephem != exclude_port) {
+      return ephem;
+    }
+  }
+  return clamped;
+}
+
+void CoreRunner::CleanupOrphanedCoresLocked(DWORD exclude_pid_1,
+                                            DWORD exclude_pid_2) const {
+  if (cores_dir_.empty()) return;
+  HANDLE snap = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return;
+
+  const DWORD self_pid = ::GetCurrentProcessId();
+  const std::wstring cores_prefix = cores_dir_ + L"\\";
+
+  PROCESSENTRY32W pe{};
+  pe.dwSize = sizeof(pe);
+  if (::Process32FirstW(snap, &pe)) {
+    do {
+      if (pe.th32ProcessID == 0 || pe.th32ProcessID == self_pid ||
+          pe.th32ProcessID == exclude_pid_1 ||
+          pe.th32ProcessID == exclude_pid_2 ||
+          (exclude_pid_1 != 0 && pe.th32ParentProcessID == exclude_pid_1) ||
+          (exclude_pid_2 != 0 && pe.th32ParentProcessID == exclude_pid_2)) {
+        continue;
+      }
+      if (!IsManagedCoreImageName(pe.szExeFile)) {
+        continue;
+      }
+      HANDLE proc = ::OpenProcess(
+          PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE,
+          FALSE, pe.th32ProcessID);
+      if (proc == nullptr) continue;
+
+      wchar_t image_path[MAX_PATH * 2] = {};
+      DWORD path_len = static_cast<DWORD>(std::size(image_path));
+      if (::QueryFullProcessImageNameW(proc, 0, image_path, &path_len) &&
+          path_len > 0) {
+        const std::wstring full_path(image_path, path_len);
+        if (StartsWithIgnoreCase(full_path, cores_prefix)) {
+          ::TerminateProcess(proc, 1);
+          ::WaitForSingleObject(proc, 1500);
+        }
+      }
+      ::CloseHandle(proc);
+    } while (::Process32NextW(snap, &pe));
+  }
+  ::CloseHandle(snap);
+}
+
+std::wstring CoreRunner::ResolveRulesDir(const std::string& custom_rules_dir) const {
+  if (!custom_rules_dir.empty() && custom_rules_dir.size() <= MAX_PATH &&
+      custom_rules_dir.find("..") == std::string::npos) {
+    const std::wstring candidate = Utf8ToWide(custom_rules_dir);
+    const std::wstring lower = ToLowerWide(candidate);
+    constexpr wchar_t kRequiredSuffix[] = L"\\azadivpn\\rules";
+    const size_t suffix_len = (sizeof(kRequiredSuffix) / sizeof(wchar_t)) - 1;
+    if (lower.size() > suffix_len &&
+        lower.compare(lower.size() - suffix_len, suffix_len, kRequiredSuffix) == 0 &&
+        DirExists(candidate) &&
+        FileExists(candidate + L"\\geoip-ir.srs") &&
+        FileExists(candidate + L"\\geosite-ir.srs")) {
+      return candidate;
+    }
+  }
   const std::wstring bundled = exe_dir_ + L"\\data\\rules";
   if (DirExists(bundled)) {
     return bundled;
@@ -354,6 +803,16 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
   }
 
   if (op == "ping" || op == "status") {
+    if (status_.status == "connecting" && upstream_proc_ != nullptr &&
+        !IsProcessRunning(upstream_proc_)) {
+      status_.last_diagnostic = FormatFailureDiagnostic(
+          last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
+          "Upstream core process exited prematurely during startup.");
+      StopProcessesLocked();
+      status_.status = "idle";
+      status_.error_code = "CORE_UNAVAILABLE";
+      status_.socks_port = 0;
+    }
     return BuildResponse(true, status_);
   }
 
@@ -379,14 +838,21 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
     return BuildResponse(true, status_);
   }
 
+  if (op == "flush_dns") {
+    FlushWindowsDnsCache();
+    return BuildResponse(true, status_);
+  }
+
   if (op == "stop") {
     StopProcessesLocked();
     FlushWindowsDnsCache();
     status_.status = "idle";
     status_.engine_key.clear();
     status_.error_code.clear();
+    status_.tun_stack.clear();
     status_.reconnecting = false;
     status_.socks_port = 0;
+    status_.clash_api_port = 0;
     status_.uptime_seconds = 0;
     connected_tick_ms_ = 0;
     return BuildResponse(true, status_);
@@ -401,239 +867,241 @@ bool CoreRunner::StartUpstreamCoreLocked(const JsonValue& req,
   StopProcessesLocked();
 
   const std::string engine_key = req.GetString("engineKey");
-  if (!IsValidEngineKey(engine_key) || engine_key == "emergency_nodes") {
+  if (!IsValidEngineKey(engine_key) || IsDirectSingBoxEngine(engine_key)) {
     *err_code = "CORE_UNAVAILABLE";
     *err_msg = "Invalid upstream core engine key.";
     return false;
   }
 
-  const int socks_port = static_cast<int>(req.GetInt("socksPort", 0));
-  if (socks_port < 1024 || socks_port > 65535) {
+  const int requested_socks_port = static_cast<int>(req.GetInt("socksPort", 0));
+  if (requested_socks_port < 1024 || requested_socks_port > 65535) {
     *err_code = "CORE_UNAVAILABLE";
     *err_msg = "Invalid SOCKS5 loopback port.";
     return false;
   }
-
-  const int timeout_ms =
-      static_cast<int>(std::clamp<int64_t>(req.GetInt("connectTimeoutMs", 15000),
-                                           3000, 60000));
+  const int socks_port = ResolveAvailableLoopbackPort(requested_socks_port);
   const bool async_start = req.GetBool("asyncStart", false);
   const std::string requested_variant = req.GetString("masqueVariant");
+
+  std::string aether_protocol = AllowlistOrDefault(
+      req.GetString("aetherProtocol"),
+      {"masque_auto", "masque_h3", "masque_h2", "gool", "mim", "wireguard"},
+      "masque_auto");
+  if (engine_key == "aether_wg") {
+    aether_protocol = "wireguard";
+  }
+  const std::string raw_country = req.GetString("exitCountryCode");
+  const std::string exit_country =
+      IsValidCountryCode(raw_country) ? raw_country : "";
+  const std::string scan_mode = AllowlistOrDefault(
+      req.GetString("scanMode"),
+      {"turbo", "balanced", "thorough", "verified", "ironclad"}, "turbo");
+  const std::string dpi_noise = AllowlistOrDefault(
+      req.GetString("dpiNoise"),
+      {"off", "light", "firewall", "balanced", "gfw", "aggressive"}, "firewall");
+  const bool tls_fragment = req.GetBool("tlsFragmentEnabled", false);
+  const std::string frag_size =
+      SanitizeFragmentSpec(req.GetString("tlsFragmentSize"), "8-16");
+  const std::string frag_delay =
+      SanitizeFragmentSpec(req.GetString("tlsFragmentDelay"), "2-10");
+  const bool ech_enabled = req.GetBool("echEnabled", false);
+  const bool no_quick_reconnect = req.GetBool("noQuickReconnect", false);
+  const std::string ip_pref =
+      AllowlistOrDefault(req.GetString("ipPreference"), {"v4", "both", "v6"}, "v4");
+  const std::string raw_upstream = req.GetString("upstreamProxyUrl");
+  const std::string upstream_url =
+      IsSafeUpstreamUrl(raw_upstream) ? raw_upstream : "";
 
   status_.status = "connecting";
   status_.engine_key = engine_key;
   status_.error_code.clear();
+  status_.last_diagnostic.clear();
+  status_.tun_stack.clear();
   status_.reconnecting = false;
   status_.socks_port = socks_port;
+  status_.clash_api_port = 0;
 
-  std::wstring exe_path;
+  std::wstring exe_path = cores_dir_ + L"\\aether.exe";
+  if (!FileExists(exe_path)) {
+    *err_code = "CORE_UNAVAILABLE";
+    *err_msg = "Missing cores/aether.exe.";
+    return false;
+  }
+
   std::wstring cmd_line;
-  std::vector<std::pair<std::wstring, std::wstring>> extra_env;
-
   const std::string raw_clean_ep = req.GetString("cleanEndpoint");
   const std::wstring clean_ep_wide =
       IsValidEndpointHostPort(raw_clean_ep) ? Utf8ToWide(raw_clean_ep) : L"";
+  const std::wstring upstream_flag =
+      upstream_url.empty() ? L"" : (L" --upstream \"" + Utf8ToWide(upstream_url) + L"\"");
 
-  if (engine_key == "aether_masque") {
-    exe_path = cores_dir_ + L"\\aether.exe";
-    if (!FileExists(exe_path)) {
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Missing cores/aether.exe.";
-      return false;
-    }
-    const std::wstring cfg = runtime_dir_ + L"\\aether-masque.toml";
-    enum class MasqueVariant { kQuic, kH2, kH2Frag };
-    std::vector<MasqueVariant> variants;
-    if (requested_variant == "quic") {
-      variants = {MasqueVariant::kQuic};
-    } else if (requested_variant == "h2") {
-      variants = {MasqueVariant::kH2};
-    } else if (requested_variant == "h2_frag") {
-      variants = {MasqueVariant::kH2Frag};
-    } else if (prefer_masque_h2_) {
-      variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
+  const std::string eff_proto = aether_protocol;
+  const bool auto_masque =
+      (eff_proto == "masque_auto" || eff_proto == "gool" || eff_proto == "mim");
+
+  enum class MasqueVariant { kQuic, kH2, kH2Frag, kMimH2 };
+  std::vector<MasqueVariant> variants;
+  if (requested_variant == "quic") {
+    variants = {MasqueVariant::kQuic};
+  } else if (requested_variant == "h2") {
+    variants = {MasqueVariant::kH2};
+  } else if (requested_variant == "h2_frag") {
+    variants = {MasqueVariant::kH2Frag};
+  } else if (requested_variant == "mim_h2") {
+    variants = {MasqueVariant::kMimH2};
+  } else if (!auto_masque) {
+    variants = {(eff_proto == "masque_h2") ? MasqueVariant::kH2
+                                           : MasqueVariant::kQuic};
+  } else if (eff_proto == "gool") {
+    variants = prefer_masque_h2_
+                   ? std::vector<MasqueVariant>{MasqueVariant::kH2,
+                                                MasqueVariant::kMimH2,
+                                                MasqueVariant::kQuic}
+                   : std::vector<MasqueVariant>{MasqueVariant::kQuic,
+                                                MasqueVariant::kH2,
+                                                MasqueVariant::kMimH2};
+  } else if (eff_proto == "mim") {
+    variants = prefer_masque_h2_
+                   ? std::vector<MasqueVariant>{MasqueVariant::kH2, MasqueVariant::kQuic}
+                   : std::vector<MasqueVariant>{MasqueVariant::kQuic, MasqueVariant::kH2};
+  } else if (prefer_masque_h2_) {
+    variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
+  } else {
+    variants = {MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag};
+  }
+
+  const std::wstring ip_flag =
+      ip_pref == "both" ? L" --dual" : (ip_pref == "v6" ? L" -6" : L" -4");
+  const std::wstring scan_flag =
+      (scan_mode == "turbo") ? L" --turbo" : (L" --scan " + Utf8ToWide(scan_mode));
+
+  for (MasqueVariant variant : variants) {
+    StopProcessesLocked();
+    const int attempt_socks_port =
+        ResolveAvailableLoopbackPort(requested_socks_port);
+    status_.socks_port = attempt_socks_port;
+
+    const std::string step_proto =
+        (variant == MasqueVariant::kMimH2) ? "mim" : eff_proto;
+    // Reuse `aether-masque.toml` across MASQUE modes so warm WARP device
+    // registrations and cached gateways persist instead of re-registering.
+    const std::wstring cfg_tag =
+        (step_proto == "masque_auto" || step_proto == "masque_h3" ||
+         step_proto == "masque_h2")
+            ? L"masque"
+            : Utf8ToWide(step_proto);
+    const std::wstring cfg = runtime_dir_ + L"\\aether-" + cfg_tag + L".toml";
+
+    const bool use_h2 =
+        (variant != MasqueVariant::kQuic) || step_proto == "masque_h2";
+    const bool use_fragment =
+        tls_fragment || (variant == MasqueVariant::kH2Frag);
+    const std::string eff_noise =
+        (variant == MasqueVariant::kH2Frag && dpi_noise == "firewall")
+            ? "gfw"
+            : dpi_noise;
+
+    std::wstring proto_flags;
+    if (step_proto == "wireguard") {
+      proto_flags = L"--wg";
+    } else if (step_proto == "gool") {
+      proto_flags = use_h2 ? L"--gool --h2" : L"--gool";
+    } else if (step_proto == "mim") {
+      proto_flags = use_h2 ? L"--mim --h2" : L"--mim";
+    } else if (step_proto == "masque_h3") {
+      proto_flags = L"--masque --h3";
     } else {
-      variants = {MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag};
+      proto_flags = use_h2 ? L"--masque --h2" : L"--masque";
     }
-    for (MasqueVariant variant : variants) {
+
+    const std::wstring frag_flags =
+        use_fragment ? (L" --fragment --fragment-size " +
+                        Utf8ToWide(frag_size) + L" --fragment-delay " +
+                        Utf8ToWide(frag_delay))
+                     : L"";
+    const std::wstring ech_flags =
+        ech_enabled ? L" --ech auto --enable-ech-grease" : L"";
+    const std::wstring peer_flag =
+        clean_ep_wide.empty()
+            ? L""
+            : (use_h2 ? L" --h2-peer \"" + clean_ep_wide + L"\""
+                      : L" --peer \"" + clean_ep_wide + L"\"");
+    const std::wstring reconnect_flag =
+        (no_quick_reconnect || variant == MasqueVariant::kH2Frag)
+            ? L" --no-quick-reconnect --validate-secs 6"
+            : (use_h2 ? L" --quick-reconnect --validate-secs 6"
+                      : L" --quick-reconnect --validate-secs 7");
+    const std::wstring startup_flag =
+        (step_proto == "wireguard")
+            ? L""
+            : (use_h2 ? L" --startup-secs 14" : L" --startup-secs 9");
+
+    const std::wstring bind_flag =
+        L" --bind 127.0.0.1:" + std::to_wstring(attempt_socks_port);
+    const std::string eff_exit_country =
+        !exit_country.empty()
+            ? exit_country
+            : ((step_proto == "gool" || step_proto == "mim") ? "!IR" : "");
+    const std::wstring exit_loc_flag =
+        !eff_exit_country.empty()
+            ? (L" --exit-loc " + Utf8ToWide(eff_exit_country))
+            : L"";
+
+    cmd_line = L"\"" + exe_path + L"\" " + proto_flags + ip_flag +
+               scan_flag + L" --noize " + Utf8ToWide(eff_noise) +
+               startup_flag + frag_flags + ech_flags + peer_flag +
+               bind_flag + exit_loc_flag + upstream_flag +
+               L" --config \"" + cfg + L"\"" + reconnect_flag;
+    last_upstream_cmd_summary_ = SummarizeSafeCommandFlags(cmd_line);
+
+    const int wait_budget =
+        (step_proto == "gool" || step_proto == "mim")
+            ? 34000
+            : (variant == MasqueVariant::kH2Frag
+                   ? 26000
+                   : (use_h2
+                          ? 22000
+                          : (step_proto == "wireguard" ? 26000 : 18000)));
+
+    upstream_job_ = CreateKillOnCloseJob();
+    if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},
+                               upstream_job_, false, &upstream_proc_,
+                               &upstream_pid_, &upstream_stderr_buf_,
+                               &upstream_stderr_thread_)) {
+      status_.last_diagnostic = FormatFailureDiagnostic(
+          last_upstream_cmd_summary_, nullptr, upstream_stderr_buf_,
+          "Failed to spawn aether.exe");
       StopProcessesLocked();
-      const bool use_h2 = variant != MasqueVariant::kQuic;
-      const bool use_fragment = variant == MasqueVariant::kH2Frag;
-      const std::wstring mode_flags =
-          use_fragment
-              ? L"--masque --h2 --fragment -4 --turbo --noize gfw --startup-secs 17"
-              : (use_h2
-                     ? L"--masque --h2 -4 --turbo --noize gfw --startup-secs 17"
-                     : L"--masque -4 --turbo --noize firewall --startup-secs 9");
-      const std::wstring peer_flag =
-          clean_ep_wide.empty()
-              ? L""
-              : (use_h2 ? L" --h2-peer \"" + clean_ep_wide + L"\""
-                        : L" --peer \"" + clean_ep_wide + L"\"");
-      const std::wstring reconnect_flag =
-          use_fragment ? L" --no-quick-reconnect --validate-secs 8"
-                       : (use_h2 ? L" --quick-reconnect --validate-secs 8"
-                                 : L" --quick-reconnect --validate-secs 7");
-      const int wait_budget = use_fragment ? 26000 : (use_h2 ? 24000 : 11000);
-      cmd_line = L"\"" + exe_path + L"\" " + mode_flags + peer_flag +
-                 L" --bind 127.0.0.1:" + std::to_wstring(socks_port) +
-                 L" --config \"" + cfg + L"\"" + reconnect_flag;
-      if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},
-                                 job_object_, false, &upstream_proc_,
-                                 &upstream_pid_)) {
-        continue;
-      }
-      if (async_start) {
-        ::Sleep(120);
-        if (IsProcessRunning(upstream_proc_)) {
-          prefer_masque_h2_ = use_h2;
-          return true;
-        }
-        StopProcessesLocked();
-        continue;
-      }
-      if (WaitForLoopbackTcpReady(socks_port, wait_budget, upstream_proc_)) {
+      continue;
+    }
+    if (async_start) {
+      ::Sleep(150);
+      if (IsProcessRunning(upstream_proc_)) {
         prefer_masque_h2_ = use_h2;
         return true;
       }
-    }
-    StopProcessesLocked();
-    *err_code = "HANDSHAKE_TIMEOUT";
-    *err_msg = "Core loopback SOCKS5 port did not become ready in time.";
-    status_.status = "idle";
-    return false;
-  }
-
-  if (engine_key == "aether_wg") {
-    exe_path = cores_dir_ + L"\\aether.exe";
-    if (!FileExists(exe_path)) {
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Missing cores/aether.exe.";
-      return false;
-    }
-    const std::wstring cfg = runtime_dir_ + L"\\aether-wg.toml";
-    const std::wstring peer_flag =
-        clean_ep_wide.empty() ? L"" : (L" --peer \"" + clean_ep_wide + L"\"");
-    cmd_line = L"\"" + exe_path +
-               L"\" --wg -4 --turbo --noize balanced" + peer_flag +
-               L" --bind 127.0.0.1:" +
-               std::to_wstring(socks_port) + L" --config \"" + cfg +
-               L"\" --quick-reconnect --validate-secs 8";
-  } else if (engine_key == "tor") {
-    exe_path = cores_dir_ + L"\\aether.exe";
-    const std::wstring lyrebird = cores_dir_ + L"\\pt\\lyrebird.exe";
-    if (!FileExists(exe_path) || !FileExists(lyrebird)) {
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Missing aether.exe or pt/lyrebird.exe for Tor.";
-      return false;
-    }
-    const std::wstring tor_dir = runtime_dir_ + L"\\tor-state";
-    ::CreateDirectoryW(tor_dir.c_str(), nullptr);
-
-    std::string bridge_text;
-    const JsonValue* bridges_val = req.Get("torBridges");
-    if (bridges_val != nullptr && bridges_val->type == JsonValue::Type::kArray) {
-      for (const auto& item : bridges_val->array_value) {
-        if (item.type == JsonValue::Type::kString &&
-            IsSafeBridgeLine(item.string_value)) {
-          bridge_text += item.string_value;
-          bridge_text += "\n";
-        }
-      }
-    }
-    const std::wstring bridge_file = runtime_dir_ + L"\\tor-bridges.txt";
-    WriteUtf8File(bridge_file, bridge_text);
-
-    const std::wstring pt_spec = L"obfs4=" + lyrebird + L";snowflake=" +
-                                 lyrebird + L";webtunnel=" + lyrebird +
-                                 L";meek_lite=" + lyrebird;
-    extra_env.push_back({L"AETHER_TOR_PT", pt_spec});
-    extra_env.push_back({L"AETHER_TOR_PT_DIR", cores_dir_ + L"\\pt"});
-    extra_env.push_back({L"AETHER_TOR_BRIDGES", L"auto"});
-    extra_env.push_back({L"AETHER_TOR_STALL_SECS", L"18"});
-    extra_env.push_back({L"AETHER_TOR_DIRECT_SECS", L"30"});
-
-    cmd_line = L"\"" + exe_path + L"\" --tor-only --bind 127.0.0.1:" +
-               std::to_wstring(socks_port) + L" --tor-dir \"" + tor_dir +
-               L"\" --tor-bridge-file \"" + bridge_file + L"\"";
-  } else if (engine_key == "psiphon") {
-    exe_path = cores_dir_ + L"\\pt\\psiphon-tunnel-core.exe";
-    if (!FileExists(exe_path)) {
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Missing pt/psiphon-tunnel-core.exe.";
-      return false;
-    }
-    std::string prop_id = req.GetString("psiphonPropagationChannelId");
-    std::string sponsor_id = req.GetString("psiphonSponsorId");
-    if (prop_id.empty()) prop_id = AZADI_PSIPHON_PROPAGATION_CHANNEL_ID;
-    if (sponsor_id.empty()) sponsor_id = AZADI_PSIPHON_SPONSOR_ID;
-    if (prop_id.empty() || sponsor_id.empty() ||
-        !IsSafeToken(prop_id, 128) || !IsSafeToken(sponsor_id, 128)) {
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Psiphon credentials not configured.";
-      return false;
-    }
-
-    const std::wstring psiphon_dir = runtime_dir_ + L"\\psiphon-state";
-    ::CreateDirectoryW(psiphon_dir.c_str(), nullptr);
-    const std::string data_root_utf8 = WideToUtf8(psiphon_dir);
-    const std::string encoded_url = Base64Encode(
-        "https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed");
-
-    JsonValue cfg;
-    cfg.type = JsonValue::Type::kObject;
-    cfg.object_value["PropagationChannelId"] = {JsonValue::Type::kString, false, 0, prop_id};
-    cfg.object_value["SponsorId"] = {JsonValue::Type::kString, false, 0, sponsor_id};
-    cfg.object_value["ClientPlatform"] = {JsonValue::Type::kString, false, 0, "Windows_azadi"};
-    cfg.object_value["ClientVersion"] = {JsonValue::Type::kString, false, 0, "1"};
-    cfg.object_value["DataRootDirectory"] = {JsonValue::Type::kString, false, 0, data_root_utf8};
-    cfg.object_value["LocalSocksProxyPort"] = {JsonValue::Type::kInt, false, socks_port};
-    cfg.object_value["DisableLocalHTTPProxy"] = {JsonValue::Type::kBool, true};
-    cfg.object_value["EmitDiagnosticNotices"] = {JsonValue::Type::kBool, false};
-    cfg.object_value["EmitBytesTransferred"] = {JsonValue::Type::kBool, false};
-    JsonValue url_obj;
-    url_obj.type = JsonValue::Type::kObject;
-    url_obj.object_value["URL"] = {JsonValue::Type::kString, false, 0, encoded_url};
-    JsonValue urls_arr;
-    urls_arr.type = JsonValue::Type::kArray;
-    urls_arr.array_value.push_back(url_obj);
-    cfg.object_value["RemoteServerListURLs"] = urls_arr;
-
-    const std::wstring psiphon_cfg = runtime_dir_ + L"\\psiphon-config.json";
-    WriteUtf8File(psiphon_cfg, SerializeJson(cfg));
-    cmd_line = L"\"" + exe_path + L"\" -config \"" + psiphon_cfg +
-               L"\" -dataRootDirectory \"" + psiphon_dir + L"\"";
-  }
-
-  if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, extra_env,
-                             job_object_, false, &upstream_proc_, &upstream_pid_)) {
-    *err_code = "CORE_UNAVAILABLE";
-    *err_msg = "Failed to spawn upstream core process.";
-    status_.status = "idle";
-    return false;
-  }
-
-  if (async_start) {
-    ::Sleep(120);
-    if (!IsProcessRunning(upstream_proc_)) {
+      status_.last_diagnostic = FormatFailureDiagnostic(
+          last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
+          "aether.exe exited immediately after launch");
       StopProcessesLocked();
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Upstream core exited immediately after launch.";
-      status_.status = "idle";
-      return false;
+      continue;
     }
-    return true;
+    if (WaitForLoopbackTcpReady(attempt_socks_port, wait_budget,
+                                upstream_proc_)) {
+      prefer_masque_h2_ = use_h2;
+      return true;
+    }
+    status_.last_diagnostic = FormatFailureDiagnostic(
+        last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
+        "aether.exe SOCKS5 listener did not become ready in time");
   }
-
-  if (!WaitForLoopbackTcpReady(socks_port, timeout_ms, upstream_proc_)) {
-    StopProcessesLocked();
-    *err_code = "HANDSHAKE_TIMEOUT";
-    *err_msg = "Core loopback SOCKS5 port did not become ready in time.";
-    status_.status = "idle";
-    return false;
-  }
-
-  return true;
+  StopProcessesLocked();
+  *err_code = "HANDSHAKE_TIMEOUT";
+  *err_msg = status_.last_diagnostic.empty()
+                 ? "Core loopback SOCKS5 port did not become ready in time."
+                 : status_.last_diagnostic;
+  status_.status = "idle";
+  return false;
 }
 
 bool CoreRunner::ActivateTunLocked(const JsonValue& req,
@@ -655,18 +1123,26 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
     return false;
   }
 
-  const int socks_port = static_cast<int>(req.GetInt("socksPort", 0));
+  int socks_port = static_cast<int>(req.GetInt("socksPort", 0));
   const JsonValue* emergency_obj = req.Get("emergencyOutbound");
-  if (engine_key == "emergency_nodes") {
+  if (IsDirectSingBoxEngine(engine_key)) {
     StopProcessesLocked();
     if (!ValidateEmergencyOutbound(emergency_obj)) {
       *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "Invalid emergency rescue node payload.";
+      *err_msg = "Invalid direct sing-box outbound payload.";
       status_.status = "idle";
       return false;
     }
   } else {
-    if (socks_port < 1024 || socks_port > 65535 || !IsProcessRunning(upstream_proc_)) {
+    StopWatchdog();
+    TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
+    CleanupOrphanedCoresLocked(upstream_pid_, 0);
+    if (status_.socks_port >= 1024 && status_.socks_port <= 65535 &&
+        socks_port != status_.socks_port) {
+      socks_port = status_.socks_port;
+    }
+    if (socks_port < 1024 || socks_port > 65535 ||
+        !IsProcessRunning(upstream_proc_)) {
       StopProcessesLocked();
       *err_code = "CORE_UNAVAILABLE";
       *err_msg = "Upstream SOCKS5 core process is not running.";
@@ -681,48 +1157,100 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
   const bool allow_ipv6 = req.GetBool("allowIpv6", false);
   const bool debug_log = req.GetBool("debugLogging", false);
 
-  const std::wstring cfg_wide = BuildSingBoxConfigJson(
-      engine_key, socks_port, mtu, smart_route, allow_ipv6, debug_log,
-      emergency_obj);
-  const std::wstring cfg_path = runtime_dir_ + L"\\sing-box-tun.json";
-  if (!WriteUtf8File(cfg_path, WideToUtf8(cfg_wide))) {
-    StopProcessesLocked();
-    *err_code = "CORE_UNAVAILABLE";
-    *err_msg = "Failed to write runtime sing-box configuration.";
-    status_.status = "idle";
-    return false;
+  std::string dns_server = req.GetString("dnsServer");
+  if (dns_server != "8.8.8.8" && dns_server != "9.9.9.9") {
+    dns_server = "1.1.1.1";
   }
 
+  const int requested_clash_port =
+      static_cast<int>(req.GetInt("clashApiPort", 18290));
+  const int clash_api_port =
+      ResolveAvailableLoopbackPort(requested_clash_port, socks_port);
+
+  const std::string requested_stack = req.GetString("tunStack");
+  struct TunAttempt {
+    std::string stack;
+    bool capture_ipv6;
+  };
+  std::vector<TunAttempt> attempts;
+  if (requested_stack == "gvisor") {
+    attempts = {{"gvisor", true}, {"gvisor", false}};
+  } else if (requested_stack == "mixed") {
+    attempts = {{"mixed", true}, {"mixed", false}};
+  } else {
+    attempts = {{"mixed", true}, {"gvisor", true}, {"gvisor", false}};
+  }
+
+  const std::wstring cfg_path = runtime_dir_ + L"\\sing-box-tun.json";
   const std::wstring singbox_exe = cores_dir_ + L"\\sing-box.exe";
   const std::wstring cmd_line = L"\"" + singbox_exe + L"\" run -c \"" +
                                 cfg_path + L"\" -D \"" + runtime_dir_ + L"\"";
+  last_singbox_cmd_summary_ = SummarizeSafeCommandFlags(cmd_line);
 
-  if (!LaunchBackgroundChild(singbox_exe, cmd_line, cores_dir_, {}, job_object_,
-                             true, &singbox_proc_, &singbox_pid_)) {
+  std::string active_stack;
+  bool tun_ready = false;
+  for (const auto& attempt : attempts) {
+    TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
+    StopStderrCapture(&singbox_stderr_thread_, &singbox_stderr_pipe_);
+    singbox_stderr_buf_.reset();
+    CleanupOrphanedCoresLocked(upstream_pid_, 0);
+
+    const std::string custom_rules_dir = req.GetString("rulesDir");
+    const std::wstring cfg_wide = BuildSingBoxConfigJson(
+        engine_key, socks_port, mtu, smart_route, allow_ipv6, debug_log,
+        attempt.stack, dns_server, clash_api_port, attempt.capture_ipv6,
+        custom_rules_dir, emergency_obj);
+    if (!WriteUtf8File(cfg_path, WideToUtf8(cfg_wide))) {
+      StopProcessesLocked();
+      *err_code = "CORE_UNAVAILABLE";
+      *err_msg = "Failed to write runtime sing-box configuration.";
+      status_.status = "idle";
+      return false;
+    }
+
+    singbox_job_ = CreateKillOnCloseJob();
+    if (!LaunchBackgroundChild(singbox_exe, cmd_line, cores_dir_, {},
+                               singbox_job_, true, &singbox_proc_,
+                               &singbox_pid_, &singbox_stderr_buf_,
+                               &singbox_stderr_thread_)) {
+      status_.last_diagnostic = FormatFailureDiagnostic(
+          last_singbox_cmd_summary_, nullptr, singbox_stderr_buf_,
+          "Failed to spawn sing-box.exe for Wintun");
+      TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_,
+                                 false);
+      StopStderrCapture(&singbox_stderr_thread_, &singbox_stderr_pipe_);
+      continue;
+    }
+
+    if (WaitForClashApiReady(clash_api_port, 5000, singbox_proc_)) {
+      active_stack = attempt.stack;
+      tun_ready = true;
+      break;
+    }
+    status_.last_diagnostic = FormatFailureDiagnostic(
+        last_singbox_cmd_summary_, singbox_proc_, singbox_stderr_buf_,
+        "sing-box Wintun initialization failed on stack=" + attempt.stack);
+  }
+
+  if (!tun_ready) {
     StopProcessesLocked();
     *err_code = "CORE_UNAVAILABLE";
-    *err_msg = "Failed to launch sing-box Wintun core.";
+    *err_msg = status_.last_diagnostic.empty()
+                   ? "sing-box failed to initialize Wintun interface (mixed/gvisor)."
+                   : status_.last_diagnostic;
     status_.status = "idle";
     return false;
   }
 
-  // Confirm sing-box initializes Wintun cleanly rather than exiting immediately.
-  for (int i = 0; i < 12; ++i) {
-    if (!IsProcessRunning(singbox_proc_)) {
-      StopProcessesLocked();
-      *err_code = "CORE_UNAVAILABLE";
-      *err_msg = "sing-box terminated during Wintun initialization.";
-      status_.status = "idle";
-      return false;
-    }
-    ::Sleep(150);
-  }
+  FlushWindowsDnsCache();
 
   status_.status = "connected";
   status_.engine_key = engine_key;
   status_.error_code.clear();
+  status_.tun_stack = active_stack;
   status_.reconnecting = false;
   status_.socks_port = socks_port;
+  status_.clash_api_port = clash_api_port;
   connected_tick_ms_ = ::GetTickCount64();
   status_.uptime_seconds = 0;
 
@@ -733,13 +1261,18 @@ bool CoreRunner::ActivateTunLocked(const JsonValue& req,
 std::wstring CoreRunner::BuildSingBoxConfigJson(
     const std::string& engine_key, int socks_port, int mtu,
     bool smart_route_enabled, bool allow_ipv6, bool debug_logging,
+    const std::string& tun_stack, const std::string& dns_server,
+    int clash_api_port, bool capture_ipv6_in_tun,
+    const std::string& custom_rules_dir,
     const JsonValue* emergency_outbound) const {
-  const std::wstring rules_dir = ResolveRulesDir();
+  const std::wstring rules_dir = ResolveRulesDir(custom_rules_dir);
   const std::wstring geoip_path = rules_dir + L"\\geoip-ir.srs";
   const std::wstring geosite_path = rules_dir + L"\\geosite-ir.srs";
-  const bool smart_route_ready =
+  const bool srs_ready =
       smart_route_enabled && !rules_dir.empty() && FileExists(geoip_path) &&
       FileExists(geosite_path);
+  const bool need_direct_resolver =
+      smart_route_enabled || IsDirectSingBoxEngine(engine_key);
 
   JsonValue root;
   root.type = JsonValue::Type::kObject;
@@ -751,17 +1284,18 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   log_obj.object_value["timestamp"] = {JsonValue::Type::kBool, true};
   root.object_value["log"] = log_obj;
 
-  // Loopback-only Clash API for in-memory bandwidth telemetry (zero disk logs).
+  // Loopback-only Clash API for in-memory bandwidth telemetry & readiness check.
   JsonValue clash_api_obj;
   clash_api_obj.type = JsonValue::Type::kObject;
   clash_api_obj.object_value["external_controller"] = {
-      JsonValue::Type::kString, false, 0, "127.0.0.1:18290"};
+      JsonValue::Type::kString, false, 0,
+      "127.0.0.1:" + std::to_string(std::clamp(clash_api_port, 1024, 65535))};
   JsonValue experimental_obj;
   experimental_obj.type = JsonValue::Type::kObject;
   experimental_obj.object_value["clash_api"] = clash_api_obj;
   root.object_value["experimental"] = experimental_obj;
 
-  // DNS config: encrypted DoH 1.1.1.1 through tunnel + direct domestic resolver.
+  // DNS config: encrypted DoH/DoT through tunnel + direct domestic UDP resolver.
   JsonValue dns_obj;
   dns_obj.type = JsonValue::Type::kObject;
   JsonValue dns_servers;
@@ -769,29 +1303,54 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
 
   JsonValue dns_remote;
   dns_remote.type = JsonValue::Type::kObject;
-  dns_remote.object_value["type"] = {JsonValue::Type::kString, false, 0, "https"};
-  dns_remote.object_value["tag"] = {JsonValue::Type::kString, false, 0, "dns-remote"};
-  dns_remote.object_value["server"] = {JsonValue::Type::kString, false, 0, "1.1.1.1"};
-  dns_remote.object_value["detour"] = {JsonValue::Type::kString, false, 0, "proxy"};
+  if (dns_server == "9.9.9.9") {
+    dns_remote.object_value["type"] = {JsonValue::Type::kString, false, 0, "tls"};
+    dns_remote.object_value["tag"] = {JsonValue::Type::kString, false, 0, "dns-remote"};
+    dns_remote.object_value["server"] = {JsonValue::Type::kString, false, 0, "9.9.9.9"};
+    dns_remote.object_value["server_port"] = {JsonValue::Type::kInt, false, 853};
+    dns_remote.object_value["detour"] = {JsonValue::Type::kString, false, 0, "proxy"};
+  } else {
+    const std::string safe_dns = (dns_server == "8.8.8.8") ? "8.8.8.8" : "1.1.1.1";
+    dns_remote.object_value["type"] = {JsonValue::Type::kString, false, 0, "https"};
+    dns_remote.object_value["tag"] = {JsonValue::Type::kString, false, 0, "dns-remote"};
+    dns_remote.object_value["server"] = {JsonValue::Type::kString, false, 0, safe_dns};
+    dns_remote.object_value["detour"] = {JsonValue::Type::kString, false, 0, "proxy"};
+  }
   dns_servers.array_value.push_back(dns_remote);
 
-  if (smart_route_ready) {
+  if (need_direct_resolver) {
     JsonValue dns_direct;
     dns_direct.type = JsonValue::Type::kObject;
-    dns_direct.object_value["type"] = {JsonValue::Type::kString, false, 0, "local"};
+    dns_direct.object_value["type"] = {JsonValue::Type::kString, false, 0, "udp"};
     dns_direct.object_value["tag"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
+    dns_direct.object_value["server"] = {JsonValue::Type::kString, false, 0, "185.51.200.2"};
     dns_servers.array_value.push_back(dns_direct);
+  }
 
+  if (smart_route_enabled) {
     JsonValue dns_rules;
     dns_rules.type = JsonValue::Type::kArray;
-    JsonValue rule_ir;
-    rule_ir.type = JsonValue::Type::kObject;
-    JsonValue rs_arr;
-    rs_arr.type = JsonValue::Type::kArray;
-    rs_arr.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
-    rule_ir.object_value["rule_set"] = rs_arr;
-    rule_ir.object_value["server"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
-    dns_rules.array_value.push_back(rule_ir);
+
+    JsonValue rule_ir_tld;
+    rule_ir_tld.type = JsonValue::Type::kObject;
+    JsonValue tld_arr;
+    tld_arr.type = JsonValue::Type::kArray;
+    tld_arr.array_value.push_back({JsonValue::Type::kString, false, 0, ".ir"});
+    rule_ir_tld.object_value["domain_suffix"] = tld_arr;
+    rule_ir_tld.object_value["server"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
+    dns_rules.array_value.push_back(rule_ir_tld);
+
+    if (srs_ready) {
+      JsonValue rule_ir_set;
+      rule_ir_set.type = JsonValue::Type::kObject;
+      JsonValue rs_arr;
+      rs_arr.type = JsonValue::Type::kArray;
+      rs_arr.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
+      rule_ir_set.object_value["rule_set"] = rs_arr;
+      rule_ir_set.object_value["server"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
+      dns_rules.array_value.push_back(rule_ir_set);
+    }
+
     dns_obj.object_value["rules"] = dns_rules;
   }
   dns_obj.object_value["servers"] = dns_servers;
@@ -812,21 +1371,22 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   JsonValue addrs;
   addrs.type = JsonValue::Type::kArray;
   addrs.array_value.push_back({JsonValue::Type::kString, false, 0, "172.19.0.1/30"});
-  if (allow_ipv6) {
+  if (allow_ipv6 || capture_ipv6_in_tun) {
     addrs.array_value.push_back({JsonValue::Type::kString, false, 0, "fdfe:dcba:9876::1/126"});
   }
   tun_in.object_value["address"] = addrs;
   tun_in.object_value["mtu"] = {JsonValue::Type::kInt, false, mtu};
   tun_in.object_value["auto_route"] = {JsonValue::Type::kBool, true};
   tun_in.object_value["strict_route"] = {JsonValue::Type::kBool, true};
-  tun_in.object_value["stack"] = {JsonValue::Type::kString, false, 0, "gvisor"};
+  const std::string safe_stack = (tun_stack == "gvisor") ? "gvisor" : "mixed";
+  tun_in.object_value["stack"] = {JsonValue::Type::kString, false, 0, safe_stack};
   inbounds.array_value.push_back(tun_in);
   root.object_value["inbounds"] = inbounds;
 
   // Outbounds
   JsonValue outbounds;
   outbounds.type = JsonValue::Type::kArray;
-  if (engine_key == "emergency_nodes" && emergency_outbound != nullptr) {
+  if (IsDirectSingBoxEngine(engine_key) && emergency_outbound != nullptr) {
     JsonValue node = *emergency_outbound;
     node.object_value["tag"] = {JsonValue::Type::kString, false, 0, "proxy"};
     outbounds.array_value.push_back(node);
@@ -851,9 +1411,11 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   JsonValue route_obj;
   route_obj.type = JsonValue::Type::kObject;
   route_obj.object_value["auto_detect_interface"] = {JsonValue::Type::kBool, true};
-  if (smart_route_ready) {
+  if (need_direct_resolver) {
     route_obj.object_value["default_domain_resolver"] = {
         JsonValue::Type::kString, false, 0, "dns-direct"};
+  }
+  if (srs_ready) {
     JsonValue rs_defs;
     rs_defs.type = JsonValue::Type::kArray;
     JsonValue geoip_def;
@@ -892,8 +1454,7 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   proc_rule.type = JsonValue::Type::kObject;
   JsonValue procs;
   procs.type = JsonValue::Type::kArray;
-  for (const char* name : {"aether.exe", "psiphon-tunnel-core.exe",
-                           "lyrebird.exe", "AzadiVpnService.exe"}) {
+  for (const char* name : {"aether.exe", "AzadiVpnService.exe", "sing-box.exe"}) {
     procs.array_value.push_back({JsonValue::Type::kString, false, 0, name});
   }
   proc_rule.object_value["process_name"] = procs;
@@ -914,16 +1475,27 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   lan_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
   rules.array_value.push_back(lan_rule);
 
-  if (smart_route_ready) {
-    JsonValue smart_rule;
-    smart_rule.type = JsonValue::Type::kObject;
-    JsonValue rs;
-    rs.type = JsonValue::Type::kArray;
-    rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geoip-ir"});
-    rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
-    smart_rule.object_value["rule_set"] = rs;
-    smart_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
-    rules.array_value.push_back(smart_rule);
+  if (smart_route_enabled) {
+    JsonValue ir_tld_rule;
+    ir_tld_rule.type = JsonValue::Type::kObject;
+    JsonValue tlds;
+    tlds.type = JsonValue::Type::kArray;
+    tlds.array_value.push_back({JsonValue::Type::kString, false, 0, ".ir"});
+    ir_tld_rule.object_value["domain_suffix"] = tlds;
+    ir_tld_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
+    rules.array_value.push_back(ir_tld_rule);
+
+    if (srs_ready) {
+      JsonValue smart_rule;
+      smart_rule.type = JsonValue::Type::kObject;
+      JsonValue rs;
+      rs.type = JsonValue::Type::kArray;
+      rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
+      rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geoip-ir"});
+      smart_rule.object_value["rule_set"] = rs;
+      smart_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
+      rules.array_value.push_back(smart_rule);
+    }
   }
 
   route_obj.object_value["rules"] = rules;
@@ -996,39 +1568,130 @@ bool CoreRunner::WaitForLoopbackTcpReady(int port, int timeout_ms,
   return false;
 }
 
-void CoreRunner::TerminateManagedProcess(HANDLE* proc, DWORD* pid,
-                                         bool graceful_ctrl_break) const {
-  if (*proc == nullptr) {
-    *pid = 0;
-    return;
-  }
-  if (IsProcessRunning(*proc)) {
-    if (graceful_ctrl_break && *pid != 0) {
-      ::FreeConsole();
-      if (::AttachConsole(*pid)) {
-        ::SetConsoleCtrlHandler(nullptr, TRUE);
-        ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, *pid);
-        ::FreeConsole();
-        ::SetConsoleCtrlHandler(nullptr, FALSE);
+bool CoreRunner::WaitForClashApiReady(int clash_port, int timeout_ms,
+                                      HANDLE proc) const {
+  const ULONGLONG deadline = ::GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
+  while (::GetTickCount64() < deadline) {
+    if (!IsProcessRunning(proc)) {
+      return false;
+    }
+    SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock != INVALID_SOCKET) {
+      u_long non_blocking = 1;
+      ::ioctlsocket(sock, FIONBIO, &non_blocking);
+
+      sockaddr_in addr{};
+      addr.sin_family = AF_INET;
+      addr.sin_port = ::htons(static_cast<u_short>(clash_port));
+      ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+
+      bool tcp_connected =
+          (::connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+      if (!tcp_connected && ::WSAGetLastError() == WSAEWOULDBLOCK) {
+        fd_set write_set;
+        FD_ZERO(&write_set);
+        FD_SET(sock, &write_set);
+        timeval tv{0, 200000};
+        if (::select(0, nullptr, &write_set, nullptr, &tv) > 0) {
+          int so_error = 0;
+          int opt_len = sizeof(so_error);
+          ::getsockopt(sock, SOL_SOCKET, SO_ERROR,
+                       reinterpret_cast<char*>(&so_error), &opt_len);
+          tcp_connected = (so_error == 0);
+        }
       }
-      if (::WaitForSingleObject(*proc, 2000) == WAIT_TIMEOUT) {
+
+      if (tcp_connected) {
+        u_long blocking = 0;
+        ::ioctlsocket(sock, FIONBIO, &blocking);
+        const DWORD rw_timeout_ms = 500;
+        ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,
+                     reinterpret_cast<const char*>(&rw_timeout_ms),
+                     sizeof(rw_timeout_ms));
+        ::setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO,
+                     reinterpret_cast<const char*>(&rw_timeout_ms),
+                     sizeof(rw_timeout_ms));
+        static constexpr char kReq[] =
+            "GET /version HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+        if (::send(sock, kReq, static_cast<int>(sizeof(kReq) - 1), 0) ==
+            static_cast<int>(sizeof(kReq) - 1)) {
+          char resp[64] = {};
+          const int n = ::recv(sock, resp, sizeof(resp) - 1, 0);
+          if (n > 0) {
+            const std::string line(resp, static_cast<size_t>(n));
+            if (line.find("200") != std::string::npos) {
+              ::closesocket(sock);
+              return true;
+            }
+          }
+        }
+      }
+      ::closesocket(sock);
+    }
+    ::Sleep(150);
+  }
+  return false;
+}
+
+void CoreRunner::TerminateManagedJobProcess(HANDLE* proc, DWORD* pid,
+                                            HANDLE* job,
+                                            bool graceful_ctrl_break) const {
+  if (*proc != nullptr) {
+    if (IsProcessRunning(*proc)) {
+      if (graceful_ctrl_break && *pid != 0) {
+        ::FreeConsole();
+        if (::AttachConsole(*pid)) {
+          ::SetConsoleCtrlHandler(nullptr, TRUE);
+          ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, *pid);
+          ::FreeConsole();
+          ::SetConsoleCtrlHandler(nullptr, FALSE);
+        }
+        if (::WaitForSingleObject(*proc, 2500) == WAIT_TIMEOUT) {
+          ::TerminateProcess(*proc, 1);
+          ::WaitForSingleObject(*proc, 1000);
+        }
+      } else {
         ::TerminateProcess(*proc, 1);
         ::WaitForSingleObject(*proc, 1000);
       }
-    } else {
-      ::TerminateProcess(*proc, 1);
-      ::WaitForSingleObject(*proc, 1000);
     }
+    ::CloseHandle(*proc);
+    *proc = nullptr;
   }
-  ::CloseHandle(*proc);
-  *proc = nullptr;
   *pid = 0;
+
+  if (job != nullptr && *job != nullptr) {
+    ::TerminateJobObject(*job, 1);
+    ::CloseHandle(*job);
+    *job = nullptr;
+  }
+}
+
+void CoreRunner::StopStderrCapture(HANDLE* thread, HANDLE* pipe_read) {
+  if (thread != nullptr && *thread != nullptr) {
+    ::WaitForSingleObject(*thread, 350);
+    ::CloseHandle(*thread);
+    *thread = nullptr;
+  }
+  if (pipe_read != nullptr && *pipe_read != nullptr) {
+    ::CloseHandle(*pipe_read);
+    *pipe_read = nullptr;
+  }
 }
 
 void CoreRunner::StopProcessesLocked() {
-  StopWatchdog();
-  TerminateManagedProcess(&singbox_proc_, &singbox_pid_, true);
-  TerminateManagedProcess(&upstream_proc_, &upstream_pid_, false);
+  TeardownProcessesLocked(true);
+}
+
+void CoreRunner::TeardownProcessesLocked(bool stop_watchdog_thread) {
+  if (stop_watchdog_thread) {
+    StopWatchdog();
+  }
+  TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
+  TerminateManagedJobProcess(&upstream_proc_, &upstream_pid_, &upstream_job_, false);
+  StopStderrCapture(&singbox_stderr_thread_, &singbox_stderr_pipe_);
+  StopStderrCapture(&upstream_stderr_thread_, &upstream_stderr_pipe_);
+  CleanupOrphanedCoresLocked();
 }
 
 void CoreRunner::StartWatchdogLocked() {
@@ -1064,14 +1727,24 @@ void CoreRunner::WatchdogLoop() {
       break;
     }
     const bool singbox_ok = IsProcessRunning(singbox_proc_);
-    const bool upstream_needed = status_.engine_key != "emergency_nodes";
+    const bool upstream_needed = !IsDirectSingBoxEngine(status_.engine_key);
     const bool upstream_ok = !upstream_needed || IsProcessRunning(upstream_proc_);
     if (!singbox_ok || !upstream_ok) {
-      TerminateManagedProcess(&singbox_proc_, &singbox_pid_, true);
-      TerminateManagedProcess(&upstream_proc_, &upstream_pid_, false);
+      if (!singbox_ok) {
+        status_.last_diagnostic = FormatFailureDiagnostic(
+            last_singbox_cmd_summary_, singbox_proc_, singbox_stderr_buf_,
+            "sing-box process terminated unexpectedly");
+      } else {
+        status_.last_diagnostic = FormatFailureDiagnostic(
+            last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
+            "Upstream core process terminated unexpectedly");
+      }
+      TeardownProcessesLocked(false);
       FlushWindowsDnsCache();
       status_.status = "error";
       status_.error_code = "HANDSHAKE_TIMEOUT";
+      status_.tun_stack.clear();
+      status_.clash_api_port = 0;
       connected_tick_ms_ = 0;
       break;
     }
@@ -1082,14 +1755,15 @@ void CoreRunner::OnPowerResume() {
   std::lock_guard<std::mutex> lock(mutex_);
   if (status_.status == "connected") {
     const bool singbox_ok = IsProcessRunning(singbox_proc_);
-    const bool upstream_needed = status_.engine_key != "emergency_nodes";
+    const bool upstream_needed = !IsDirectSingBoxEngine(status_.engine_key);
     const bool upstream_ok = !upstream_needed || IsProcessRunning(upstream_proc_);
     if (!singbox_ok || !upstream_ok) {
-      TerminateManagedProcess(&singbox_proc_, &singbox_pid_, true);
-      TerminateManagedProcess(&upstream_proc_, &upstream_pid_, false);
+      TeardownProcessesLocked(true);
       FlushWindowsDnsCache();
       status_.status = "error";
       status_.error_code = "NETWORK_UNAVAILABLE";
+      status_.tun_stack.clear();
+      status_.clash_api_port = 0;
       connected_tick_ms_ = 0;
     }
   }
@@ -1102,8 +1776,10 @@ void CoreRunner::StopAll() {
   status_.status = "idle";
   status_.engine_key.clear();
   status_.error_code.clear();
+  status_.tun_stack.clear();
   status_.reconnecting = false;
   status_.socks_port = 0;
+  status_.clash_api_port = 0;
   status_.uptime_seconds = 0;
   connected_tick_ms_ = 0;
 }
@@ -1119,11 +1795,31 @@ std::string CoreRunner::BuildResponse(bool ok,
   res.object_value["reconnecting"] = {JsonValue::Type::kBool, snap.reconnecting};
   res.object_value["uptimeSec"] = {JsonValue::Type::kInt, false, snap.uptime_seconds};
   res.object_value["socksPort"] = {JsonValue::Type::kInt, false, snap.socks_port};
+  res.object_value["clashApiPort"] = {JsonValue::Type::kInt, false, snap.clash_api_port};
+  if (!snap.tun_stack.empty()) {
+    res.object_value["tunStack"] = {JsonValue::Type::kString, false, 0, snap.tun_stack};
+  }
   if (!snap.engine_key.empty()) {
     res.object_value["engineKey"] = {JsonValue::Type::kString, false, 0, snap.engine_key};
   }
   if (!snap.error_code.empty()) {
     res.object_value["errorCode"] = {JsonValue::Type::kString, false, 0, snap.error_code};
+  }
+  if (!snap.service_exe_path.empty()) {
+    res.object_value["serviceExePath"] = {
+        JsonValue::Type::kString, false, 0, snap.service_exe_path};
+  }
+  if (snap.service_file_size > 0) {
+    res.object_value["serviceFileSize"] = {
+        JsonValue::Type::kInt, false, snap.service_file_size};
+  }
+  if (snap.service_mtime_ms > 0) {
+    res.object_value["serviceMtimeMs"] = {
+        JsonValue::Type::kInt, false, snap.service_mtime_ms};
+  }
+  if (!snap.last_diagnostic.empty()) {
+    res.object_value["lastDiagnostic"] = {
+        JsonValue::Type::kString, false, 0, snap.last_diagnostic};
   }
   if (!message.empty()) {
     res.object_value["message"] = {JsonValue::Type::kString, false, 0, message};

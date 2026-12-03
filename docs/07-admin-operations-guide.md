@@ -60,7 +60,7 @@ Whenever you want to publish a message, update, ad campaign, or emergency route:
 
 ## **3.4 Changing Engine Priority & Updating Clean WARP Endpoints**
 
-* Under **VPN Routing**, reorder `engine_priority` (default: `aether_masque`, `aether_wg`, `psiphon`, `tor`, `emergency_nodes`) if an ISP temporarily blocks one transport.  
+* Under **VPN Routing**, reorder `engine_priority` (default: `aether_masque`, `aether_wg`, `emergency_nodes`) if an ISP temporarily blocks one transport, and manage `global_nodes` (`VLESS + XTLS-Vision + Reality` for Global Anti-Sanction & AI mode).  
 * Paste newly verified clean Cloudflare IP:port pairs into `clean_warp_endpoints` whenever needed — clients pick them up without an app update.
 
 ## **3.5 Iran-Access / National Intranet Blackout Emergency Playbook**
@@ -68,7 +68,7 @@ Whenever you want to publish a message, update, ad campaign, or emergency route:
 When severe nationwide blackouts ("Iran-Access") occur:
 
 1. Enable `feature_flags.emergency_rescue_enabled = true`.  
-2. Add working rescue `sing-box` nodes (VLESS/Trojan/CDN) into `vpn_routing.emergency_nodes` and move `emergency_nodes` higher in `engine_priority` if `Aether`/`Psiphon`/`Tor` are completely blocked.  
+2. Add working rescue `sing-box` nodes (`VLESS + Reality` / Trojan / CDN) into `vpn_routing.emergency_nodes` (or `vpn_routing.global_nodes`) and move `emergency_nodes` higher in `engine_priority` if `Aether` routes are completely blocked.  
 3. Publish a `warning`/`critical` bilingual announcement explaining that Emergency Mode is active.  
 4. Upload the signed `remote-config.json` \+ `.sig` to **both** `azadivpn.me` (Cloudflare Pages) **and** your active Iran-Access Mirror(s).  
 5. Once normal connectivity returns, set `emergency_rescue_enabled = false` and clear temporary rescue nodes.
@@ -84,7 +84,7 @@ When severe nationwide blackouts ("Iran-Access") occur:
 
 Check your Cloudflare Worker Dashboard (azadivpn.me/api/v1/metrics) \+ Google Play Console \+ Cloudflare Web Analytics weekly:
 
-* **Health Check:** Watch `vpn_connect_result` success rate per engine (`aether_masque`, `aether_wg`, `psiphon`, `tor`). A sudden drop signals an ISP block — respond via Section 3.4 or 3.5.  
+* **Health Check:** Watch `vpn_connect_result` success rate per engine (`aether_masque`, `aether_wg`, `global_reality`). A sudden drop signals an ISP block — respond via Section 3.4 or 3.5.  
 * **Bug Triage:** Inspect `crash_report` counts (scrubbed stack traces) and Google Play ANR/Crash reports; prioritize fixes in the next patch release.  
 * **Sponsor Reporting:** Export `ad_event` impression and click totals by `campaign_id` to share transparent performance reports with advertisers.
 

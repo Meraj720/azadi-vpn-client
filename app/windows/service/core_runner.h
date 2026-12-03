@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -12,14 +13,22 @@
 
 namespace azadi::service {
 
+struct StderrRingBuffer;
+
 struct ServiceStatusSnapshot {
   std::string status = "idle";
   std::string engine_key;
   std::string error_code;
+  std::string tun_stack;
   bool reconnecting = false;
   bool service_mode = false;
   int64_t uptime_seconds = 0;
   int socks_port = 0;
+  int clash_api_port = 0;
+  std::string service_exe_path;
+  int64_t service_file_size = 0;
+  int64_t service_mtime_ms = 0;
+  std::string last_diagnostic;
 };
 
 class CoreRunner {
@@ -41,6 +50,9 @@ class CoreRunner {
   bool ActivateTunLocked(const JsonValue& req, std::string* err_code,
                          std::string* err_msg);
   void StopProcessesLocked();
+  void TeardownProcessesLocked(bool stop_watchdog_thread);
+  void CleanupOrphanedCoresLocked(DWORD exclude_pid_1 = 0,
+                                  DWORD exclude_pid_2 = 0) const;
   void StartWatchdogLocked();
   void StopWatchdog();
   void WatchdogLoop();
@@ -49,12 +61,20 @@ class CoreRunner {
                                       int socks_port, int mtu,
                                       bool smart_route_enabled,
                                       bool allow_ipv6, bool debug_logging,
+                                      const std::string& tun_stack,
+                                      const std::string& dns_server,
+                                      int clash_api_port,
+                                      bool capture_ipv6_in_tun,
+                                      const std::string& custom_rules_dir,
                                       const JsonValue* emergency_outbound) const;
   bool ValidateCoreBinariesExist(std::string* missing_name) const;
-  std::wstring ResolveRulesDir() const;
+  std::wstring ResolveRulesDir(const std::string& custom_rules_dir = "") const;
+  int ResolveAvailableLoopbackPort(int preferred_port, int exclude_port = 0) const;
   bool WaitForLoopbackTcpReady(int port, int timeout_ms, HANDLE proc) const;
-  void TerminateManagedProcess(HANDLE* proc, DWORD* pid,
-                               bool graceful_ctrl_break) const;
+  bool WaitForClashApiReady(int clash_port, int timeout_ms, HANDLE proc) const;
+  void TerminateManagedJobProcess(HANDLE* proc, DWORD* pid, HANDLE* job,
+                                  bool graceful_ctrl_break) const;
+  static void StopStderrCapture(HANDLE* thread, HANDLE* pipe_read);
 
   static std::string BuildResponse(bool ok, const ServiceStatusSnapshot& snap,
                                    const std::string& message = "");
@@ -65,11 +85,22 @@ class CoreRunner {
   std::wstring runtime_dir_;
 
   mutable std::mutex mutex_;
-  HANDLE job_object_ = nullptr;
+  HANDLE upstream_job_ = nullptr;
   HANDLE upstream_proc_ = nullptr;
   DWORD upstream_pid_ = 0;
+  HANDLE upstream_stderr_thread_ = nullptr;
+  HANDLE upstream_stderr_pipe_ = nullptr;
+  std::shared_ptr<struct StderrRingBuffer> upstream_stderr_buf_;
+  std::string last_upstream_cmd_summary_;
+
+  HANDLE singbox_job_ = nullptr;
   HANDLE singbox_proc_ = nullptr;
   DWORD singbox_pid_ = 0;
+  HANDLE singbox_stderr_thread_ = nullptr;
+  HANDLE singbox_stderr_pipe_ = nullptr;
+  std::shared_ptr<struct StderrRingBuffer> singbox_stderr_buf_;
+  std::string last_singbox_cmd_summary_;
+
   HANDLE watchdog_thread_ = nullptr;
   HANDLE watchdog_stop_event_ = nullptr;
 

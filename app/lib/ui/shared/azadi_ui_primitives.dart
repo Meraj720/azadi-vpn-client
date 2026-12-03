@@ -10,6 +10,7 @@ import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 import 'azadi_formatters.dart';
+import 'country_flag_icon.dart';
 
 /// Reusable pointer-hover & click-cursor wrapper for desktop Stitch states
 /// (`150ms` smooth transitions + `SystemMouseCursors.click`).
@@ -147,10 +148,10 @@ class AzadiRelayEmblem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final iconId = switch (countryCode) {
+    final showFlag = CountryFlagIcon.isSupportedCountry(countryCode);
+    final iconId = switch (countryCode.toLowerCase()) {
       'cf' => AzadiIconId.shieldProtected,
       'psiphon' => AzadiIconId.protocolKey,
-      'tor' => AzadiIconId.lockSecure,
       'rescue' => AzadiIconId.tunMode,
       _ => AzadiIconId.smartConnect,
     };
@@ -173,11 +174,16 @@ class AzadiRelayEmblem extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: AzadiIcon(
-          iconId,
-          size: size * 0.52,
-          color: active ? accent : palette.iconDefault,
-        ),
+        child: showFlag
+            ? CountryFlagIcon(
+                countryCode: countryCode,
+                size: size * 0.56,
+              )
+            : AzadiIcon(
+                iconId,
+                size: size * 0.52,
+                color: active ? accent : palette.iconDefault,
+              ),
       ),
     );
   }

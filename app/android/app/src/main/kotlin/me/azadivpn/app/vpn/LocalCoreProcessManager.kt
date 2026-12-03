@@ -2,17 +2,14 @@ package me.azadivpn.app.vpn
 
 import android.content.Context
 import android.os.Build
-import android.util.Base64
 import android.util.Log
-import me.azadivpn.app.BuildConfig
-import org.json.JSONArray
-import org.json.JSONObject
+import me.azadivpn.app.vpn.HealthProber
 import java.io.File
 import java.nio.charset.StandardCharsets
 
 /**
- * Manages W^X-compliant child processes (`libaether.so`, `liblyrebird.so`,
- * `libpsiphon.so`) unpacked into `applicationInfo.nativeLibraryDir`.
+ * Manages W^X-compliant child processes (`libaether.so`) unpacked into
+ * `applicationInfo.nativeLibraryDir`.
  */
 class LocalCoreProcessManager(private val context: Context) {
     companion object {
@@ -41,11 +38,6 @@ class LocalCoreProcessManager(private val context: Context) {
         File(context.applicationInfo.nativeLibraryDir, soName)
 
     fun hasBinary(soName: String): Boolean = binaryFile(soName).isFile
-
-    fun hasPsiphonCredentials(): Boolean =
-        BuildConfig.PSIPHON_PROPAGATION_CHANNEL_ID.isNotBlank() &&
-            BuildConfig.PSIPHON_SPONSOR_ID.isNotBlank() &&
-            hasBinary("libpsiphon.so")
 
     fun startCore(
         engineKey: String,
@@ -95,8 +87,6 @@ class LocalCoreProcessManager(private val context: Context) {
 
         val label = when (engineKey) {
             "aether_wg" -> "Aether WireGuard"
-            "psiphon" -> "Psiphon"
-            "tor" -> "Tor (Lyrebird)"
             else -> engineKey
         }
         onStageUpdate?.invoke(label)
@@ -383,55 +373,8 @@ class LocalCoreProcessManager(private val context: Context) {
                 cmd to env
             }
 
-            "psiphon" -> {
-                if (!hasPsiphonCredentials()) return null
-                val psiphonDir = File(workRoot, "psiphon-state").apply { mkdirs() }
-                val configFile = File(workRoot, "psiphon-config.json")
-                configFile.writeText(
-                    buildPsiphonConfigJson(
-                        socksPort = socksPort,
-                        dataRootDir = psiphonDir.absolutePath,
-                        propagationChannelId = BuildConfig.PSIPHON_PROPAGATION_CHANNEL_ID,
-                        sponsorId = BuildConfig.PSIPHON_SPONSOR_ID,
-                    ),
-                    StandardCharsets.UTF_8,
-                )
-                val cmd = listOf(
-                    binaryFile("libpsiphon.so").absolutePath,
-                    "-config", configFile.absolutePath,
-                    "-dataRootDirectory", psiphonDir.absolutePath,
-                )
-                cmd to emptyMap()
-            }
-
             else -> null
         }
-    }
-
-    private fun buildPsiphonConfigJson(
-        socksPort: Int,
-        dataRootDir: String,
-        propagationChannelId: String,
-        sponsorId: String,
-    ): String {
-        val listUrl = "https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed"
-        val encodedUrl = Base64.encodeToString(
-            listUrl.toByteArray(StandardCharsets.UTF_8),
-            Base64.NO_WRAP,
-        )
-        val serverListEntry = JSONObject().put("URL", encodedUrl)
-        val root = JSONObject()
-            .put("PropagationChannelId", propagationChannelId)
-            .put("SponsorId", sponsorId)
-            .put("ClientPlatform", "Android_azadi")
-            .put("ClientVersion", BuildConfig.VERSION_CODE.toString())
-            .put("DataRootDirectory", dataRootDir)
-            .put("LocalSocksProxyPort", socksPort)
-            .put("DisableLocalHTTPProxy", true)
-            .put("EmitDiagnosticNotices", false)
-            .put("EmitBytesTransferred", false)
-            .put("RemoteServerListURLs", JSONArray().put(serverListEntry))
-        return root.toString(2)
     }
 
     private fun caCertDirectories(): String? {

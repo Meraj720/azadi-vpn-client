@@ -16,9 +16,15 @@ class WindowsServiceResponse {
     required this.reconnecting,
     required this.uptimeSec,
     required this.socksPort,
+    this.clashApiPort = 0,
+    this.tunStack,
     this.engineKey,
     this.errorCode,
     this.message,
+    this.serviceExePath,
+    this.serviceFileSize = 0,
+    this.serviceMtimeMs = 0,
+    this.lastDiagnostic,
   });
 
   final bool ok;
@@ -27,9 +33,15 @@ class WindowsServiceResponse {
   final bool reconnecting;
   final int uptimeSec;
   final int socksPort;
+  final int clashApiPort;
+  final String? tunStack;
   final String? engineKey;
   final String? errorCode;
   final String? message;
+  final String? serviceExePath;
+  final int serviceFileSize;
+  final int serviceMtimeMs;
+  final String? lastDiagnostic;
 
   factory WindowsServiceResponse.fromMap(Map<String, Object?> map) {
     return WindowsServiceResponse(
@@ -39,9 +51,15 @@ class WindowsServiceResponse {
       reconnecting: map['reconnecting'] == true,
       uptimeSec: (map['uptimeSec'] as num?)?.toInt() ?? 0,
       socksPort: (map['socksPort'] as num?)?.toInt() ?? 0,
+      clashApiPort: (map['clashApiPort'] as num?)?.toInt() ?? 0,
+      tunStack: map['tunStack'] as String?,
       engineKey: map['engineKey'] as String?,
       errorCode: map['errorCode'] as String?,
       message: map['message'] as String?,
+      serviceExePath: map['serviceExePath'] as String?,
+      serviceFileSize: (map['serviceFileSize'] as num?)?.toInt() ?? 0,
+      serviceMtimeMs: (map['serviceMtimeMs'] as num?)?.toInt() ?? 0,
+      lastDiagnostic: map['lastDiagnostic'] as String?,
     );
   }
 }
@@ -65,10 +83,14 @@ class WindowsServiceException implements Exception {
 class WindowsServicePipeClient {
   static const String pipeName = r'\\.\pipe\AzadiVpnService';
   static const String serviceName = 'AzadiVpnService';
+  static const int _errorFileNotFound = 2;
   static const int _errorPipeBusy = 231;
   static const int _scManagerConnect = 0x0001;
   static const int _serviceQueryStatus = 0x0004;
   static const int _serviceStart = 0x0010;
+  static const int _serviceStop = 0x0020;
+  static const int _serviceControlStop = 1;
+  static const int _serviceStopped = 1;
   static const int _serviceRunning = 4;
 
   Future<bool>? _pendingEnsureReady;
@@ -95,9 +117,12 @@ class WindowsServicePipeClient {
     return ping != null && ping.ok;
   }
 
-  Future<WindowsServiceResponse?> tryPing() async {
+  Future<WindowsServiceResponse?> tryPing({bool quickProbe = true}) async {
     try {
-      return await sendCommand(const <String, Object?>{'op': 'ping'});
+      return await sendCommand(
+        const <String, Object?>{'op': 'ping'},
+        notFoundRetries: quickProbe ? 1 : 6,
+      );
     } on Object {
       return null;
     }
@@ -126,27 +151,89 @@ class WindowsServicePipeClient {
     }
   }
 
+  bool _isRunningServiceStale(WindowsServiceResponse ping, String diskSvcPath) {
+    final diskFile = File(diskSvcPath);
+    if (!diskFile.existsSync()) return false;
+    final runningPath = ping.serviceExePath?.trim() ?? '';
+    if (runningPath.isEmpty) {
+      // Older AzadiVpnService.exe builds did not report binary metadata.
+      return true;
+    }
+    if (runningPath.toLowerCase() != diskSvcPath.toLowerCase()) {
+      return true;
+    }
+    final stat = diskFile.statSync();
+    if (ping.serviceFileSize > 0 && ping.serviceFileSize != stat.size) {
+      return true;
+    }
+    final diskMtimeMs = stat.modified.millisecondsSinceEpoch;
+    if (ping.serviceMtimeMs > 0 &&
+        (ping.serviceMtimeMs - diskMtimeMs).abs() > 2000) {
+      return true;
+    }
+    return false;
+  }
+
   Future<bool> _ensureServiceReadyImpl({
     required bool allowElevationPrompt,
   }) async {
-    if (await isPipeAvailable()) {
-      return true;
+    final svcPath = resolveServiceExecutablePath();
+    final initialPing = await tryPing();
+    if (initialPing != null && initialPing.ok) {
+      if (svcPath == null || !_isRunningServiceStale(initialPing, svcPath)) {
+        return true;
+      }
+
+      // Running AzadiVpnService.exe is from an older build or another folder:
+      // stop it cleanly so the updated binary next to azadi_vpn.exe takes over.
+      try {
+        await sendCommand(const <String, Object?>{'op': 'stop'});
+      } on Object {
+        // Best-effort process cleanup inside old service before stop.
+      }
+      if (initialPing.serviceMode) {
+        await Isolate.run(_tryStopInstalledServiceSync);
+      }
+      for (var i = 0; i < 20; i++) {
+        if (!(await isPipeAvailable())) break;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+
+      final samePathInScm = initialPing.serviceMode &&
+          initialPing.serviceExePath?.toLowerCase() == svcPath.toLowerCase();
+      if (!samePathInScm &&
+          initialPing.serviceMode &&
+          allowElevationPrompt) {
+        await Isolate.run(() => _launchElevatedSync(svcPath, '--install'));
+        for (var i = 0; i < 20; i++) {
+          if (await isPipeAvailable()) return true;
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
     }
 
     final startedByScm = await Isolate.run(_tryStartInstalledServiceSync);
     if (startedByScm) {
       for (var i = 0; i < 12; i++) {
-        if (await isPipeAvailable()) return true;
+        final ping = await tryPing();
+        if (ping != null && ping.ok) {
+          if (svcPath != null &&
+              _isRunningServiceStale(ping, svcPath) &&
+              allowElevationPrompt) {
+            await Isolate.run(_tryStopInstalledServiceSync);
+            await Isolate.run(() => _launchElevatedSync(svcPath, '--install'));
+            for (var j = 0; j < 20; j++) {
+              if (await isPipeAvailable()) return true;
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+          }
+          return true;
+        }
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
     }
 
-    if (!allowElevationPrompt) {
-      return false;
-    }
-
-    final svcPath = resolveServiceExecutablePath();
-    if (svcPath == null) {
+    if (!allowElevationPrompt || svcPath == null) {
       return false;
     }
 
@@ -200,8 +287,9 @@ class WindowsServicePipeClient {
   }
 
   Future<WindowsServiceResponse> sendCommand(
-    Map<String, Object?> payload,
-  ) async {
+    Map<String, Object?> payload, {
+    int notFoundRetries = 10,
+  }) async {
     if (kIsWeb || !Platform.isWindows) {
       throw const WindowsServiceException(
         code: 'CORE_UNAVAILABLE',
@@ -210,7 +298,9 @@ class WindowsServicePipeClient {
     }
 
     final encoded = '${jsonEncode(payload)}\n';
-    final rawReply = await Isolate.run(() => _transactPipeSync(encoded));
+    final rawReply = await Isolate.run(
+      () => _transactPipeSync(encoded, notFoundRetries: notFoundRetries),
+    );
     final decoded = jsonDecode(rawReply);
     if (decoded is! Map<String, Object?>) {
       throw const WindowsServiceException(
@@ -235,6 +325,42 @@ class WindowsServicePipeClient {
         if (svc.address == 0) return false;
         CloseServiceHandle(svc);
         return true;
+      } finally {
+        CloseServiceHandle(scm);
+      }
+    });
+  }
+
+  static bool _tryStopInstalledServiceSync() {
+    return using((arena) {
+      final Win32Result(value: scm, error: _) =
+          OpenSCManager(null, null, _scManagerConnect);
+      if (scm.address == 0) return false;
+      try {
+        final Win32Result(value: svc, error: _) = OpenService(
+          scm,
+          serviceName.toPcwstr(allocator: arena),
+          _serviceQueryStatus | _serviceStop,
+        );
+        if (svc.address == 0) return false;
+        try {
+          final status = arena<SERVICE_STATUS>();
+          if (QueryServiceStatus(svc, status).value &&
+              status.ref.dwCurrentState == _serviceStopped) {
+            return true;
+          }
+          ControlService(svc, _serviceControlStop, status);
+          for (var i = 0; i < 20; i++) {
+            Sleep(150);
+            if (QueryServiceStatus(svc, status).value &&
+                status.ref.dwCurrentState == _serviceStopped) {
+              return true;
+            }
+          }
+          return false;
+        } finally {
+          CloseServiceHandle(svc);
+        }
       } finally {
         CloseServiceHandle(scm);
       }
@@ -284,11 +410,15 @@ class WindowsServicePipeClient {
     });
   }
 
-  static String _transactPipeSync(String requestLine) {
+  static String _transactPipeSync(
+    String requestLine, {
+    int notFoundRetries = 10,
+  }) {
     return using((arena) {
       final pipePtr = pipeName.toPcwstr(allocator: arena);
       HANDLE? handle;
       WIN32_ERROR lastError = NO_ERROR;
+      var notFoundLeft = notFoundRetries < 0 ? 0 : notFoundRetries;
 
       for (var attempt = 0; attempt < 35; attempt++) {
         final Win32Result(value: hPipe, error: err) = CreateFile(
@@ -305,10 +435,16 @@ class WindowsServicePipeClient {
           break;
         }
         lastError = err;
-        if (err.code != _errorPipeBusy) {
-          break;
+        if (err.code == _errorFileNotFound) {
+          if (notFoundLeft-- <= 0) break;
+          Sleep(150);
+          continue;
         }
-        Sleep(100);
+        if (err.code == _errorPipeBusy) {
+          Sleep(100);
+          continue;
+        }
+        break;
       }
 
       if (handle == null) {

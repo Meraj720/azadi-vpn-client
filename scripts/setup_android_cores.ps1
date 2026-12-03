@@ -80,9 +80,7 @@ function Verify-16KbAlignment([string]$LlvmReadobj) {
   $targets = @(
     (Join-Path $unpackDir "jni\arm64-v8a\libbox.so"),
     (Join-Path $hevDir "jni\arm64-v8a\libhev-socks5-tunnel.so"),
-    (Join-Path $appAndroid "src\main\jniLibs\arm64-v8a\libaether.so"),
-    (Join-Path $appAndroid "src\main\jniLibs\arm64-v8a\liblyrebird.so"),
-    (Join-Path $appAndroid "src\main\jniLibs\arm64-v8a\libpsiphon.so")
+    (Join-Path $appAndroid "src\main\jniLibs\arm64-v8a\libaether.so")
   )
 
   Write-Output "=== Checking 16 KB ELF LOAD alignment on arm64-v8a binaries ==="
@@ -140,11 +138,7 @@ New-Item -ItemType Directory -Force -Path "$aetherUnpack\arm64","$aetherUnpack\a
 tar -xf $aetherArm64Tgz -C "$aetherUnpack\arm64"
 tar -xf $aetherArmv7Tgz -C "$aetherUnpack\armv7"
 Copy-Item "$aetherUnpack\arm64\aether" "$appAndroid\src\main\jniLibs\arm64-v8a\libaether.so" -Force
-Copy-Item "$aetherUnpack\arm64\pt\lyrebird" "$appAndroid\src\main\jniLibs\arm64-v8a\liblyrebird.so" -Force
-Copy-Item "$aetherUnpack\arm64\pt\psiphon-tunnel-core" "$appAndroid\src\main\jniLibs\arm64-v8a\libpsiphon.so" -Force
 Copy-Item "$aetherUnpack\armv7\aether" "$appAndroid\src\main\jniLibs\armeabi-v7a\libaether.so" -Force
-Copy-Item "$aetherUnpack\armv7\pt\lyrebird" "$appAndroid\src\main\jniLibs\armeabi-v7a\liblyrebird.so" -Force
-Copy-Item "$aetherUnpack\armv7\pt\psiphon-tunnel-core" "$appAndroid\src\main\jniLibs\armeabi-v7a\libpsiphon.so" -Force
 
 Write-Output "=== 2. Downloading pinned hev-socks5-tunnel $hevTag AAR ==="
 $hevAar = "$appAndroid\libs\hev-socks5-tunnel.aar"

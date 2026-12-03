@@ -12,6 +12,7 @@ import '../remote_config/remote_config_service.dart';
 import '../remote_config/telemetry_service.dart';
 import '../remote_config/update_service.dart';
 import '../telemetry/in_memory_log_store.dart';
+import '../telemetry/live_traffic_monitor.dart';
 import 'core_orchestrator.dart';
 import 'vpn_state.dart';
 
@@ -56,6 +57,19 @@ abstract class VpnEngineAdapter {
   Future<void> disconnect();
 }
 
+/// Optional capability for adapters that can measure warm post-connect
+/// tunnel RTT after handshake completion.
+abstract interface class LiveLatencyMeasurableAdapter {
+  Future<int?> measureLiveLatencyMs();
+}
+
+/// Optional capability for adapters supporting lightweight live tunnel health
+/// checks (25s watchdog) and forced fresh gateway rescans.
+abstract interface class SmartReconnectCapableAdapter {
+  Future<bool> checkTunnelHealth({required bool allowLongerTimeout});
+  void prepareGatewayRescan();
+}
+
 /// Default adapter prior to M4 Windows native tunnel integration. Never
 /// fabricates a fake connected session in release builds.
 class UnconfiguredVpnEngineAdapter implements VpnEngineAdapter {
@@ -96,6 +110,23 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       proxyManager: ref.read(windowsSystemProxyManagerProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      onClashApiPort: (port) =>
+          ref.read(activeClashApiPortProvider.notifier).setPort(port),
+      onMasqueVariantSucceeded: (variant) => unawaited(
+        ref
+            .read(settingsProvider.notifier)
+            .setLastSuccessfulMasqueVariant(variant),
+      ),
+      onWarningLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.warn,
+            module: 'route',
+            message: msg,
+          ),
+      onDiagnosticLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.error,
+            module: 'core',
+            message: msg,
+          ),
     );
   }
   return const UnconfiguredVpnEngineAdapter();
@@ -104,11 +135,18 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
 /// Riverpod state machine for Azadi VPN's 4-state connection flow (`IDLE`,
 /// `CONNECTING`, `CONNECTED`, `ERROR`) and synchronized sonic cues.
 class VpnController extends Notifier<VpnSessionState> {
+  static const int maxAutoReconnectAttempts = 3;
+  static const int consecutiveFailuresBeforeReconnect = 2;
+
   final List<Timer> _pendingTimers = <Timer>[];
+  Timer? _healthWatchdogTimer;
   DateTime Function() _clock = DateTime.now;
   bool _disposed = false;
   bool _cancelRequested = false;
   int _connectAttemptSeq = 0;
+  int _consecutiveHealthFailures = 0;
+  int _consecutiveAutoReconnects = 0;
+  bool _healthCheckInFlight = false;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
   @override
@@ -151,10 +189,14 @@ class VpnController extends Notifier<VpnSessionState> {
     switch (state.status) {
       case VpnConnectionStatus.idle:
       case VpnConnectionStatus.error:
+        _consecutiveAutoReconnects = 0;
+        _consecutiveHealthFailures = 0;
         await _initiateConnect();
       case VpnConnectionStatus.connecting:
         // Cancel handshake in flight: play ONLY tap (never disconnected cue).
         _cancelRequested = true;
+        _consecutiveAutoReconnects = 0;
+        _consecutiveHealthFailures = 0;
         ++_connectAttemptSeq;
         _cancelTimers();
         _transitionTo(VpnConnectionStatus.idle);
@@ -164,10 +206,55 @@ class VpnController extends Notifier<VpnSessionState> {
     }
   }
 
-  Future<void> _initiateConnect() async {
+  /// Forces a fresh Aether gateway rescan while already connected.
+  Future<void> rescanGateway() async {
+    if (_disposed || !state.isConnected) return;
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (!adapter.isConfigured) return;
+
+    _playEffect(AzadiSoundEffect.tap);
     _cancelTimers();
     _cancelRequested = false;
+    _consecutiveHealthFailures = 0;
+    _consecutiveAutoReconnects = 0;
     final attemptId = ++_connectAttemptSeq;
+
+    if (adapter is SmartReconnectCapableAdapter) {
+      (adapter as SmartReconnectCapableAdapter).prepareGatewayRescan();
+    }
+    _transitionTo(
+      VpnConnectionStatus.connecting,
+      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      connectingStage: 'Rescanning Gateway...',
+      isReconnecting: true,
+    );
+    _addLog(
+      AzadiLogLevel.info,
+      'probe',
+      'User triggered gateway rescan (--no-quick-reconnect)',
+    );
+    try {
+      await adapter.disconnect();
+    } on Object {
+      // Proceed to fresh connect attempt even if cleanup reported already stopped.
+    }
+    // Give the Windows SCM pipe server a brief moment to close and recreate its
+    // listening handle before issuing the fresh start_core command.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+      return;
+    }
+    await _initiateConnect(isReconnect: true, existingAttemptId: attemptId);
+  }
+
+  Future<void> _initiateConnect({
+    bool isReconnect = false,
+    int? existingAttemptId,
+  }) async {
+    _cancelTimers();
+    _cancelRequested = false;
+    _consecutiveHealthFailures = 0;
+    final attemptId = existingAttemptId ?? ++_connectAttemptSeq;
 
     if (ref.read(appUpdateEvaluationProvider).isUpdateBlocked) {
       _transitionTo(
@@ -189,13 +276,16 @@ class VpnController extends Notifier<VpnSessionState> {
 
     _transitionTo(
       VpnConnectionStatus.connecting,
-      activeTransport: 'Aether MASQUE',
-      connectingStage: 'Aether MASQUE',
+      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      connectingStage: isReconnect ? 'Reconnecting Tunnel...' : 'Aether MASQUE',
+      isReconnecting: isReconnect,
     );
     _addLog(
       AzadiLogLevel.info,
       'core',
-      'Initiating Stage 1 encrypted tunnel sequence',
+      isReconnect
+          ? 'Re-establishing encrypted tunnel sequence'
+          : 'Initiating Stage 1 encrypted tunnel sequence',
     );
 
     try {
@@ -223,6 +313,7 @@ class VpnController extends Notifier<VpnSessionState> {
       if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
         return;
       }
+      _consecutiveHealthFailures = 0;
       _transitionTo(
         VpnConnectionStatus.connected,
         activeTransport: result.transportLabel,
@@ -233,7 +324,19 @@ class VpnController extends Notifier<VpnSessionState> {
         'tun',
         'Tunnel protected via ${result.transportLabel} (${result.latencyMs} ms)',
       );
-      _playEffect(AzadiSoundEffect.connected);
+      if (!isReconnect) {
+        _playEffect(AzadiSoundEffect.connected);
+      }
+      _startHealthWatchdog(attemptId: attemptId, adapter: adapter);
+
+      if (adapter is LiveLatencyMeasurableAdapter) {
+        unawaited(
+          _refreshWarmConnectedLatency(
+            attemptId: attemptId,
+            measurable: adapter as LiveLatencyMeasurableAdapter,
+          ),
+        );
+      }
 
       unawaited(ref.read(remoteConfigProvider.notifier).onVpnConnected());
       unawaited(
@@ -262,7 +365,7 @@ class VpnController extends Notifier<VpnSessionState> {
       _addLog(
         AzadiLogLevel.error,
         'core',
-        'Tunnel handshake failed (${resolvedCode.name})',
+        'Tunnel handshake failed (${resolvedCode.name}): ${e.reason}',
       );
       _playEffect(AzadiSoundEffect.error);
       unawaited(
@@ -335,6 +438,12 @@ class VpnController extends Notifier<VpnSessionState> {
           _playEffect(AzadiSoundEffect.connected);
         }
       case VpnConnectionStatus.error:
+        final wasConnected = state.isConnected;
+        _cancelTimers();
+        if (wasConnected && !_cancelRequested && _consecutiveAutoReconnects < maxAutoReconnectAttempts) {
+          unawaited(_triggerSmartReconnect(reason: 'core process stopped unexpectedly'));
+          return;
+        }
         if (!state.isError) {
           _transitionTo(
             VpnConnectionStatus.error,
@@ -345,6 +454,110 @@ class VpnController extends Notifier<VpnSessionState> {
           _playEffect(AzadiSoundEffect.error);
         }
     }
+  }
+
+  void _startHealthWatchdog({
+    required int attemptId,
+    required VpnEngineAdapter adapter,
+  }) {
+    _healthWatchdogTimer?.cancel();
+    _healthWatchdogTimer = null;
+    if (adapter is! SmartReconnectCapableAdapter) return;
+    _healthWatchdogTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      unawaited(runHealthCheckTickForTesting(expectedAttemptId: attemptId));
+    });
+  }
+
+  /// Exposed for deterministic unit verification of Smart Reconnect thresholds.
+  @visibleForTesting
+  Future<void> runHealthCheckTickForTesting({int? expectedAttemptId}) async {
+    if (_disposed ||
+        _cancelRequested ||
+        !state.isConnected ||
+        _healthCheckInFlight) {
+      return;
+    }
+    if (expectedAttemptId != null && expectedAttemptId != _connectAttemptSeq) {
+      return;
+    }
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (adapter is! SmartReconnectCapableAdapter) return;
+
+    _healthCheckInFlight = true;
+    try {
+      final healthy = await (adapter as SmartReconnectCapableAdapter)
+          .checkTunnelHealth(allowLongerTimeout: false);
+      if (_disposed ||
+          _cancelRequested ||
+          !state.isConnected ||
+          (expectedAttemptId != null &&
+              expectedAttemptId != _connectAttemptSeq)) {
+        return;
+      }
+      if (healthy) {
+        _consecutiveHealthFailures = 0;
+        _consecutiveAutoReconnects = 0;
+        return;
+      }
+      ++_consecutiveHealthFailures;
+      _addLog(
+        AzadiLogLevel.warn,
+        'watchdog',
+        'Tunnel health probe missed ($_consecutiveHealthFailures/$consecutiveFailuresBeforeReconnect)',
+      );
+      if (_consecutiveHealthFailures >= consecutiveFailuresBeforeReconnect) {
+        await _triggerSmartReconnect(
+          reason: '$consecutiveFailuresBeforeReconnect consecutive health checks failed',
+        );
+      }
+    } finally {
+      _healthCheckInFlight = false;
+    }
+  }
+
+  Future<void> _triggerSmartReconnect({required String reason}) async {
+    if (_disposed || _cancelRequested) return;
+    if (_consecutiveAutoReconnects >= maxAutoReconnectAttempts) {
+      _cancelTimers();
+      _addLog(
+        AzadiLogLevel.error,
+        'watchdog',
+        'Smart Reconnect limit reached ($maxAutoReconnectAttempts/$maxAutoReconnectAttempts); halting to prevent loop',
+      );
+      _transitionTo(
+        VpnConnectionStatus.error,
+        errorCode: VpnErrorCode.handshakeTimeout,
+      );
+      _playEffect(AzadiSoundEffect.error);
+      return;
+    }
+
+    final attemptNum = ++_consecutiveAutoReconnects;
+    final attemptId = ++_connectAttemptSeq;
+    _cancelTimers();
+    _consecutiveHealthFailures = 0;
+    _addLog(
+      AzadiLogLevel.warn,
+      'watchdog',
+      'Smart Reconnect triggered (attempt $attemptNum/$maxAutoReconnectAttempts): $reason',
+    );
+    _transitionTo(
+      VpnConnectionStatus.connecting,
+      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      connectingStage: 'Smart Reconnect ($attemptNum/$maxAutoReconnectAttempts)...',
+      isReconnecting: true,
+    );
+
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    try {
+      await adapter.disconnect();
+    } on Object {
+      // Continue cleanly to fresh connect sequence.
+    }
+    if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+      return;
+    }
+    await _initiateConnect(isReconnect: true, existingAttemptId: attemptId);
   }
 
   /// Terminates an active session and triggers the disconnected chime.
@@ -372,6 +585,25 @@ class VpnController extends Notifier<VpnSessionState> {
           module: module,
           message: message,
         );
+  }
+
+  Future<void> _refreshWarmConnectedLatency({
+    required int attemptId,
+    required LiveLatencyMeasurableAdapter measurable,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+      return;
+    }
+    final warmMs = await measurable.measureLiveLatencyMs();
+    if (_disposed ||
+        _cancelRequested ||
+        attemptId != _connectAttemptSeq ||
+        !state.isConnected ||
+        warmMs == null) {
+      return;
+    }
+    state = state.copyWith(latencyMs: warmMs);
   }
 
   /// Debug-only instant state jump for inspecting all 4 Squircle states & SFX.
@@ -504,6 +736,8 @@ class VpnController extends Notifier<VpnSessionState> {
   }
 
   void _cancelTimers() {
+    _healthWatchdogTimer?.cancel();
+    _healthWatchdogTimer = null;
     for (final timer in _pendingTimers) {
       timer.cancel();
     }

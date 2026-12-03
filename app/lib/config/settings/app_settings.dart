@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/vpn/vpn_routing_options.dart';
+export '../../core/vpn/vpn_routing_options.dart';
+
 /// Selectable Windows desktop splash presentation modes from
 /// `docs/02-visual-identity.md` Section 9 and `assets/azadi-splash-studio.html`.
 enum WindowsSplashMode {
@@ -51,6 +54,19 @@ class AppSettings {
     this.preferredRelayId = 'auto',
     this.favoriteRelayIds = const <String>[],
     this.customDnsServer = '1.1.1.1',
+    this.routeMode = AzadiRouteMode.autoDirect,
+    this.aetherProtocol = AetherProtocol.masqueAuto,
+    this.exitCountryCode = 'auto',
+    this.aetherScanMode = AetherScanMode.turbo,
+    this.dpiNoise = DpiNoiseProfile.firewall,
+    this.tlsFragmentEnabled = false,
+    this.tlsFragmentSize = '8-16',
+    this.tlsFragmentDelay = '2-10',
+    this.echEnabled = false,
+    this.ipPreference = AetherIpPreference.v4,
+    this.customMtu = 1280,
+    this.upstreamProxyUrl = '',
+    this.lastSuccessfulMasqueVariant = 'quic',
   });
 
   final ThemeMode themeMode;
@@ -105,9 +121,55 @@ class AppSettings {
   /// Encrypted DNS resolver selected in Settings (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`).
   final String customDnsServer;
 
+  /// Stage 1 free plan route mode (`autoDirect` Turbo vs `globalReality` VLESS+Reality).
+  final AzadiRouteMode routeMode;
+
+  /// Aether core protocol (`masqueAuto`, `masqueH3`, `masqueH2`, `gool`, `mim`, `wireguard`).
+  final AetherProtocol aetherProtocol;
+
+  /// Exit country ISO code (`auto` or `DE`, `NL`, `US`, ...).
+  final String exitCountryCode;
+
+  /// Aether endpoint scanning mode (`turbo` default, `balanced`, `thorough`, `verified`, `ironclad`).
+  final AetherScanMode aetherScanMode;
+
+  /// Aether DPI noise obfuscation profile (`firewall` default for MASQUE).
+  final DpiNoiseProfile dpiNoise;
+
+  /// Enables TLS ClientHello fragmentation (`--fragment`).
+  final bool tlsFragmentEnabled;
+
+  /// TLS fragment chunk size (`--fragment-size`, default `8-16`).
+  final String tlsFragmentSize;
+
+  /// TLS fragment inter-chunk delay ms (`--fragment-delay`, default `2-10`).
+  final String tlsFragmentDelay;
+
+  /// Enables Encrypted Client Hello (`--ech auto` + `--enable-ech-grease`).
+  final bool echEnabled;
+
+  /// IP family priority (`v4`, `both`, `v6`).
+  final AetherIpPreference ipPreference;
+
+  /// Custom TUN MTU (`1200..1500`, default `1280`).
+  final int customMtu;
+
+  /// Optional upstream proxy (`--upstream`, e.g. `socks5://127.0.0.1:1080`).
+  final String upstreamProxyUrl;
+
+  /// Persisted fastest MASQUE carrier (`quic`, `h2`, `h2_frag`) to avoid
+  /// repeating 30s QUIC timeouts on QUIC-blocked ISPs.
+  final String lastSuccessfulMasqueVariant;
+
   Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
 
   bool get isPersian => locale.languageCode == 'fa';
+
+  /// True when the user selected Free Global (Anti-Sanction & AI) mode
+  /// routed directly via `sing-box` `VLESS + XTLS-Vision + Reality`.
+  bool get isGlobalAntiSanction =>
+      preferredRelayId == 'auto' &&
+      routeMode == AzadiRouteMode.globalReality;
 
   AppSettings copyWith({
     ThemeMode? themeMode,
@@ -128,6 +190,19 @@ class AppSettings {
     String? preferredRelayId,
     List<String>? favoriteRelayIds,
     String? customDnsServer,
+    AzadiRouteMode? routeMode,
+    AetherProtocol? aetherProtocol,
+    String? exitCountryCode,
+    AetherScanMode? aetherScanMode,
+    DpiNoiseProfile? dpiNoise,
+    bool? tlsFragmentEnabled,
+    String? tlsFragmentSize,
+    String? tlsFragmentDelay,
+    bool? echEnabled,
+    AetherIpPreference? ipPreference,
+    int? customMtu,
+    String? upstreamProxyUrl,
+    String? lastSuccessfulMasqueVariant,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -152,6 +227,20 @@ class AppSettings {
       preferredRelayId: preferredRelayId ?? this.preferredRelayId,
       favoriteRelayIds: favoriteRelayIds ?? this.favoriteRelayIds,
       customDnsServer: customDnsServer ?? this.customDnsServer,
+      routeMode: routeMode ?? this.routeMode,
+      aetherProtocol: aetherProtocol ?? this.aetherProtocol,
+      exitCountryCode: exitCountryCode ?? this.exitCountryCode,
+      aetherScanMode: aetherScanMode ?? this.aetherScanMode,
+      dpiNoise: dpiNoise ?? this.dpiNoise,
+      tlsFragmentEnabled: tlsFragmentEnabled ?? this.tlsFragmentEnabled,
+      tlsFragmentSize: tlsFragmentSize ?? this.tlsFragmentSize,
+      tlsFragmentDelay: tlsFragmentDelay ?? this.tlsFragmentDelay,
+      echEnabled: echEnabled ?? this.echEnabled,
+      ipPreference: ipPreference ?? this.ipPreference,
+      customMtu: customMtu ?? this.customMtu,
+      upstreamProxyUrl: upstreamProxyUrl ?? this.upstreamProxyUrl,
+      lastSuccessfulMasqueVariant:
+          lastSuccessfulMasqueVariant ?? this.lastSuccessfulMasqueVariant,
     );
   }
 
@@ -176,11 +265,24 @@ class AppSettings {
             other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled &&
             other.preferredRelayId == preferredRelayId &&
             _listEquals(other.favoriteRelayIds, favoriteRelayIds) &&
-            other.customDnsServer == customDnsServer);
+            other.customDnsServer == customDnsServer &&
+            other.routeMode == routeMode &&
+            other.aetherProtocol == aetherProtocol &&
+            other.exitCountryCode == exitCountryCode &&
+            other.aetherScanMode == aetherScanMode &&
+            other.dpiNoise == dpiNoise &&
+            other.tlsFragmentEnabled == tlsFragmentEnabled &&
+            other.tlsFragmentSize == tlsFragmentSize &&
+            other.tlsFragmentDelay == tlsFragmentDelay &&
+            other.echEnabled == echEnabled &&
+            other.ipPreference == ipPreference &&
+            other.customMtu == customMtu &&
+            other.upstreamProxyUrl == upstreamProxyUrl &&
+            other.lastSuccessfulMasqueVariant == lastSuccessfulMasqueVariant);
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
         themeMode,
         localeCode,
         audioConnectionAndAlerts,
@@ -199,7 +301,20 @@ class AppSettings {
         preferredRelayId,
         Object.hashAll(favoriteRelayIds),
         customDnsServer,
-      );
+        routeMode,
+        aetherProtocol,
+        exitCountryCode,
+        aetherScanMode,
+        dpiNoise,
+        tlsFragmentEnabled,
+        tlsFragmentSize,
+        tlsFragmentDelay,
+        echEnabled,
+        ipPreference,
+        customMtu,
+        upstreamProxyUrl,
+        lastSuccessfulMasqueVariant,
+      ]);
 
   static bool _listEquals(List<String> a, List<String> b) {
     if (identical(a, b)) return true;

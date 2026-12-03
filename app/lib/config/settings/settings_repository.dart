@@ -34,6 +34,20 @@ class SettingsRepository {
   static const String _keyPreferredRelayId = 'vpn.preferredRelayId';
   static const String _keyFavoriteRelayIds = 'vpn.favoriteRelayIds';
   static const String _keyCustomDnsServer = 'vpn.customDnsServer';
+  static const String _keyRouteMode = 'vpn.routeMode';
+  static const String _keyAetherProtocol = 'vpn.aetherProtocol';
+  static const String _keyExitCountryCode = 'vpn.exitCountryCode';
+  static const String _keyAetherScanMode = 'vpn.aetherScanMode';
+  static const String _keyDpiNoise = 'vpn.dpiNoise';
+  static const String _keyTlsFragmentEnabled = 'vpn.tlsFragmentEnabled';
+  static const String _keyTlsFragmentSize = 'vpn.tlsFragmentSize';
+  static const String _keyTlsFragmentDelay = 'vpn.tlsFragmentDelay';
+  static const String _keyEchEnabled = 'vpn.echEnabled';
+  static const String _keyIpPreference = 'vpn.ipPreference';
+  static const String _keyCustomMtu = 'vpn.customMtu';
+  static const String _keyUpstreamProxyUrl = 'vpn.upstreamProxyUrl';
+  static const String _keyLastMasqueVariant = 'vpn.lastSuccessfulMasqueVariant';
+  static const String _keyGeoRulesLastUpdatedMs = 'vpn.geoRulesLastUpdatedMs';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -92,6 +106,38 @@ class SettingsRepository {
       favoriteRelayIds:
           _prefs.getStringList(_keyFavoriteRelayIds) ?? const <String>[],
       customDnsServer: _prefs.getString(_keyCustomDnsServer) ?? '1.1.1.1',
+      routeMode:
+          AzadiRouteMode.fromStorageKey(_prefs.getString(_keyRouteMode)),
+      aetherProtocol: AetherProtocol.fromStorageKey(
+        _prefs.getString(_keyAetherProtocol),
+      ),
+      exitCountryCode:
+          AzadiCountries.normalizeCode(_prefs.getString(_keyExitCountryCode)),
+      aetherScanMode:
+          AetherScanMode.fromCliValue(_prefs.getString(_keyAetherScanMode)),
+      dpiNoise: DpiNoiseProfile.fromCliValue(_prefs.getString(_keyDpiNoise)),
+      tlsFragmentEnabled: _prefs.getBool(_keyTlsFragmentEnabled) ?? false,
+      tlsFragmentSize: VpnOptionValidators.sanitizeFragmentSpec(
+        _prefs.getString(_keyTlsFragmentSize),
+        fallback: '8-16',
+      ),
+      tlsFragmentDelay: VpnOptionValidators.sanitizeFragmentSpec(
+        _prefs.getString(_keyTlsFragmentDelay),
+        fallback: '2-10',
+      ),
+      echEnabled: _prefs.getBool(_keyEchEnabled) ?? false,
+      ipPreference:
+          AetherIpPreference.fromCliValue(_prefs.getString(_keyIpPreference)),
+      customMtu: (_prefs.getInt(_keyCustomMtu) ?? 1280).clamp(1200, 1500),
+      upstreamProxyUrl: VpnOptionValidators.sanitizeUpstreamProxyUrl(
+        _prefs.getString(_keyUpstreamProxyUrl),
+      ),
+      lastSuccessfulMasqueVariant: switch (
+          _prefs.getString(_keyLastMasqueVariant)) {
+        'h2' => 'h2',
+        'h2_frag' => 'h2_frag',
+        _ => 'quic',
+      },
     );
   }
 
@@ -179,6 +225,67 @@ class SettingsRepository {
 
   Future<void> saveCustomDnsServer(String dnsServer) async {
     await _prefs.setString(_keyCustomDnsServer, dnsServer);
+  }
+
+  Future<void> saveRouteMode(AzadiRouteMode mode) async {
+    await _prefs.setString(_keyRouteMode, mode.storageKey);
+  }
+
+  Future<void> saveAetherProtocol(AetherProtocol protocol) async {
+    await _prefs.setString(_keyAetherProtocol, protocol.storageKey);
+  }
+
+  Future<void> saveExitCountryCode(String code) async {
+    await _prefs.setString(
+      _keyExitCountryCode,
+      AzadiCountries.normalizeCode(code),
+    );
+  }
+
+  Future<void> saveAetherScanMode(AetherScanMode mode) async {
+    await _prefs.setString(_keyAetherScanMode, mode.cliValue);
+  }
+
+  Future<void> saveDpiNoise(DpiNoiseProfile profile) async {
+    await _prefs.setString(_keyDpiNoise, profile.cliValue);
+  }
+
+  Future<void> saveTlsFragmentEnabled(bool enabled) async {
+    await _prefs.setBool(_keyTlsFragmentEnabled, enabled);
+  }
+
+  Future<void> saveTlsFragmentSize(String spec) async {
+    await _prefs.setString(_keyTlsFragmentSize, spec);
+  }
+
+  Future<void> saveTlsFragmentDelay(String spec) async {
+    await _prefs.setString(_keyTlsFragmentDelay, spec);
+  }
+
+  Future<void> saveEchEnabled(bool enabled) async {
+    await _prefs.setBool(_keyEchEnabled, enabled);
+  }
+
+  Future<void> saveIpPreference(AetherIpPreference pref) async {
+    await _prefs.setString(_keyIpPreference, pref.cliValue);
+  }
+
+  Future<void> saveCustomMtu(int mtu) async {
+    await _prefs.setInt(_keyCustomMtu, mtu.clamp(1200, 1500));
+  }
+
+  Future<void> saveUpstreamProxyUrl(String url) async {
+    await _prefs.setString(_keyUpstreamProxyUrl, url);
+  }
+
+  Future<void> saveLastSuccessfulMasqueVariant(String variant) async {
+    await _prefs.setString(_keyLastMasqueVariant, variant);
+  }
+
+  int? loadGeoRulesLastUpdatedMs() => _prefs.getInt(_keyGeoRulesLastUpdatedMs);
+
+  Future<void> saveGeoRulesLastUpdatedMs(int timestampMs) async {
+    await _prefs.setInt(_keyGeoRulesLastUpdatedMs, timestampMs);
   }
 
   Future<void> saveCloseButtonBehavior(CloseButtonBehavior behavior) async {

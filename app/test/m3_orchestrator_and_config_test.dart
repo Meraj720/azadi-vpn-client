@@ -41,7 +41,6 @@ class _RecordingAudioBridge extends PlatformAudioBridge {
 class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   bool permissionGranted = true;
   bool prepareCalled = false;
-  bool psiphonCreds = false;
   bool vpnSettingsOpened = false;
   int sdkInt = 35;
   final List<String> connectedEngineKeys = [];
@@ -65,9 +64,6 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
 
   @override
   Future<bool> requestPostNotificationsIfNeeded() async => true;
-
-  @override
-  Future<bool> hasPsiphonCredentials() async => psiphonCreds;
 
   @override
   Future<void> openAndroidVpnSettings() async {
@@ -156,7 +152,7 @@ void main() {
     test('omits Iran rule-sets cleanly when Smart Route is disabled', () {
       final map = SingBoxConfigBuilder.buildMap(
         const SingBoxConfigInput(
-          socksPort: EndpointConstants.torSocksPort,
+          socksPort: EndpointConstants.aetherSocksPort,
           smartRouteEnabled: false,
           geoipIrRulePath: '/files/rules/geoip-ir.srs',
           geositeIrRulePath: '/files/rules/geosite-ir.srs',
@@ -173,45 +169,77 @@ void main() {
       expect(yaml, contains('port: 18190'));
       expect(yaml, contains('ipv4: 172.19.0.1'));
     });
+
+    test('builds VLESS + XTLS-Vision + Reality outbound schema cleanly', () {
+      final node = EmergencyRescueNode.tryParse(
+        const <String, Object?>{
+          'id': 'global-test-1',
+          'country': 'DE',
+          'server': '203.0.113.42',
+          'server_port': 443,
+          'uuid': '11111111-2222-4333-8444-555555555555',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.microsoft.com',
+          'public_key': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          'short_id': 'ab12cd34',
+          'fingerprint': 'chrome',
+        },
+        fallbackId: 'global-1',
+        allowedTypes: const <String>{'vless'},
+      );
+      expect(node, isNotNull);
+      expect(node!.isVlessReality, isTrue);
+      expect(node.countryCode, 'DE');
+
+      final built = SingBoxConfigBuilder.buildMap(
+        SingBoxConfigInput(
+          emergencyNode: node,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/rules/geoip-ir.srs',
+          geositeIrRulePath: '/rules/geosite-ir.srs',
+        ),
+      );
+      final outbounds = built['outbounds'] as List<Object?>;
+      final proxy = outbounds.first as Map<String, Object?>;
+      expect(proxy['type'], 'vless');
+      expect(proxy['flow'], 'xtls-rprx-vision');
+      final tls = proxy['tls'] as Map<String, Object?>;
+      expect(tls['enabled'], isTrue);
+      expect(tls['server_name'], 'www.microsoft.com');
+      final utls = tls['utls'] as Map<String, Object?>;
+      expect(utls['fingerprint'], 'chrome');
+      final reality = tls['reality'] as Map<String, Object?>;
+      expect(reality['enabled'], isTrue);
+      expect(reality['short_id'], 'ab12cd34');
+    });
   });
 
   group('CoreOrchestrator Fallback Chain', () {
-    test('skips API 29+ engines on Android 8/9 (API 26-28) & skips Psiphon without creds',
+    test('skips API 29+ Aether engines on Android 8/9 (API 26-28) cleanly',
         () {
       final orchestrator = CoreOrchestrator();
-      final chainApi28NoCreds = orchestrator.buildEligibleChain(
+      final chainApi28 = orchestrator.buildEligibleChain(
         androidSdkInt: 28,
-        hasPsiphonCredentials: false,
         emergencyNodes: const [],
       );
-      expect(chainApi28NoCreds, isEmpty);
+      expect(chainApi28, isEmpty);
 
-      final chainApi28WithPsiphon = orchestrator.buildEligibleChain(
-        androidSdkInt: 28,
-        hasPsiphonCredentials: true,
-        emergencyNodes: const [],
-      );
-      expect(chainApi28WithPsiphon, [VpnCoreEngine.psiphon]);
-
-      final chainApi35NoPsiphon = orchestrator.buildEligibleChain(
+      final chainApi35 = orchestrator.buildEligibleChain(
         androidSdkInt: 35,
-        hasPsiphonCredentials: false,
         emergencyNodes: const [],
       );
-      expect(chainApi35NoPsiphon, [
+      expect(chainApi35, [
         VpnCoreEngine.aetherMasque,
         VpnCoreEngine.aetherWireGuard,
-        VpnCoreEngine.tor,
       ]);
     });
 
-    test('falls back automatically to Tor (Lyrebird) when Aether transports fail',
+    test('falls back automatically to Aether WireGuard when MASQUE fails',
         () async {
       final orchestrator = CoreOrchestrator();
       final attempts = <VpnCoreEngine>[];
       final outcome = await orchestrator.connectWithFallback(
         androidSdkInt: 35,
-        hasPsiphonCredentials: false,
         smartRouteEnabled: true,
         geoipIrRulePath: '/rules/geoip-ir.srs',
         geositeIrRulePath: '/rules/geosite-ir.srs',
@@ -225,11 +253,11 @@ void main() {
           required mtu,
           required connectTimeoutMs,
         }) async {
-          if (engine == VpnCoreEngine.tor) {
+          if (engine == VpnCoreEngine.aetherWireGuard) {
             return const CoreAttemptOutcome(
-              engine: VpnCoreEngine.tor,
-              transportLabel: 'Tor (Lyrebird)',
-              latencyMs: 310,
+              engine: VpnCoreEngine.aetherWireGuard,
+              transportLabel: 'Aether WireGuard',
+              latencyMs: 120,
             );
           }
           throw Exception('Simulated ISP block on $engine');
@@ -239,10 +267,9 @@ void main() {
       expect(attempts, [
         VpnCoreEngine.aetherMasque,
         VpnCoreEngine.aetherWireGuard,
-        VpnCoreEngine.tor,
       ]);
-      expect(outcome.engine, VpnCoreEngine.tor);
-      expect(outcome.latencyMs, 310);
+      expect(outcome.engine, VpnCoreEngine.aetherWireGuard);
+      expect(outcome.latencyMs, 120);
     });
 
     test('stops fallback immediately when user cancels in flight', () async {
@@ -252,7 +279,6 @@ void main() {
       await expectLater(
         orchestrator.connectWithFallback(
           androidSdkInt: 35,
-          hasPsiphonCredentials: true,
           smartRouteEnabled: true,
           geoipIrRulePath: '/rules/geoip-ir.srs',
           geositeIrRulePath: '/rules/geosite-ir.srs',

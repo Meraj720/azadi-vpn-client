@@ -126,9 +126,6 @@ object VpnSessionCoordinator {
         activeService?.teardownAndStop(emitIdleEvent = false)
     }
 
-    fun hasPsiphonCredentials(context: Context): Boolean =
-        ensureCoreManager(context).hasPsiphonCredentials()
-
     fun startPipeline(
         context: Context,
         payload: CoreStartPayload,
@@ -140,7 +137,7 @@ object VpnSessionCoordinator {
         activeService?.teardownAndStop(emitIdleEvent = false)
         manager.stopActiveProcess()
 
-        val measuredLatency = if (payload.engineKey == "emergency_nodes") {
+        val measuredLatency = if (payload.engineKey == "emergency_nodes" || payload.engineKey == "global_reality") {
             1
         } else {
             manager.startCore(
@@ -270,8 +267,7 @@ object VpnSessionCoordinator {
         return when (engineKey) {
             "aether_masque" -> "Aether MASQUE"
             "aether_wg" -> "Aether WireGuard"
-            "psiphon" -> "Psiphon"
-            "tor" -> "Tor (Lyrebird)"
+            "global_reality" -> "VLESS + Reality"
             "emergency_nodes" -> "Emergency Rescue"
             else -> engineKey
         }

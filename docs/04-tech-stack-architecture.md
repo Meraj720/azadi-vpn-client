@@ -16,7 +16,7 @@
 | **State Management** | **Riverpod** | Compile-safe, testable, deterministic 4-state VPN machine (`IDLE`, `CONNECTING`, `CONNECTED`, `ERROR`) |
 | **TUN & Routing Gateway Core** | **`sing-box` (Go) — `libbox.aar` on Android (+ `hev-socks5-tunnel` lightweight fallback) & `sing-box` \+ `Wintun` on Windows** | System-wide TUN capture, zero-leak DNS, Smart Route (`geoip-ir` / `geosite-ir`), TLS Fragmentation, Stage 1 Emergency Rescue `VLESS/Trojan` configs, and zero-rewrite Stage 2 dedicated servers (`VLESS + Reality` & `Hysteria2`) |
 | **Stage 1 Primary Free Core** | **`Aether` (v2.4.0+)** | High-resilience free public-network core supporting `MASQUE` (HTTP/3 QUIC & HTTP/2 TCP — default), `WireGuard`, `WARP-in-MASQUE`, `MASQUE-in-MASQUE`, and smart gateway scanning |
-| **Stage 1 Anti-Censorship Fallbacks** | **`Psiphon` (`psiphon-tunnel-core`) \+ `Tor` (`Lyrebird`: `obfs4`, `Snowflake`, `WebTunnel`)** | Multi-layer fallback chain invoked automatically when primary `Aether` routes are blocked |
+| **Stage 1 Global / Rescue Core** | **`sing-box` Direct `VLESS + XTLS-Vision + Reality` (`global_nodes`) & Signed `emergency_nodes`** | Zero-hardcoded anti-sanction & AI access path (delivered via Ed25519-signed `remote-config.json`), invoked for Global mode and emergency rescue |
 | **Android Platform Layer** | **Kotlin (`VpnService`) \+ Google Play `in_app_update` API** | Native `VpnService` foreground service, strict `play` vs `direct` build flavor separation |
 | **Windows Platform Layer** | **Elevated Windows Service (`AzadiVpnService.exe`) \+ `Wintun` \+ `tray_manager`** | Runs privileged TUN adapter in background without daily UAC prompts; auto-switches 8 dark/light tray icons (`assets/tray/`) |
 | **Admin Remote Control Plane & Web Host** | **Cloudflare Pages (Free) on `azadivpn.me` \+ Local Offline Graphical Admin Tool** | Zero server cost, near-zero attack surface (no PHP/MySQL server to hack), handles massive traffic & DDoS free, and keeps the Ed25519 private signing key 100% offline on the founder's machine |
@@ -30,9 +30,8 @@ Inspired by proven multi-core censorship-circumvention architectures (`8vpn` / `
 
 ```
 Device Apps -> OS TUN (Android VpnService / Windows Wintun) -> sing-box (DNS + Smart Route + TLS Frag)
-    ├── Stage 1 Normal Path:       -> Local SOCKS5 -> Aether 2.4.0 (MASQUE H3/H2 -> WireGuard) -> Open Internet
-    ├── Stage 1 Fallback 1:        -> Local SOCKS5 -> Aether -> Psiphon / Psiphon Direct (CDN Fronting) -> Open Internet
-    ├── Stage 1 Fallback 2:        -> Local SOCKS5 -> Tor + Lyrebird (obfs4 / Snowflake / WebTunnel) -> Open Internet
+    ├── Stage 1 Turbo Path:        -> Local SOCKS5 -> Aether 2.4.0 (MASQUE H3/H2 -> WireGuard) -> Open Internet
+    ├── Stage 1 Global Path:       -> sing-box Direct -> VLESS + XTLS-Vision + Reality (from signed remote config) -> Open Internet
     ├── Stage 1 Iran-Access Rescue:-> sing-box Direct -> Admin Emergency Rescue Nodes (VLESS/Trojan/CDN) -> Open Internet
     └── Stage 2 Commercial Path:   -> sing-box Direct -> Dedicated Azadi VPN Servers (VLESS+Reality / Hysteria2) -> Open Internet
 ```
@@ -40,7 +39,7 @@ Device Apps -> OS TUN (Android VpnService / Windows Wintun) -> sing-box (DNS + S
 ## **2.1 Automatic Orchestration & Fallback Rules**
 
 3. 1\. User taps the **Squircle** Connect button \-\> State moves `IDLE` \-\> `CONNECTING`.  
-4. 2\. `VpnController` follows the admin-configurable `engine_priority` list (default: `aether_masque` \-\> `aether_wg` \-\> `psiphon` \-\> `tor` \-\> `emergency_nodes`).  
+4. 2\. `VpnController` follows the admin-configurable `engine_priority` list (default: `aether_masque` \-\> `aether_wg` \-\> `emergency_nodes`) for Turbo, or signed `global_nodes` (`global_reality`) directly in Global mode.  
 5. 3\. Each transport runs a fast connectivity probe (HTTPS 204 check within 6–8 seconds). If a transport fails or times out, the orchestrator advances automatically to the next transport without exposing technical jargon or requiring manual mode switching.  
 6. 4\. On verified connectivity \-\> `CONNECTED` (updates tray/notification, starts `tabular-nums` timer, triggers silent post-VPN `remote-config.json` refresh if initial fetch was blocked).  
 7. **5\. Android TUN Fallback:** If `libbox.aar` ever fails to initialize on an edge-case Android device, fall back cleanly to `hev-socks5-tunnel` for Stage 1 SOCKS5 routes.
@@ -81,7 +80,7 @@ Azadi VPN Project/
   * `play`: Published as `.aab` (`arm64-v8a`, `armeabi-v7a`). Uses Google Play **In-App Updates API** (`Flexible` optional / `Immediate` forced). ZERO `REQUEST_INSTALL_PACKAGES` permission.  
   * `direct`: Optional standalone `.apk` for GitHub / `azadivpn.me`.  
 * **Foreground Service & Consent:** `AzadiVpnService` (`VpnService`, `foregroundServiceType="specialUse"`), prominent bilingual privacy/VPN disclosure before `VpnService.prepare()`, deterministic cleanup on `onRevoke()`/`onDestroy()`.  
-* **Mandatory Self-Exclusion & Loop Prevention:** `AzadiVpnService` MUST call `VpnService.Builder.addDisallowedApplication("me.azadivpn.app")` so the core's own outbound sockets (Aether/sing-box/Psiphon/Tor) never loop back into the TUN interface.  
+* **Mandatory Self-Exclusion & Loop Prevention:** `AzadiVpnService` MUST call `VpnService.Builder.addDisallowedApplication("me.azadivpn.app")` so the core's own outbound sockets (Aether / `sing-box` / Global VLESS+Reality) never loop back into the TUN interface.  
 * **Network Resilience & Audio Focus:** Support IPv4/IPv6 dual-stack with smart MTU tuning and automatic reconnect on Wi-Fi \<-\> Mobile Data handoff. Play UI/status audio (`assets/azadi-sound-studio.html`) via `SoundPool` with `AUDIOFOCUS_NONE` so user music/podcasts are never interrupted. For `direct` flavor releases, publish split per-ABI APKs (`arm64-v8a`, `armeabi-v7a`) plus a `universal` APK alongside the Google Play `.aab`.
 
 ## **4.2 Windows (`app/windows/`)**
@@ -116,13 +115,12 @@ The founder uses the **Local Graphical Admin Tool** offline on their computer to
   },
   "feature_flags": {
     "smart_route_enabled": true,
-    "tor_fallback_enabled": true,
-    "psiphon_fallback_enabled": true,
     "emergency_rescue_enabled": false
   },
   "vpn_routing": {
-    "engine_priority": ["aether_masque", "aether_wg", "psiphon", "tor", "emergency_nodes"],
+    "engine_priority": ["aether_masque", "aether_wg", "emergency_nodes"],
     "clean_warp_endpoints": [],
+    "global_nodes": [],
     "emergency_nodes": []
   },
   "app_version": {

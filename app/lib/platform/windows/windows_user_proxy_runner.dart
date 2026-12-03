@@ -4,21 +4,27 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../../config/settings/app_settings.dart';
+import '../../core/constants/endpoint_constants.dart';
+import '../../core/vpn/geo_rules_updater_service.dart';
 import '../../core/vpn/singbox_config_builder.dart';
 import 'socks5_health_prober.dart';
+import 'windows_process_and_port_helper.dart';
 import 'windows_system_proxy_manager.dart';
 
-/// Launches and cleans up unprivileged Windows cores (`aether.exe`,
-/// `psiphon-tunnel-core.exe`, `lyrebird.exe`, and `sing-box.exe` in
-/// `System Proxy` or `Local Proxy` mixed-inbound mode) without requiring UAC.
+/// Launches and cleans up unprivileged Windows cores (`aether.exe` and
+/// `sing-box.exe` in `System Proxy` or `Local Proxy` mixed-inbound mode)
+/// without requiring UAC.
 class WindowsUserProxyRunner {
   WindowsUserProxyRunner({
     required this.proxyManager,
     this.onUnexpectedExit,
+    this.onDiagnosticLog,
   });
 
   final WindowsSystemProxyManager proxyManager;
   final void Function(String errorCode)? onUnexpectedExit;
+  final void Function(String message)? onDiagnosticLog;
 
   Process? _upstreamProcess;
   Process? _singboxProcess;
@@ -26,6 +32,7 @@ class WindowsUserProxyRunner {
   int _sessionEpoch = 0;
   String _preferMasqueVariant = 'quic';
   bool _systemProxyApplied = false;
+  int? _activeMixedPort;
 
   static String? resolveCoresDirPath() {
     final exeDir = File(Platform.resolvedExecutable).parent;
@@ -37,29 +44,10 @@ class WindowsUserProxyRunner {
     return null;
   }
 
-  static ({String geoipPath, String geositePath}) resolveRulesPaths() {
-    final exeDir = File(Platform.resolvedExecutable).parent;
-    final candidates = <String>[
-      '${exeDir.path}${Platform.pathSeparator}data${Platform.pathSeparator}rules',
-      '${exeDir.path}${Platform.pathSeparator}cores${Platform.pathSeparator}rules',
-    ];
-    for (final dirPath in candidates) {
-      final geoip = File('$dirPath${Platform.pathSeparator}geoip-ir.srs');
-      final geosite = File('$dirPath${Platform.pathSeparator}geosite-ir.srs');
-      if (geoip.existsSync() && geosite.existsSync()) {
-        return (geoipPath: geoip.path, geositePath: geosite.path);
-      }
-    }
-    return (geoipPath: '', geositePath: '');
-  }
+  bool get hasLiveProcesses => _singboxProcess != null;
 
-  static bool hasPsiphonBinary() {
-    final coresDir = resolveCoresDirPath();
-    if (coresDir == null) return false;
-    return File(
-      '$coresDir${Platform.pathSeparator}pt${Platform.pathSeparator}psiphon-tunnel-core.exe',
-    ).existsSync();
-  }
+  static Future<({String rulesDir, String geoipPath, String geositePath})>
+      resolveRulesPaths() => GeoRulesUpdaterService.resolveWindowsRules();
 
   Future<Directory> _runtimeDir() async {
     final supportDir = await getApplicationSupportDirectory();
@@ -72,19 +60,25 @@ class WindowsUserProxyRunner {
     return dir;
   }
 
-  Future<int?> startCandidate({
+  Future<
+      ({
+        int latencyMs,
+        int mixedPort,
+        int clashApiPort,
+        String? activeVariant,
+      })?> startCandidate({
     required VpnCoreEngine engine,
     required SingBoxInboundMode inboundMode,
     required String singboxConfigJson,
     required int socksPort,
     required int mixedPort,
-    required List<String> torBridges,
-    required String psiphonPropagationChannelId,
-    required String psiphonSponsorId,
+    required AppSettings settings,
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool Function() isCancelled,
+    void Function(String variant)? onMasqueVariantSucceeded,
     String? cleanWarpEndpoint,
+    bool forceGatewayRescan = false,
   }) async {
     await stopAll();
     _stopping = false;
@@ -100,15 +94,38 @@ class WindowsUserProxyRunner {
       throw StateError('Missing cores/sing-box.exe.');
     }
 
+    // Ensure no orphaned child processes from a prior crash still lock ports.
+    WindowsProcessAndPortHelper.terminateOrphanedCoresInDir(coresDir);
+
     final workDir = await _runtimeDir();
     int? verifiedLatencyMs;
+    String? succeededVariant;
+    var activeSocksPort = socksPort;
+    _preferMasqueVariant = settings.lastSuccessfulMasqueVariant;
 
-    if (engine != VpnCoreEngine.emergencyNodes) {
-      final hasMasqueIdentity = File(
-        '${workDir.path}${Platform.pathSeparator}aether-masque-masque.toml',
-      ).existsSync();
+    final isDirectSingBox = engine == VpnCoreEngine.emergencyNodes ||
+        engine == VpnCoreEngine.globalReality;
+
+    if (!isDirectSingBox) {
+      final effProto = settings.aetherProtocol;
+      final autoMasque = engine == VpnCoreEngine.aetherMasque &&
+          (effProto == AetherProtocol.masqueAuto ||
+              effProto == AetherProtocol.gool ||
+              effProto == AetherProtocol.mim);
+
       final List<String> variants;
-      if (engine == VpnCoreEngine.aetherMasque) {
+      if (autoMasque && effProto == AetherProtocol.gool) {
+        variants = _preferMasqueVariant == 'h2'
+            ? const <String>['h2', 'mim_h2', 'quic']
+            : const <String>['quic', 'h2', 'mim_h2'];
+      } else if (autoMasque && effProto == AetherProtocol.mim) {
+        variants = _preferMasqueVariant == 'h2'
+            ? const <String>['h2', 'quic']
+            : const <String>['quic', 'h2'];
+      } else if (autoMasque) {
+        final hasMasqueIdentity = File(
+          '${workDir.path}${Platform.pathSeparator}aether-masque.toml',
+        ).existsSync();
         variants = switch (_preferMasqueVariant) {
           'h2' => const <String>['h2', 'h2_frag', 'quic'],
           'h2_frag' when hasMasqueIdentity =>
@@ -116,6 +133,11 @@ class WindowsUserProxyRunner {
           'h2_frag' => const <String>['h2', 'h2_frag', 'quic'],
           _ => const <String>['quic', 'h2', 'h2_frag'],
         };
+      } else if (engine == VpnCoreEngine.aetherMasque &&
+          effProto == AetherProtocol.masqueH2) {
+        variants = const <String>['h2'];
+      } else if (engine == VpnCoreEngine.aetherMasque) {
+        variants = const <String>['quic'];
       } else {
         variants = const <String>['default'];
       }
@@ -125,27 +147,34 @@ class WindowsUserProxyRunner {
           await stopAll();
           return null;
         }
-        final launch = await _prepareUpstreamCommand(
+        activeSocksPort =
+            await WindowsProcessAndPortHelper.findAvailableLoopbackPort(
+          socksPort,
+        );
+        final launch = _prepareUpstreamCommand(
           engine: engine,
           coresDir: coresDir,
           workDir: workDir,
-          socksPort: socksPort,
-          torBridges: torBridges,
-          psiphonPropagationChannelId: psiphonPropagationChannelId,
-          psiphonSponsorId: psiphonSponsorId,
+          socksPort: activeSocksPort,
+          settings: settings,
           masqueVariant: variant,
           cleanWarpEndpoint: cleanWarpEndpoint,
+          forceGatewayRescan: forceGatewayRescan,
         );
         if (launch == null) {
           continue;
         }
 
-        final variantWaitMs = switch (variant) {
-          'quic' => 11000,
-          'h2' => 24000,
-          'h2_frag' => 26000,
-          _ => connectTimeoutMs.clamp(3000, 60000),
-        };
+        final variantWaitMs =
+            (effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
+                ? 34000
+                : (variant == 'h2_frag'
+                    ? 26000
+                    : (variant == 'h2'
+                        ? 22000
+                        : (effProto == AetherProtocol.wireguard
+                            ? 26000
+                            : 18000)));
 
         final proc = await Process.start(
           launch.exePath,
@@ -155,12 +184,15 @@ class WindowsUserProxyRunner {
           runInShell: false,
         );
         _upstreamProcess = proc;
-        _drainStreamsZeroLogs(proc);
+        final stderrTail = <String>[];
+        _captureStderrTailZeroDisk(proc, stderrTail);
 
         var upstreamExited = false;
+        int? upstreamExitCode;
         unawaited(
-          proc.exitCode.then((_) {
+          proc.exitCode.then((code) {
             upstreamExited = true;
+            upstreamExitCode = code;
             if (epoch == _sessionEpoch &&
                 !_stopping &&
                 _singboxProcess != null) {
@@ -170,19 +202,30 @@ class WindowsUserProxyRunner {
         );
 
         verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
-          socksPort: socksPort,
+          socksPort: activeSocksPort,
           timeoutMs: variantWaitMs,
           perAttemptTimeoutMs: probeTimeoutMs.clamp(4500, 6500),
           isProcessAlive: () => !upstreamExited,
           isCancelled: isCancelled,
         );
         if (verifiedLatencyMs != null && !isCancelled()) {
-          if (engine == VpnCoreEngine.aetherMasque) {
-            _preferMasqueVariant = variant;
+          succeededVariant = variant;
+          if (autoMasque) {
+            final normalizedHint = variant == 'mim_h2' ? 'h2' : variant;
+            _preferMasqueVariant = normalizedHint;
+            onMasqueVariantSucceeded?.call(normalizedHint);
           }
           break;
         }
         verifiedLatencyMs = null;
+        if (!isCancelled()) {
+          final summary = _summarizeSafeCmd(launch.exePath, launch.args);
+          final exitLabel = upstreamExited ? '${upstreamExitCode ?? -1}' : 'timeout(${variantWaitMs}ms)';
+          final lastErr = stderrTail.isNotEmpty ? stderrTail.last : 'no stderr output';
+          onDiagnosticLog?.call(
+            '${engine.displayName} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel | stderr=$lastErr',
+          );
+        }
         await stopAll();
         _stopping = false;
       }
@@ -193,14 +236,32 @@ class WindowsUserProxyRunner {
       }
     }
 
+    final usedPorts = <int>{
+      if (!isDirectSingBox) activeSocksPort,
+    };
+    final activeMixedPort =
+        await WindowsProcessAndPortHelper.findAvailableLoopbackPort(
+      mixedPort,
+      exclude: usedPorts,
+    );
+    usedPorts.add(activeMixedPort);
+    final activeClashPort =
+        await WindowsProcessAndPortHelper.findAvailableLoopbackPort(
+      EndpointConstants.clashApiPort,
+      exclude: usedPorts,
+    );
+    _activeMixedPort = activeMixedPort;
+
+    final patchedConfigJson = _patchSingBoxProxyConfig(
+      singboxConfigJson: singboxConfigJson,
+      socksPort: isDirectSingBox ? null : activeSocksPort,
+      mixedPort: activeMixedPort,
+      clashApiPort: activeClashPort,
+    );
+
     final cfgFile =
         File('${workDir.path}${Platform.pathSeparator}sing-box-proxy.json');
-    await cfgFile.writeAsString(singboxConfigJson, flush: true);
-
-    if (inboundMode == SingBoxInboundMode.systemProxy) {
-      await proxyManager.captureBackupIfNeeded();
-      _systemProxyApplied = true;
-    }
+    await cfgFile.writeAsString(patchedConfigJson, flush: true);
 
     final sbProc = await Process.start(
       singboxExe.path,
@@ -209,12 +270,15 @@ class WindowsUserProxyRunner {
       runInShell: false,
     );
     _singboxProcess = sbProc;
-    _drainStreamsZeroLogs(sbProc);
+    final sbStderrTail = <String>[];
+    _captureStderrTailZeroDisk(sbProc, sbStderrTail);
 
     var sbExited = false;
+    int? sbExitCode;
     unawaited(
-      sbProc.exitCode.then((_) {
+      sbProc.exitCode.then((code) {
         sbExited = true;
+        sbExitCode = code;
         if (epoch == _sessionEpoch && !_stopping) {
           unawaited(_handleChildDied(epoch));
         }
@@ -222,36 +286,100 @@ class WindowsUserProxyRunner {
     );
 
     final mixedReady = await Socks5HealthProber.waitForTcpPort(
-      port: mixedPort,
+      port: activeMixedPort,
       hostTimeoutMs: 5000,
       isProcessAlive: () => !sbExited,
       isCancelled: isCancelled,
     );
     if (!mixedReady || isCancelled()) {
+      if (!isCancelled()) {
+        final exitLabel = sbExited ? '${sbExitCode ?? -1}' : 'timeout(5000ms)';
+        final lastErr = sbStderrTail.isNotEmpty ? sbStderrTail.last : 'no stderr output';
+        onDiagnosticLog?.call(
+          'sing-box mixed inbound failed | cmd=[sing-box.exe run] | exitCode=$exitLabel | stderr=$lastErr',
+        );
+      }
       await stopAll();
       return null;
     }
 
-    if (inboundMode == SingBoxInboundMode.systemProxy) {
-      // Ensure browsers pick up 127.0.0.1:<mixedPort> immediately.
-      await proxyManager.applySystemProxy(port: mixedPort);
-    }
-
-    // Verify end-to-end sing-box mixed inbound -> upstream tunnel HTTPS 204.
+    // Tunnel-Ready Gate: strictly verify end-to-end sing-box mixed inbound ->
+    // upstream tunnel HTTPS 204 BEFORE touching Windows WinINET System Proxy.
     final e2eLatency = await Socks5HealthProber.waitForSocks5Ready(
-      socksPort: mixedPort,
-      timeoutMs: engine == VpnCoreEngine.emergencyNodes ? probeTimeoutMs : 10000,
+      socksPort: activeMixedPort,
+      timeoutMs: isDirectSingBox ? probeTimeoutMs : 10000,
       perAttemptTimeoutMs: 6000,
       isProcessAlive: () => !sbExited,
       isCancelled: isCancelled,
     );
     if (e2eLatency == null || isCancelled()) {
+      if (!isCancelled()) {
+        final exitLabel = sbExited ? '${sbExitCode ?? -1}' : 'probe-timeout';
+        final lastErr = sbStderrTail.isNotEmpty ? sbStderrTail.last : 'no stderr output';
+        onDiagnosticLog?.call(
+          'sing-box mixed end-to-end 204 gate failed | cmd=[sing-box.exe run] | exitCode=$exitLabel | stderr=$lastErr',
+        );
+      }
       await stopAll();
       return null;
     }
-    verifiedLatencyMs ??= e2eLatency;
 
-    return verifiedLatencyMs;
+    if (inboundMode == SingBoxInboundMode.systemProxy) {
+      await proxyManager.captureBackupIfNeeded();
+      _systemProxyApplied = true;
+      await proxyManager.applySystemProxy(port: activeMixedPort);
+      unawaited(
+        Process.run('ipconfig', const <String>['/flushdns'], runInShell: false)
+            .catchError((Object _) => ProcessResult(0, 0, '', '')),
+      );
+    }
+
+    verifiedLatencyMs ??= e2eLatency;
+    return (
+      latencyMs: verifiedLatencyMs,
+      mixedPort: activeMixedPort,
+      clashApiPort: activeClashPort,
+      activeVariant: succeededVariant,
+    );
+  }
+
+  String _patchSingBoxProxyConfig({
+    required String singboxConfigJson,
+    required int? socksPort,
+    required int mixedPort,
+    required int clashApiPort,
+  }) {
+    final decoded = jsonDecode(singboxConfigJson) as Map<String, Object?>;
+    final inbounds = decoded['inbounds'] as List<Object?>?;
+    if (inbounds != null && inbounds.isNotEmpty) {
+      final firstIn = inbounds.first;
+      if (firstIn is Map<String, Object?>) {
+        firstIn['listen_port'] = mixedPort;
+        // WindowsSystemProxyManager is the sole atomic authority for WinINET so
+        // sing-box never hijacks system proxy prior to Tunnel-Ready Gate pass.
+        firstIn['set_system_proxy'] = false;
+      }
+    }
+    if (socksPort != null) {
+      final outbounds = decoded['outbounds'] as List<Object?>?;
+      if (outbounds != null) {
+        for (final ob in outbounds) {
+          if (ob is Map<String, Object?> &&
+              ob['tag'] == 'proxy' &&
+              ob['type'] == 'socks') {
+            ob['server_port'] = socksPort;
+          }
+        }
+      }
+    }
+    final experimental = decoded['experimental'];
+    if (experimental is Map<String, Object?>) {
+      final clashApi = experimental['clash_api'];
+      if (clashApi is Map<String, Object?>) {
+        clashApi['external_controller'] = '127.0.0.1:$clashApiPort';
+      }
+    }
+    return const JsonEncoder.withIndent('  ').convert(decoded);
   }
 
   Future<void> _handleChildDied(int epoch) async {
@@ -263,6 +391,8 @@ class WindowsUserProxyRunner {
   Future<void> stopAll() async {
     _stopping = true;
     ++_sessionEpoch;
+    final mixedPort = _activeMixedPort;
+    _activeMixedPort = null;
     final sb = _singboxProcess;
     _singboxProcess = null;
     final up = _upstreamProcess;
@@ -270,9 +400,16 @@ class WindowsUserProxyRunner {
     await _terminateProcessGracefully(sb);
     await _terminateProcessGracefully(up);
 
-    if (_systemProxyApplied) {
+    final coresDir = resolveCoresDirPath();
+    if (coresDir != null) {
+      WindowsProcessAndPortHelper.terminateOrphanedCoresInDir(coresDir);
+    }
+
+    if (_systemProxyApplied || mixedPort != null) {
       _systemProxyApplied = false;
-      await proxyManager.restoreBackupIfPresent();
+      await proxyManager.clearStaleAzadiProxyIfMatching(
+        port: mixedPort ?? EndpointConstants.windowsMixedProxyPort,
+      );
     } else {
       proxyManager.notifySystemProxyChanged();
     }
@@ -292,172 +429,169 @@ class WindowsUserProxyRunner {
     }
   }
 
-  Future<({String exePath, List<String> args, Map<String, String> env})?>
+  ({String exePath, List<String> args, Map<String, String> env})?
       _prepareUpstreamCommand({
     required VpnCoreEngine engine,
     required String coresDir,
     required Directory workDir,
     required int socksPort,
-    required List<String> torBridges,
-    required String psiphonPropagationChannelId,
-    required String psiphonSponsorId,
+    required AppSettings settings,
     String masqueVariant = 'quic',
     String? cleanWarpEndpoint,
-  }) async {
+    bool forceGatewayRescan = false,
+  }) {
+    if (engine == VpnCoreEngine.emergencyNodes ||
+        engine == VpnCoreEngine.globalReality) {
+      return null;
+    }
+
     final aetherExe = '$coresDir${Platform.pathSeparator}aether.exe';
-    final ptDir = '$coresDir${Platform.pathSeparator}pt';
-    final lyrebirdExe = '$ptDir${Platform.pathSeparator}lyrebird.exe';
-    final psiphonExe = '$ptDir${Platform.pathSeparator}psiphon-tunnel-core.exe';
+    if (!File(aetherExe).existsSync()) return null;
+
     final safeCleanEp = (cleanWarpEndpoint != null &&
             cleanWarpEndpoint.trim().isNotEmpty &&
             !RegExp(r'\s').hasMatch(cleanWarpEndpoint))
         ? cleanWarpEndpoint.trim()
         : null;
+    final exitCountry = AzadiCountries.normalizeCode(settings.exitCountryCode);
+    final upstreamUrl =
+        VpnOptionValidators.sanitizeUpstreamProxyUrl(settings.upstreamProxyUrl);
 
-    switch (engine) {
-      case VpnCoreEngine.aetherMasque:
-        if (!File(aetherExe).existsSync()) return null;
-        final useH2 = masqueVariant != 'quic';
-        final useFragment = masqueVariant == 'h2_frag';
-        return (
-          exePath: aetherExe,
-          args: <String>[
-            '--masque',
-            if (useH2) ...<String>[
-              '--h2',
-              if (useFragment) '--fragment',
-            ],
-            if (safeCleanEp != null) ...<String>[
-              useH2 ? '--h2-peer' : '--peer',
-              safeCleanEp,
-            ],
-            '-4',
-            '--turbo',
-            '--noize',
-            useH2 ? 'gfw' : 'firewall',
-            '--startup-secs',
-            useH2 ? '17' : '9',
-            '--bind',
-            '127.0.0.1:$socksPort',
-            '--config',
-            '${workDir.path}${Platform.pathSeparator}aether-masque.toml',
-            useFragment ? '--no-quick-reconnect' : '--quick-reconnect',
-            '--validate-secs',
-            useH2 ? '8' : '7',
-          ],
-          env: const <String, String>{},
-        );
+    var effProto = engine == VpnCoreEngine.aetherWireGuard
+        ? AetherProtocol.wireguard
+        : (masqueVariant == 'mim_h2'
+            ? AetherProtocol.mim
+            : settings.aetherProtocol);
 
-      case VpnCoreEngine.aetherWireGuard:
-        if (!File(aetherExe).existsSync()) return null;
-        return (
-          exePath: aetherExe,
-          args: <String>[
-            '--wg',
-            if (safeCleanEp != null) ...<String>['--peer', safeCleanEp],
-            '-4',
-            '--turbo',
-            '--noize',
-            'balanced',
-            '--bind',
-            '127.0.0.1:$socksPort',
-            '--config',
-            '${workDir.path}${Platform.pathSeparator}aether-wg.toml',
-            '--quick-reconnect',
-            '--validate-secs',
-            '8',
-          ],
-          env: const <String, String>{},
-        );
+    final useH2 =
+        masqueVariant != 'quic' || effProto == AetherProtocol.masqueH2;
+    final useFragment =
+        settings.tlsFragmentEnabled || masqueVariant == 'h2_frag';
+    final fragSize = VpnOptionValidators.sanitizeFragmentSpec(
+      settings.tlsFragmentSize,
+      fallback: '8-16',
+    );
+    final fragDelay = VpnOptionValidators.sanitizeFragmentSpec(
+      settings.tlsFragmentDelay,
+      fallback: '2-10',
+    );
+    final effNoise =
+        (masqueVariant == 'h2_frag' && settings.dpiNoise == DpiNoiseProfile.firewall)
+            ? 'gfw'
+            : settings.dpiNoise.cliValue;
+    final ipFlag = switch (settings.ipPreference) {
+      AetherIpPreference.v4 => '-4',
+      AetherIpPreference.both => '--dual',
+      AetherIpPreference.v6 => '-6',
+    };
 
-      case VpnCoreEngine.tor:
-        if (!File(aetherExe).existsSync() || !File(lyrebirdExe).existsSync()) {
-          return null;
-        }
-        final torDir =
-            Directory('${workDir.path}${Platform.pathSeparator}tor-state')
-              ..createSync(recursive: true);
-        final bridgeFile =
-            File('${workDir.path}${Platform.pathSeparator}tor-bridges.txt');
-        await bridgeFile.writeAsString(torBridges.join('\n'), flush: true);
-        final ptSpec = <String>[
-          'obfs4=$lyrebirdExe',
-          'snowflake=$lyrebirdExe',
-          'webtunnel=$lyrebirdExe',
-          'meek_lite=$lyrebirdExe',
-        ].join(';');
-        return (
-          exePath: aetherExe,
-          args: <String>[
-            '--tor-only',
-            '--bind',
-            '127.0.0.1:$socksPort',
-            '--tor-dir',
-            torDir.path,
-            '--tor-bridge-file',
-            bridgeFile.path,
-          ],
-          env: <String, String>{
-            'AETHER_TOR_PT': ptSpec,
-            'AETHER_TOR_PT_DIR': ptDir,
-            'AETHER_TOR_BRIDGES': 'auto',
-            'AETHER_TOR_STALL_SECS': '18',
-            'AETHER_TOR_DIRECT_SECS': '30',
-          },
-        );
+    final protoArgs = switch (effProto) {
+      AetherProtocol.wireguard => const <String>['--wg'],
+      AetherProtocol.gool => <String>['--gool', if (useH2) '--h2'],
+      AetherProtocol.mim => <String>['--mim', if (useH2) '--h2'],
+      AetherProtocol.masqueH3 => const <String>['--masque', '--h3'],
+      AetherProtocol.masqueAuto || AetherProtocol.masqueH2 => <String>[
+          '--masque',
+          if (useH2) '--h2',
+        ],
+    };
 
-      case VpnCoreEngine.psiphon:
-        if (!File(psiphonExe).existsSync() ||
-            psiphonPropagationChannelId.isEmpty ||
-            psiphonSponsorId.isEmpty) {
-          return null;
-        }
-        final psiphonDir =
-            Directory('${workDir.path}${Platform.pathSeparator}psiphon-state')
-              ..createSync(recursive: true);
-        final cfgFile =
-            File('${workDir.path}${Platform.pathSeparator}psiphon-config.json');
-        final encodedUrl = base64Encode(
-          utf8.encode(
-            'https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed',
-          ),
-        );
-        final payload = const JsonEncoder.withIndent('  ').convert(
-          <String, Object?>{
-            'PropagationChannelId': psiphonPropagationChannelId,
-            'SponsorId': psiphonSponsorId,
-            'ClientPlatform': 'Windows_azadi',
-            'ClientVersion': '1',
-            'DataRootDirectory': psiphonDir.path,
-            'LocalSocksProxyPort': socksPort,
-            'DisableLocalHTTPProxy': true,
-            'EmitDiagnosticNotices': false,
-            'EmitBytesTransferred': false,
-            'RemoteServerListURLs': <Map<String, Object?>>[
-              <String, Object?>{'URL': encodedUrl},
-            ],
-          },
-        );
-        await cfgFile.writeAsString(payload, flush: true);
-        return (
-          exePath: psiphonExe,
-          args: <String>[
-            '-config',
-            cfgFile.path,
-            '-dataRootDirectory',
-            psiphonDir.path,
-          ],
-          env: const <String, String>{},
-        );
+    final scanArgs = settings.aetherScanMode == AetherScanMode.turbo
+        ? const <String>['--turbo']
+        : <String>['--scan', settings.aetherScanMode.cliValue];
 
-      case VpnCoreEngine.emergencyNodes:
-        return null;
-    }
+    final chainArgs = <String>['--bind', '127.0.0.1:$socksPort'];
+    final exitIsAether = settings.routeMode == AzadiRouteMode.autoDirect;
+    final effExitCountry = exitCountry != 'auto'
+        ? exitCountry
+        : ((effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
+            ? AzadiCountries.nonIranSpec
+            : 'auto');
+    final cfgTag = (effProto == AetherProtocol.masqueAuto ||
+            effProto == AetherProtocol.masqueH3 ||
+            effProto == AetherProtocol.masqueH2)
+        ? 'masque'
+        : effProto.storageKey;
+
+    return (
+      exePath: aetherExe,
+      args: <String>[
+        ...protoArgs,
+        ipFlag,
+        ...scanArgs,
+        '--noize',
+        effNoise,
+        if (effProto != AetherProtocol.wireguard) ...<String>[
+          '--startup-secs',
+          useH2 ? '14' : '9',
+        ],
+        if (useFragment) ...<String>[
+          '--fragment',
+          '--fragment-size',
+          fragSize,
+          '--fragment-delay',
+          fragDelay,
+        ],
+        if (settings.echEnabled) ...<String>['--ech', 'auto', '--enable-ech-grease'],
+        if (safeCleanEp != null) ...<String>[
+          useH2 ? '--h2-peer' : '--peer',
+          safeCleanEp,
+        ],
+        ...chainArgs,
+        if (exitIsAether && effExitCountry != 'auto') ...<String>[
+          '--exit-loc',
+          effExitCountry,
+        ],
+        if (upstreamUrl.isNotEmpty) ...<String>['--upstream', upstreamUrl],
+        '--config',
+        '${workDir.path}${Platform.pathSeparator}aether-$cfgTag.toml',
+        (forceGatewayRescan || masqueVariant == 'h2_frag')
+            ? '--no-quick-reconnect'
+            : '--quick-reconnect',
+        '--validate-secs',
+        useH2 ? '6' : '7',
+      ],
+      env: const <String, String>{},
+    );
   }
 
-  void _drainStreamsZeroLogs(Process proc) {
-    // Discard core stdout/stderr in-place per strict zero-logs policy.
+  String _summarizeSafeCmd(String exePath, List<String> args) {
+    final exeName = exePath.split(Platform.pathSeparator).last;
+    final out = <String>[exeName];
+    for (var i = 0; i < args.length; i++) {
+      final token = args[i];
+      if (i > 0 &&
+          (args[i - 1] == '--config' ||
+              args[i - 1] == '--psiphon-dir' ||
+              args[i - 1] == '--psiphon-bin')) {
+        out.add(token.split(Platform.pathSeparator).last);
+      } else if (i > 0 && args[i - 1] == '--upstream') {
+        out.add('<upstream>');
+      } else {
+        out.add(token);
+      }
+    }
+    return out.join(' ');
+  }
+
+  void _captureStderrTailZeroDisk(Process proc, List<String> tailBuffer) {
+    // Discard stdout and keep only an ephemeral 8-line in-memory tail of
+    // stderr so failures expose exact exit diagnostics without logging to disk.
     proc.stdout.drain<void>().catchError((Object _) {});
-    proc.stderr.drain<void>().catchError((Object _) {});
+    proc.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .listen(
+      (line) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) return;
+        tailBuffer.add(trimmed.length > 220 ? trimmed.substring(trimmed.length - 220) : trimmed);
+        if (tailBuffer.length > 8) {
+          tailBuffer.removeAt(0);
+        }
+      },
+      onError: (Object _) {},
+      cancelOnError: true,
+    );
   }
 }

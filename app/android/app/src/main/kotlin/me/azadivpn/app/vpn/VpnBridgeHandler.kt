@@ -127,12 +127,6 @@ class VpnBridgeHandler(private val activity: Activity) {
                 )
             }
 
-            "hasPsiphonCredentials" -> {
-                result.success(
-                    VpnSessionCoordinator.hasPsiphonCredentials(activity.applicationContext),
-                )
-            }
-
             "getBuildFlavorInfo" -> {
                 result.success(
                     hashMapOf<String, Any?>(

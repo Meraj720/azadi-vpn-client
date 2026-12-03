@@ -133,15 +133,11 @@ class RemoteOfficialLinks {
 class RemoteFeatureFlags {
   const RemoteFeatureFlags({
     this.smartRouteEnabled = true,
-    this.torFallbackEnabled = true,
-    this.psiphonFallbackEnabled = true,
     this.emergencyRescueEnabled = false,
     this.customConfigsEnabled = false,
   });
 
   final bool smartRouteEnabled;
-  final bool torFallbackEnabled;
-  final bool psiphonFallbackEnabled;
   final bool emergencyRescueEnabled;
   final bool customConfigsEnabled;
 
@@ -149,8 +145,6 @@ class RemoteFeatureFlags {
     if (raw is! Map) return const RemoteFeatureFlags();
     return RemoteFeatureFlags(
       smartRouteEnabled: raw['smart_route_enabled'] != false,
-      torFallbackEnabled: raw['tor_fallback_enabled'] != false,
-      psiphonFallbackEnabled: raw['psiphon_fallback_enabled'] != false,
       emergencyRescueEnabled: raw['emergency_rescue_enabled'] == true,
       customConfigsEnabled: raw['custom_configs_enabled'] == true,
     );
@@ -158,8 +152,6 @@ class RemoteFeatureFlags {
 
   Map<String, Object?> toJson() => <String, Object?>{
         'smart_route_enabled': smartRouteEnabled,
-        'tor_fallback_enabled': torFallbackEnabled,
-        'psiphon_fallback_enabled': psiphonFallbackEnabled,
         'emergency_rescue_enabled': emergencyRescueEnabled,
         'custom_configs_enabled': customConfigsEnabled,
       };
@@ -170,11 +162,16 @@ class RemoteVpnRouting {
   const RemoteVpnRouting({
     this.enginePriority = EndpointConstants.defaultEnginePriority,
     this.cleanWarpEndpoints = const <String>[],
+    this.globalNodes = const <EmergencyRescueNode>[],
     this.emergencyNodes = const <EmergencyRescueNode>[],
   });
 
   final List<String> enginePriority;
   final List<String> cleanWarpEndpoints;
+
+  /// Dedicated Free Global (Anti-Sanction & AI) `VLESS + XTLS-Vision + Reality`
+  /// nodes signed by the offline Ed25519 key (zero hardcoded servers/secrets).
+  final List<EmergencyRescueNode> globalNodes;
   final List<EmergencyRescueNode> emergencyNodes;
 
   static const Set<String> _allowedEmergencyTypes = <String>{
@@ -187,6 +184,29 @@ class RemoteVpnRouting {
     'socks',
     'http',
   };
+
+  static List<EmergencyRescueNode> parseNodeList(
+    Object? rawList, {
+    Set<String> allowedTypes = _allowedEmergencyTypes,
+    String idPrefix = 'node',
+  }) {
+    if (rawList is! List) return const <EmergencyRescueNode>[];
+    final nodes = <EmergencyRescueNode>[];
+    var idx = 0;
+    for (final item in rawList) {
+      if (item is! Map) continue;
+      final map = Map<String, Object?>.from(item.cast<Object, Object?>());
+      final parsed = EmergencyRescueNode.tryParse(
+        map,
+        fallbackId: '$idPrefix-${++idx}',
+        allowedTypes: allowedTypes,
+      );
+      if (parsed != null) {
+        nodes.add(parsed);
+      }
+    }
+    return List<EmergencyRescueNode>.unmodifiable(nodes);
+  }
 
   factory RemoteVpnRouting.fromJson(Object? raw) {
     if (raw is! Map) return const RemoteVpnRouting();
@@ -212,45 +232,39 @@ class RemoteVpnRouting {
       }
     }
 
-    final nodes = <EmergencyRescueNode>[];
-    if (raw['emergency_nodes'] is List) {
-      var idx = 0;
-      for (final item in raw['emergency_nodes'] as List<Object?>) {
-        if (item is! Map) continue;
-        final map = Map<String, Object?>.from(item.cast<Object, Object?>());
-        final type = (map['type']?.toString() ?? '').toLowerCase();
-        final server = map['server']?.toString().trim() ?? '';
-        final port = (map['server_port'] as num?)?.toInt() ?? 0;
-        if (!_allowedEmergencyTypes.contains(type) ||
-            server.isEmpty ||
-            server.length > 255 ||
-            port < 1 ||
-            port > 65535) {
-          continue;
-        }
-        final id = map['id']?.toString().trim();
-        map.remove('id');
-        nodes.add(
-          EmergencyRescueNode(
-            id: (id != null && id.isNotEmpty) ? id : 'rescue-${++idx}',
-            outboundConfig: map,
-          ),
-        );
-      }
-    }
+    final globalNodes = parseNodeList(
+      raw['global_nodes'],
+      allowedTypes: const <String>{'vless'},
+      idPrefix: 'global',
+    );
+    final emergencyNodes = parseNodeList(
+      raw['emergency_nodes'],
+      allowedTypes: _allowedEmergencyTypes,
+      idPrefix: 'rescue',
+    );
 
     return RemoteVpnRouting(
       enginePriority: parsedPriority.isNotEmpty
           ? parsedPriority
           : EndpointConstants.defaultEnginePriority,
       cleanWarpEndpoints: cleanEndpoints,
-      emergencyNodes: nodes,
+      globalNodes: globalNodes,
+      emergencyNodes: emergencyNodes,
     );
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
         'engine_priority': enginePriority,
         'clean_warp_endpoints': cleanWarpEndpoints,
+        'global_nodes': globalNodes
+            .map(
+              (e) => <String, Object?>{
+                'id': e.id,
+                if (e.countryCode != null) 'country': e.countryCode,
+                ...e.outboundConfig,
+              },
+            )
+            .toList(growable: false),
         'emergency_nodes': emergencyNodes
             .map((e) => <String, Object?>{'id': e.id, ...e.outboundConfig})
             .toList(growable: false),

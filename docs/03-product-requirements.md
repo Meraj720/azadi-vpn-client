@@ -11,7 +11,7 @@
 
 | Release Phase | Core Objective | Network Engine | Monetization & Ecosystem |
 | :---- | :---- | :---- | :---- |
-| **Stage 1 — v1.0 (MVP Launch)** | Zero-server-cost, flagship free VPN client for Windows & Android | Automatic unified connection over free public networks (WARP/MASQUE \+ `sing-box` \+ Psiphon fallback) | Admin-controlled remote ad slots (Image Popup & Video Popup — off by default when no active campaign; optional Donate button linked via remote config); global admin announcements; optional/forced updates |
+| **Stage 1 — v1.0 (MVP Launch)** | Zero-server-cost, flagship free VPN client for Windows & Android | Automatic unified connection: **Turbo** (`Aether MASQUE / WG` \+ `sing-box`), **Global** (`sing-box VLESS + XTLS-Vision + Reality` via signed remote config), \+ Emergency Rescue nodes | Admin-controlled remote ad slots (Image Popup & Video Popup — off by default when no active campaign; optional Donate button linked via remote config); global admin announcements; optional/forced updates |
 | **Stage 1 — v1.1+ (Post-MVP)** | Power-user controls & deeper OS integration | Same core \+ refined diagnostics | Per-app Split Tunneling (Android & Windows), Windows WFP Kill Switch, optional BYO config/subscription import (QR / Clipboard) if later approved |
 | **Stage 2 — Commercial Expansion** | Tier-1 paid VPN service synced with `azadivpn.me` | Dedicated `sing-box` servers (`VLESS + Reality` & `Hysteria2`) | 5 GB/month free tier \+ 100% crypto subscriptions (NOWPayments / Plisio), user accounts & device management |
 
@@ -21,7 +21,7 @@
 * **No Mode Clutter:** Explicitly NO "Gaming Mode", NO manual two-mode toggle, and NO complex protocol selection required on the main screen.  
 * **Deterministic 4-State Connection Machine:**  
   1. `IDLE` (Disconnected) — Neutral slate icon & tray; ready for 1-tap connect.  
-  2. `CONNECTING` (including `RECONNECTING`) — Amber animated state; executes automatic connection & fallback chain (Primary WARP/MASQUE \-\> `sing-box` optimization \-\> Psiphon fallback) without exposing raw technical jargon.  
+  2. `CONNECTING` (including `RECONNECTING`) — Amber animated state; executes automatic connection & fallback chain (Primary WARP/MASQUE \-\> `sing-box` optimization \-\> Global `VLESS + Reality` / Emergency Rescue) without exposing raw technical jargon.  
   3. `CONNECTED` (Protected) — Persian Turquoise active icon & tray; displays clean session timer (`tabular-nums`), live status pill, and basic connection info.  
   4. `ERROR` — Crimson tactile shake & error tray; shows calm, actionable bilingual error message with instant retry.  
 * **Bilingual & Theme Support:** Instant switching between Persian (`IRANYekan`, RTL) and English (`Inter`, LTR), and Dark-First (`Midnight Lapis Navy`) vs. Light (`Joshaghan Marble`) themes.
@@ -30,7 +30,7 @@
 
 | Feature | v1.0 (MVP) | v1.1+ | Stage 2 | Implementation Notes |
 | :---- | :---- | :---- | :---- | :---- |
-| **1-Tap Auto VPN Connection (WARP/MASQUE \+ sing-box \+ Psiphon fallback)** | Required | Enhanced | \+ Dedicated | Fully automatic fallback chain; zero user config needed |
+| **1-Tap Auto VPN Connection (`Aether MASQUE` \+ `sing-box` \+ `Global VLESS Reality` / Rescue)** | Required | Enhanced | \+ Dedicated | Two clean Free modes (`Turbo` & `Global`) + automatic fallback chain; zero manual server hunting needed |
 | **Smart Route (Local / Iran Traffic Bypass)** | Required | Required | Required | Clean `sing-box` rule-set toggle (`geoip-ir` / `geosite-ir` \+ LAN direct); low risk, high daily value |
 | **Auto-Connect (Startup / Launch)** | Required | Required | Required | Windows startup \+ auto-connect option; Android launch auto-connect \+ deep link to OS Always-on VPN |
 | **Android Native Kill Switch Shortcut** | Required | Required | Required | Deep-link to Android OS native *Always-on VPN / Block connections without VPN* (zero hacks, Play-safe) |

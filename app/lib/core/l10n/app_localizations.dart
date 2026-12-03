@@ -218,6 +218,12 @@ abstract class AppLocalizations {
   /// **'Endpoint did not respond — tap to retry'**
   String get vpnErrorHandshakeTimeout;
 
+  /// No description provided for @vpnErrorGlobalNodeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Global node will be active soon — please switch to Turbo mode for now.'**
+  String get vpnErrorGlobalNodeUnavailable;
+
   /// No description provided for @vpnErrorCoreUnavailable.
   ///
   /// In en, this message translates to:
@@ -997,6 +1003,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quit Azadi VPN'**
   String get closeConfirmActionQuit;
+
+  /// No description provided for @routeModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Mode'**
+  String get routeModeLabel;
+
+  /// No description provided for @routeAutoDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Aether (Direct)'**
+  String get routeAutoDirect;
+
+  /// No description provided for @aetherProtocolLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Aether Protocol'**
+  String get aetherProtocolLabel;
+
+  /// No description provided for @protocolMasqueAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get protocolMasqueAuto;
+
+  /// No description provided for @protocolMasqueH3.
+  ///
+  /// In en, this message translates to:
+  /// **'MASQUE H3'**
+  String get protocolMasqueH3;
+
+  /// No description provided for @protocolMasqueH2.
+  ///
+  /// In en, this message translates to:
+  /// **'MASQUE H2'**
+  String get protocolMasqueH2;
+
+  /// No description provided for @protocolGool.
+  ///
+  /// In en, this message translates to:
+  /// **'Gool'**
+  String get protocolGool;
+
+  /// No description provided for @protocolMim.
+  ///
+  /// In en, this message translates to:
+  /// **'MiM'**
+  String get protocolMim;
+
+  /// No description provided for @protocolWireguard.
+  ///
+  /// In en, this message translates to:
+  /// **'WireGuard'**
+  String get protocolWireguard;
+
+  /// No description provided for @countrySelectorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit Location'**
+  String get countrySelectorLabel;
+
+  /// No description provided for @countryAutoSmart.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto / Smart'**
+  String get countryAutoSmart;
+
+  /// No description provided for @antiCensorshipSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced Anti-Censorship'**
+  String get antiCensorshipSectionTitle;
+
+  /// No description provided for @dpiNoiseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DPI Noise Profile'**
+  String get dpiNoiseTitle;
+
+  /// No description provided for @dpiNoiseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Packet padding & obfuscation level'**
+  String get dpiNoiseSubtitle;
+
+  /// No description provided for @scanProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway Scan Profile'**
+  String get scanProfileTitle;
+
+  /// No description provided for @scanProfileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turbo connects fastest; Thorough sweeps deeper'**
+  String get scanProfileSubtitle;
+
+  /// No description provided for @tlsFragmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS Fragmentation'**
+  String get tlsFragmentTitle;
+
+  /// No description provided for @tlsFragmentSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Split TLS ClientHello to bypass SNI resets'**
+  String get tlsFragmentSubtitle;
+
+  /// No description provided for @tlsFragmentSizeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Chunk Size (bytes)'**
+  String get tlsFragmentSizeLabel;
+
+  /// No description provided for @tlsFragmentDelayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay (ms)'**
+  String get tlsFragmentDelayLabel;
+
+  /// No description provided for @echTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted Client Hello (ECH)'**
+  String get echTitle;
+
+  /// No description provided for @echSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt SNI via --ech auto & ECH GREASE'**
+  String get echSubtitle;
+
+  /// No description provided for @ipPriorityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'IP Family Priority'**
+  String get ipPriorityTitle;
+
+  /// No description provided for @ipPrioritySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv4 Only (-4), Dual-Stack, or IPv6 Only (-6)'**
+  String get ipPrioritySubtitle;
+
+  /// No description provided for @customMtuTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom TUN MTU'**
+  String get customMtuTitle;
+
+  /// No description provided for @customMtuSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wintun interface packet size (1200–1500)'**
+  String get customMtuSubtitle;
+
+  /// No description provided for @upstreamProxyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upstream Chain Proxy'**
+  String get upstreamProxyTitle;
+
+  /// No description provided for @upstreamProxyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional socks5://127.0.0.1:1080 or http://...'**
+  String get upstreamProxyHint;
+
+  /// No description provided for @rescanGatewayTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan Gateway'**
+  String get rescanGatewayTooltip;
+
+  /// No description provided for @rescanGatewayProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescanning Gateway...'**
+  String get rescanGatewayProgress;
+
+  /// No description provided for @smartReconnectStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting Tunnel...'**
+  String get smartReconnectStatus;
+
+  /// No description provided for @freePlanSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Free Plan'**
+  String get freePlanSectionTitle;
+
+  /// No description provided for @freePlanTurboTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turbo (Anti-Filter)'**
+  String get freePlanTurboTitle;
+
+  /// No description provided for @homePlanTurboTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turbo — Anti-Filter'**
+  String get homePlanTurboTitle;
+
+  /// No description provided for @freePlanTurboBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'FASTEST'**
+  String get freePlanTurboBadge;
+
+  /// No description provided for @freePlanTurboSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).'**
+  String get freePlanTurboSubtitle;
+
+  /// No description provided for @freePlanGlobalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Global (Anti-Sanction & AI)'**
+  String get freePlanGlobalTitle;
+
+  /// No description provided for @homePlanGlobalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Global — Anti-Sanction'**
+  String get homePlanGlobalTitle;
+
+  /// No description provided for @freePlanGlobalBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'AI READY'**
+  String get freePlanGlobalBadge;
+
+  /// No description provided for @freePlanGlobalSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.'**
+  String get freePlanGlobalSubtitle;
+
+  /// No description provided for @proLocationsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro Locations'**
+  String get proLocationsSectionTitle;
+
+  /// No description provided for @proComingSoonBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming Soon'**
+  String get proComingSoonBadge;
+
+  /// No description provided for @proBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro'**
+  String get proBadge;
+
+  /// No description provided for @proLocationsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual country selection, clean dedicated IP, maximum speed, and ad-free experience are coming in the Pro plan.'**
+  String get proLocationsSubtitle;
+
+  /// No description provided for @proComingSoonNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{country} (Pro) is coming soon — your active Free connection remains untouched.'**
+  String proComingSoonNotice(String country);
 }
 
 class _AppLocalizationsDelegate

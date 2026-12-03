@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
+import '../../core/remote_config/global_node_loader.dart';
 import '../../core/remote_config/remote_config_models.dart';
 import '../../core/vpn/core_orchestrator.dart';
+import '../../core/vpn/singbox_config_builder.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
 import 'android_vpn_bridge.dart';
@@ -86,21 +88,40 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
     await _bridge.requestPostNotificationsIfNeeded();
 
     final sdkInt = await _bridge.getAndroidSdkInt();
-    final hasPsiphonCreds = await _bridge.hasPsiphonCredentials();
     final rules = await _bridge.prepareRuleSets();
+    final remoteConfig = _readRemoteConfig();
     final routing = EffectiveRemoteRouting.resolve(
       settings: settings,
-      remoteConfig: _readRemoteConfig(),
+      remoteConfig: remoteConfig,
     );
+
+    final isGlobalRealityMode =
+        settings.routeMode == AzadiRouteMode.globalReality &&
+            !settings.preferredRelayId.startsWith('emergency:');
+    var resolvedPriority = routing.priorityKeys;
+    var resolvedGlobalNodes = const <EmergencyRescueNode>[];
+    if (isGlobalRealityMode) {
+      resolvedGlobalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+        remoteConfig: remoteConfig,
+      );
+      if (resolvedGlobalNodes.isEmpty) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.globalNodeUnavailable,
+          reason:
+              'Global VLESS + Reality node is not configured yet in remote config.',
+        );
+      }
+      resolvedPriority = const <String>['global_reality'];
+    }
 
     final outcome = await _orchestrator.connectWithFallback(
       androidSdkInt: sdkInt,
-      hasPsiphonCredentials: hasPsiphonCreds,
       smartRouteEnabled: routing.smartRouteEnabled,
       geoipIrRulePath: rules.geoipIrPath,
       geositeIrRulePath: rules.geositeIrPath,
       emergencyNodes: routing.emergencyNodes,
-      customPriorityKeys: routing.priorityKeys,
+      globalNodes: resolvedGlobalNodes,
+      customPriorityKeys: resolvedPriority,
       dnsServer: routing.dnsServer,
       clashApiPort: EndpointConstants.clashApiPort,
       onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
@@ -119,7 +140,7 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
             hevSocks5Yaml: hevSocks5Yaml,
             socksPort: socksPort,
             mtu: mtu,
-            torBridges: EndpointConstants.defaultTorBridges,
+            torBridges: const <String>[],
             connectTimeoutMs: connectTimeoutMs,
             probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
             smartRouteEnabled: routing.smartRouteEnabled,

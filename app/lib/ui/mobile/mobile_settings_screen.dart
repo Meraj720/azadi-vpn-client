@@ -15,6 +15,7 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
+import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 
 /// Mobile Settings screen matching `assets/ui-layouts/android/*/azadi_vpn_settings_mobile_*`
@@ -201,31 +202,6 @@ class MobileSettingsScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     _MobileSettingRow(
-                      icon: AzadiIconId.protocolKey,
-                      title: isFa ? 'موتور / پروتکل ترجیحی' : 'Preferred Transport',
-                      subtitle: isFa
-                          ? 'اولویت زنجیره خودکار مرحله ۱'
-                          : 'Stage 1 fallback priority lead',
-                      onTap: () {
-                        playTap();
-                        showSettingsChoiceModal<String>(
-                          context: context,
-                          title: isFa ? 'موتور اتصال' : 'Preferred Transport',
-                          selectedValue: settings.preferredRelayId,
-                          onSelected: notifier.setPreferredRelayId,
-                          asBottomSheet: true,
-                          options: stage1ProtocolOptions(isFa),
-                        );
-                      },
-                      trailing: _ValueChevron(
-                        label: settings.preferredRelayId == 'auto'
-                            ? 'Auto'
-                            : settings.preferredRelayId,
-                        accentValue: true,
-                      ),
-                    ),
-                    _rowDivider(palette),
-                    _MobileSettingRow(
                       icon: AzadiIconId.shieldProtected,
                       title: l10n.androidKillSwitchTitle,
                       subtitle: l10n.androidKillSwitchSubtitle,
@@ -304,6 +280,11 @@ class MobileSettingsScreen extends ConsumerWidget {
                     // Split Tunneling intentionally omitted in v1.0 per PRD & §11.1
                   ],
                 ),
+              ),
+              const SizedBox(height: 16),
+              AzadiAntiCensorshipSettingsCard(
+                onBeforeAction: playTap,
+                asBottomSheet: true,
               ),
               const SizedBox(height: 18),
 

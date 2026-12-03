@@ -149,6 +149,122 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(customDnsServer: normalized);
     await ref.read(settingsRepositoryProvider).saveCustomDnsServer(normalized);
   }
+
+  Future<void> setRouteMode(AzadiRouteMode mode) async {
+    state = state.copyWith(routeMode: mode);
+    await ref.read(settingsRepositoryProvider).saveRouteMode(mode);
+  }
+
+  Future<void> setAetherProtocol(AetherProtocol protocol) async {
+    state = state.copyWith(aetherProtocol: protocol);
+    await ref.read(settingsRepositoryProvider).saveAetherProtocol(protocol);
+  }
+
+  Future<void> setExitCountryCode(String code) async {
+    final normalized = AzadiCountries.normalizeCode(code);
+    state = state.copyWith(exitCountryCode: normalized);
+    await ref.read(settingsRepositoryProvider).saveExitCountryCode(normalized);
+  }
+
+  Future<void> setAetherScanMode(AetherScanMode mode) async {
+    state = state.copyWith(aetherScanMode: mode);
+    await ref.read(settingsRepositoryProvider).saveAetherScanMode(mode);
+  }
+
+  Future<void> setDpiNoise(DpiNoiseProfile profile) async {
+    state = state.copyWith(dpiNoise: profile);
+    await ref.read(settingsRepositoryProvider).saveDpiNoise(profile);
+  }
+
+  Future<void> setTlsFragmentEnabled(bool enabled) async {
+    state = state.copyWith(tlsFragmentEnabled: enabled);
+    await ref.read(settingsRepositoryProvider).saveTlsFragmentEnabled(enabled);
+  }
+
+  Future<void> setTlsFragmentSize(String raw) async {
+    final clean = VpnOptionValidators.sanitizeFragmentSpec(
+      raw,
+      fallback: '8-16',
+    );
+    state = state.copyWith(tlsFragmentSize: clean);
+    await ref.read(settingsRepositoryProvider).saveTlsFragmentSize(clean);
+  }
+
+  Future<void> setTlsFragmentDelay(String raw) async {
+    final clean = VpnOptionValidators.sanitizeFragmentSpec(
+      raw,
+      fallback: '2-10',
+    );
+    state = state.copyWith(tlsFragmentDelay: clean);
+    await ref.read(settingsRepositoryProvider).saveTlsFragmentDelay(clean);
+  }
+
+  Future<void> setEchEnabled(bool enabled) async {
+    state = state.copyWith(echEnabled: enabled);
+    await ref.read(settingsRepositoryProvider).saveEchEnabled(enabled);
+  }
+
+  Future<void> setIpPreference(AetherIpPreference pref) async {
+    state = state.copyWith(ipPreference: pref);
+    await ref.read(settingsRepositoryProvider).saveIpPreference(pref);
+  }
+
+  Future<void> setCustomMtu(int mtu) async {
+    final clamped = mtu.clamp(1200, 1500);
+    state = state.copyWith(customMtu: clamped);
+    await ref.read(settingsRepositoryProvider).saveCustomMtu(clamped);
+  }
+
+  Future<void> setUpstreamProxyUrl(String raw) async {
+    final clean = VpnOptionValidators.sanitizeUpstreamProxyUrl(raw);
+    state = state.copyWith(upstreamProxyUrl: clean);
+    await ref.read(settingsRepositoryProvider).saveUpstreamProxyUrl(clean);
+  }
+
+  Future<void> setLastSuccessfulMasqueVariant(String variant) async {
+    final normalized = switch (variant) {
+      'h2' || 'mim_h2' => 'h2',
+      'h2_frag' => 'h2_frag',
+      _ => 'quic',
+    };
+    if (state.lastSuccessfulMasqueVariant == normalized) return;
+    state = state.copyWith(lastSuccessfulMasqueVariant: normalized);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveLastSuccessfulMasqueVariant(normalized);
+  }
+
+  /// Selects Free Plan 1: **Turbo (Anti-Filter)** — fast direct Aether MASQUE
+  /// without `--exit-loc` so censorship is bypassed at maximum speed.
+  Future<void> selectFreeTurboPlan() async {
+    state = state.copyWith(
+      preferredRelayId: 'auto',
+      routeMode: AzadiRouteMode.autoDirect,
+      aetherProtocol: AetherProtocol.masqueAuto,
+      exitCountryCode: 'auto',
+    );
+    final repo = ref.read(settingsRepositoryProvider);
+    await repo.savePreferredRelayId('auto');
+    await repo.saveRouteMode(AzadiRouteMode.autoDirect);
+    await repo.saveAetherProtocol(AetherProtocol.masqueAuto);
+    await repo.saveExitCountryCode('auto');
+  }
+
+  /// Selects Free Plan 2: **Global (Anti-Sanction & AI)** — direct `sing-box`
+  /// `VLESS + XTLS-Vision + Reality` from signed `global_nodes` / local override.
+  Future<void> selectFreeGlobalPlan() async {
+    state = state.copyWith(
+      preferredRelayId: 'auto',
+      routeMode: AzadiRouteMode.globalReality,
+      aetherProtocol: AetherProtocol.masqueAuto,
+      exitCountryCode: 'auto',
+    );
+    final repo = ref.read(settingsRepositoryProvider);
+    await repo.savePreferredRelayId('auto');
+    await repo.saveRouteMode(AzadiRouteMode.globalReality);
+    await repo.saveAetherProtocol(AetherProtocol.masqueAuto);
+    await repo.saveExitCountryCode('auto');
+  }
 }
 
 final settingsProvider =
