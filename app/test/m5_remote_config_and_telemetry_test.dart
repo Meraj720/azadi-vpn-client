@@ -703,21 +703,72 @@ void main() {
   });
 
   group('Zero-IP Telemetry Scrubber & UI Gates', () {
-    test('scrubs IPs, Windows/Unix usernames, domains, and emails before egress',
+    test('scrubs IPs, UUIDs, Windows/Unix usernames, domains, and emails before egress',
         () {
       const rawStack =
           'SocketException to https://secret-host.example.com:443 '
+          'uuid=11111111-2222-3333-4444-555555555555 '
           'from 192.168.1.55 / 2001:db8:85a3::8a2e:370:7334 '
           r'at C:\Users\MerajSecret\AppData\Local\foo.txt (alice@test.org)';
       final scrubbed = TelemetryScrubber.scrubText(rawStack);
 
       expect(scrubbed.contains('192.168.1.55'), isFalse);
       expect(scrubbed.contains('2001:db8'), isFalse);
+      expect(scrubbed.contains('11111111-2222-3333-4444-555555555555'), isFalse);
       expect(scrubbed.contains('MerajSecret'), isFalse);
       expect(scrubbed.contains('secret-host.example.com'), isFalse);
       expect(scrubbed.contains('alice@test.org'), isFalse);
       expect(scrubbed.contains('<IP>'), isTrue);
+      expect(scrubbed.contains('<UUID>'), isTrue);
       expect(scrubbed.contains(r'C:\Users\<USER>'), isTrue);
+    });
+
+    test('TelemetryService sendCrashReport keeps up to 6 package:azadi_vpn frames scrubbed & gated',
+        () async {
+      final client = _FakeHttpClient((req, body) async => http.Response('{}', 202));
+      var enabled = false;
+      final telemetry = TelemetryService(
+        client: client,
+        readSettings: () => AppSettings(anonymousDiagnosticsEnabled: enabled),
+        readLocaleCode: () => 'en',
+      );
+
+      final fakeTrace = StackTrace.fromString('''
+#0      SomeFramework.run (package:flutter/src/widgets/framework.dart:10:5)
+#1      VpnController.connect (package:azadi_vpn/core/vpn/vpn_controller.dart:100:3)
+#2      VpnController.two (package:azadi_vpn/core/vpn/vpn_controller.dart:110:3)
+#3      VpnController.three (package:azadi_vpn/core/vpn/vpn_controller.dart:120:3)
+#4      VpnController.four (package:azadi_vpn/core/vpn/vpn_controller.dart:130:3)
+#5      VpnController.five (package:azadi_vpn/core/vpn/vpn_controller.dart:140:3)
+#6      VpnController.six (package:azadi_vpn/core/vpn/vpn_controller.dart:150:3)
+#7      VpnController.seven (package:azadi_vpn/core/vpn/vpn_controller.dart:160:3)
+''');
+
+      expect(
+        await telemetry.sendCrashReport(
+          error: StateError(r'C:\Users\Meraj\bad 10.0.0.1 uuid 11111111-2222-3333-4444-555555555555'),
+          stackTrace: fakeTrace,
+        ),
+        isFalse,
+      );
+      expect(client.requests, isEmpty);
+
+      enabled = true;
+      expect(
+        await telemetry.sendCrashReport(
+          error: StateError(r'C:\Users\Meraj\bad 10.0.0.1 uuid 11111111-2222-3333-4444-555555555555'),
+          stackTrace: fakeTrace,
+        ),
+        isTrue,
+      );
+      final body = jsonDecode(client.requests.single.body) as Map<String, Object?>;
+      expect(body['event_type'], 'crash_report');
+      final stackOut = body['stack_trace']! as String;
+      expect(stackOut.contains('Meraj'), isFalse);
+      expect(stackOut.contains('10.0.0.1'), isFalse);
+      expect(stackOut.contains('11111111-2222-3333-4444-555555555555'), isFalse);
+      expect(stackOut.contains('vpn_controller.dart:150:3'), isTrue);
+      expect(stackOut.contains('vpn_controller.dart:160:3'), isFalse);
     });
 
     test('TelemetryService honors anonymousDiagnosticsEnabled toggle', () async {

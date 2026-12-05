@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../../platform/windows/windows_vpn_engine_adapter.dart';
@@ -240,6 +241,69 @@ class VpnController extends Notifier<VpnSessionState> {
     }
     // Give the Windows SCM pipe server a brief moment to close and recreate its
     // listening handle before issuing the fresh start_core command.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+      return;
+    }
+    await _initiateConnect(isReconnect: true, existingAttemptId: attemptId);
+  }
+
+  /// Persists a new Windows capture mode and automatically reconnects if the
+  /// tunnel is currently connected or connecting (idle/error only persists).
+  Future<void> switchWindowsConnectionMode(WindowsConnectionMode mode) async {
+    final prev = ref.read(settingsProvider).windowsConnectionMode;
+    if (prev == mode) return;
+    await ref.read(settingsProvider.notifier).setWindowsConnectionMode(mode);
+    await reconnectForWindowsModeChange(mode);
+  }
+
+  /// Cuts the active/connecting tunnel and reconnects on the updated [mode],
+  /// logging clearly without starting a connection when currently idle or error.
+  Future<void> reconnectForWindowsModeChange(WindowsConnectionMode mode) async {
+    if (_disposed) return;
+    final wasConnected = state.isConnected;
+    final wasConnecting = state.isConnecting;
+    if (!wasConnected && !wasConnecting) {
+      return;
+    }
+
+    final modeLabel = switch (mode) {
+      WindowsConnectionMode.tun => 'TUN',
+      WindowsConnectionMode.systemProxy => 'System Proxy',
+      WindowsConnectionMode.localProxy => 'Local Proxy',
+    };
+    _addLog(
+      AzadiLogLevel.info,
+      'tunnel',
+      'Switching Windows mode to $modeLabel — reconnecting...',
+    );
+
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (!adapter.isConfigured && !kDebugMode) {
+      return;
+    }
+
+    _cancelTimers();
+    _cancelRequested = false;
+    _consecutiveHealthFailures = 0;
+    _consecutiveAutoReconnects = 0;
+    final attemptId = ++_connectAttemptSeq;
+
+    _transitionTo(
+      VpnConnectionStatus.connecting,
+      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      connectingStage: 'Switching to $modeLabel...',
+      isReconnecting: true,
+    );
+    try {
+      if (wasConnecting) {
+        await adapter.cancelConnect();
+      } else {
+        await adapter.disconnect();
+      }
+    } on Object {
+      // Proceed cleanly to establish tunnel under the newly saved mode.
+    }
     await Future<void>.delayed(const Duration(milliseconds: 150));
     if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
       return;

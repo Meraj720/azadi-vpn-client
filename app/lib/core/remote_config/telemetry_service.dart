@@ -15,11 +15,14 @@ import 'remote_config_service.dart';
 /// and email addresses so zero PII ever leaves the client device (`docs/05`).
 abstract final class TelemetryScrubber {
   static final RegExp _winUserPath = RegExp(
-    r'[A-Za-z]:\\Users\\[^\\\s"\x27<>]+',
+    r'[A-Za-z]:[/\\]Users[/\\][^/\\\s"\x27<>]+',
     caseSensitive: false,
   );
   static final RegExp _unixUserPath = RegExp(
     r'/(?:Users|home)/[^/\s"\x27<>]+|/data/user/\d+/[^/\s"\x27<>]+',
+  );
+  static final RegExp _uuid = RegExp(
+    r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b',
   );
   static final RegExp _ipv4 = RegExp(r'\b\d{1,3}(?:\.\d{1,3}){3}\b');
   static final RegExp _ipv6 = RegExp(
@@ -38,6 +41,7 @@ abstract final class TelemetryScrubber {
     var sanitized = input
         .replaceAll(_winUserPath, r'C:\Users\<USER>')
         .replaceAll(_unixUserPath, '/<USER_HOME>')
+        .replaceAll(_uuid, '<UUID>')
         .replaceAll(_email, '<EMAIL>')
         .replaceAll(_url, '<URL>')
         .replaceAll(_ipv4, '<IP>')
@@ -54,6 +58,28 @@ abstract final class TelemetryScrubber {
       sanitized = sanitized.substring(0, maxLength);
     }
     return sanitized;
+  }
+
+  static String extractAppStackSummary(
+    StackTrace? stackTrace, {
+    int maxLines = 6,
+  }) {
+    if (stackTrace == null || maxLines <= 0) return '';
+    final nonEmpty = stackTrace
+        .toString()
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList(growable: false);
+    if (nonEmpty.isEmpty) return '';
+    final appFrames = nonEmpty
+        .where((line) => line.contains('package:azadi_vpn/'))
+        .take(maxLines)
+        .toList(growable: false);
+    final selected = appFrames.isNotEmpty
+        ? appFrames
+        : nonEmpty.take(maxLines).toList(growable: false);
+    return selected.join('\n');
   }
 
   static String bucketDurationMs(int durationMs) {
@@ -85,6 +111,7 @@ class TelemetryService {
   final String Function() _readLocaleCode;
   http.Client? _ownedClient;
   bool _appActiveSent = false;
+  bool _crashSendInFlight = false;
 
   http.Client get _client => _injectedClient ?? (_ownedClient ??= http.Client());
 
@@ -141,24 +168,35 @@ class TelemetryService {
     required Object error,
     StackTrace? stackTrace,
   }) async {
-    final typeName = TelemetryScrubber.scrubText(
-      error.runtimeType.toString(),
-      maxLength: 80,
-    );
-    final scrubbedMessage = TelemetryScrubber.scrubText(
-      error.toString(),
-      maxLength: 240,
-    );
-    final scrubbedTrace = TelemetryScrubber.scrubText(
-      '$scrubbedMessage\n${stackTrace?.toString() ?? ''}',
-      maxLength: 1800,
-    );
-    return _sendEvent(<String, Object?>{
-      'event_type': 'crash_report',
-      'platform': currentTargetPlatformKey(),
-      'error_type': typeName,
-      'stack_trace': scrubbedTrace,
-    });
+    if (_crashSendInFlight || !_readSettings().anonymousDiagnosticsEnabled) {
+      return false;
+    }
+    _crashSendInFlight = true;
+    try {
+      final typeName = TelemetryScrubber.scrubText(
+        error.runtimeType.toString(),
+        maxLength: 80,
+      );
+      final scrubbedMessage = TelemetryScrubber.scrubText(
+        error.toString(),
+        maxLength: 240,
+      );
+      final appSummary = TelemetryScrubber.extractAppStackSummary(stackTrace);
+      final scrubbedTrace = TelemetryScrubber.scrubText(
+        appSummary.isEmpty ? scrubbedMessage : '$scrubbedMessage\n$appSummary',
+        maxLength: 1800,
+      );
+      return await _sendEvent(<String, Object?>{
+        'event_type': 'crash_report',
+        'platform': currentTargetPlatformKey(),
+        'error_type': typeName,
+        'stack_trace': scrubbedTrace,
+      });
+    } on Object {
+      return false;
+    } finally {
+      _crashSendInFlight = false;
+    }
   }
 
   Future<bool> _sendEvent(Map<String, Object?> payload) async {
@@ -193,7 +231,7 @@ final telemetryServiceProvider = Provider<TelemetryService>((ref) {
   final service = TelemetryService(
     client: ref.read(remoteConfigHttpClientProvider),
     readSettings: () => ref.read(settingsProvider),
-    readLocaleCode: () => ref.read(settingsProvider).localeCode,
+    readLocaleCode: () => ref.read(settingsProvider).effectiveLocaleCode,
   );
   ref.onDispose(service.dispose);
   return service;

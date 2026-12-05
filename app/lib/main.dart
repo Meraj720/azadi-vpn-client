@@ -64,23 +64,29 @@ Future<void> main() async {
   }
 
   // Scrubbed IP/PII-free crash capture strictly gated behind user setting.
+  void reportGlobalErrorSafely(Object error, StackTrace? stack) {
+    try {
+      if (!container.read(settingsProvider).anonymousDiagnosticsEnabled) {
+        return;
+      }
+      unawaited(
+        container
+            .read(telemetryServiceProvider)
+            .sendCrashReport(error: error, stackTrace: stack)
+            .catchError((Object _) => false),
+      );
+    } on Object {
+      // Never let telemetry trigger a secondary error loop.
+    }
+  }
+
   final originalFlutterError = FlutterError.onError;
   FlutterError.onError = (details) {
     originalFlutterError?.call(details);
-    unawaited(
-      container.read(telemetryServiceProvider).sendCrashReport(
-            error: details.exception,
-            stackTrace: details.stack,
-          ),
-    );
+    reportGlobalErrorSafely(details.exception, details.stack);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    unawaited(
-      container.read(telemetryServiceProvider).sendCrashReport(
-            error: error,
-            stackTrace: stack,
-          ),
-    );
+    reportGlobalErrorSafely(error, stack);
     return false;
   };
 

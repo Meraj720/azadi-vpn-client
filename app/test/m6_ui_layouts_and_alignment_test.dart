@@ -430,6 +430,9 @@ void main() {
       expect(find.text('Advanced Anti-Censorship'), findsOneWidget);
       expect(find.text('DPI Noise Profile'), findsNothing);
       expect(find.text('Rescan Gateway'), findsNothing);
+      expect(find.text('System'), findsWidgets);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('فارسی'), findsOneWidget);
       expect(find.text('Close Button Behavior'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
 
@@ -551,7 +554,7 @@ void main() {
     });
 
     testWidgets(
-      'CountryFlagIcon paints UI-harmonized 4:3 vector flags for all 40 VPS countries and falls back cleanly',
+      'CountryFlagIcon paints UI-harmonized 1:1 rounded-square vector flags for all 40 VPS countries and falls back cleanly',
       (tester) async {
         const expected40 = <String>[
           'IR', 'DE', 'NL', 'US', 'GB', 'FR', 'FI', 'CA', 'CH', 'SG',
@@ -591,8 +594,9 @@ void main() {
         expect(find.byType(CountryFlagIcon), findsNWidgets(42));
         expect(find.byType(AzadiIcon), findsNWidgets(2));
         expect(find.byType(CustomPaint), findsAtLeastNWidgets(40));
+        expect(tester.getSize(find.byType(CountryFlagIcon).first), const Size(20, 20));
 
-        // Verify neutral `-- ms` capsule & 40-country flag also render cleanly in Light theme.
+        // Verify neutral `-- ms` capsule & 1:1 flag render cleanly in Light theme too.
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData.light().copyWith(
@@ -610,6 +614,7 @@ void main() {
         );
         expect(find.text('-- ms'), findsOneWidget);
         expect(find.byType(CountryFlagIcon), findsOneWidget);
+        expect(tester.getSize(find.byType(CountryFlagIcon)), const Size(24, 24));
       },
     );
 

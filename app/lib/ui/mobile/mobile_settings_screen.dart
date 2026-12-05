@@ -139,6 +139,13 @@ class MobileSettingsScreen extends ConsumerWidget {
                           asBottomSheet: true,
                           options: [
                             (
+                              value: 'system',
+                              label: l10n.languageSystem,
+                              description: isFa
+                                  ? 'تشخیص خودکار بر اساس زبان دستگاه (فارسی/انگلیسی)'
+                                  : 'Follow OS language (Persian RTL or English LTR)',
+                            ),
+                            (
                               value: 'en',
                               label: l10n.languageEnglish,
                               description: 'Left-to-right English interface',
@@ -152,7 +159,9 @@ class MobileSettingsScreen extends ConsumerWidget {
                         );
                       },
                       trailing: _ValueChevron(
-                        label: isFa ? 'فارسی' : 'English',
+                        label: settings.localeCode == 'system'
+                            ? l10n.languageSystem
+                            : (isFa ? 'فارسی' : 'English'),
                       ),
                     ),
                     _rowDivider(palette),

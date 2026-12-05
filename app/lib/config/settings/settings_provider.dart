@@ -33,13 +33,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> setLocaleCode(String localeCode) async {
-    final normalized = localeCode == 'en' ? 'en' : 'fa';
+    final normalized = switch (localeCode) {
+      'en' => 'en',
+      'fa' => 'fa',
+      _ => 'system',
+    };
     state = state.copyWith(localeCode: normalized);
     await ref.read(settingsRepositoryProvider).saveLocaleCode(normalized);
   }
 
   Future<void> toggleLocale() async {
-    await setLocaleCode(state.localeCode == 'fa' ? 'en' : 'fa');
+    await setLocaleCode(state.effectiveLocaleCode == 'fa' ? 'en' : 'fa');
   }
 
   Future<void> setAudioConnectionAndAlerts(bool enabled) async {

@@ -58,7 +58,11 @@ class SettingsRepository {
     };
 
     final localeCode = _prefs.getString(_keyLocaleCode);
-    final normalizedLocale = localeCode == 'fa' ? 'fa' : 'en';
+    final normalizedLocale = switch (localeCode) {
+      'en' => 'en',
+      'fa' => 'fa',
+      _ => 'system',
+    };
 
     final splashModeString = _prefs.getString(_keyWindowsSplashMode);
     final windowsSplashMode = splashModeString == 'floating-card'
@@ -151,7 +155,12 @@ class SettingsRepository {
   }
 
   Future<void> saveLocaleCode(String localeCode) async {
-    await _prefs.setString(_keyLocaleCode, localeCode == 'fa' ? 'fa' : 'en');
+    final normalized = switch (localeCode) {
+      'en' => 'en',
+      'fa' => 'fa',
+      _ => 'system',
+    };
+    await _prefs.setString(_keyLocaleCode, normalized);
   }
 
   Future<void> saveAudioConnectionAndAlerts(bool enabled) async {

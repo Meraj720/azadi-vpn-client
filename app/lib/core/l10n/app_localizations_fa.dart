@@ -272,6 +272,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get languageLabel => 'زبان برنامه';
 
   @override
+  String get languageSystem => 'سیستم';
+
+  @override
   String get languageEnglish => 'English (Inter • LTR)';
 
   @override

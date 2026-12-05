@@ -463,7 +463,9 @@ class _DesktopTrayPopoverWindowState
                       expanded: true,
                       filledActive: false,
                       selectedValue: settings.windowsConnectionMode,
-                      onSelected: settingsNotifier.setWindowsConnectionMode,
+                      onSelected: (m) => ref
+                          .read(vpnControllerProvider.notifier)
+                          .switchWindowsConnectionMode(m),
                       options: [
                         (
                           value: WindowsConnectionMode.localProxy,

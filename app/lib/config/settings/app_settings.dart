@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/vpn/vpn_routing_options.dart';
@@ -37,7 +39,7 @@ enum WindowsStartupMode {
 class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
-    this.localeCode = 'en',
+    this.localeCode = 'system',
     this.audioConnectionAndAlerts = true,
     this.audioSplashChime = true,
     this.audioTactileClicks = false,
@@ -161,7 +163,21 @@ class AppSettings {
   /// repeating 30s QUIC timeouts on QUIC-blocked ISPs.
   final String lastSuccessfulMasqueVariant;
 
-  Locale get locale => Locale(localeCode == 'en' ? 'en' : 'fa');
+  /// Resolves `'system'`, `'en'`, or `'fa'` into `'en'` or `'fa'`. When set to
+  /// `'system'`, follows OS language `'fa'` -> RTL Persian, otherwise `'en'` LTR.
+  static String resolveEffectiveLocaleCode(
+    String settingLocaleCode, {
+    Locale? platformLocale,
+  }) {
+    if (settingLocaleCode == 'fa') return 'fa';
+    if (settingLocaleCode == 'en') return 'en';
+    final sys = platformLocale ?? PlatformDispatcher.instance.locale;
+    return sys.languageCode.toLowerCase() == 'fa' ? 'fa' : 'en';
+  }
+
+  String get effectiveLocaleCode => resolveEffectiveLocaleCode(localeCode);
+
+  Locale get locale => Locale(effectiveLocaleCode);
 
   bool get isPersian => locale.languageCode == 'fa';
 

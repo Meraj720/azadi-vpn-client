@@ -78,17 +78,16 @@ class CountryFlagIcon extends StatelessWidget {
       );
     }
 
-    final width = size * (4 / 3);
-    final height = size;
+    final square = size;
     final palette = context.azadiColors;
-    final radius = (size * 0.22).clamp(3.0, 8.0);
+    final radius = size * 0.24;
     final borderColor = palette.isDark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.10);
 
     return Container(
-      width: width,
-      height: height,
+      width: square,
+      height: square,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
@@ -97,9 +96,9 @@ class CountryFlagIcon extends StatelessWidget {
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular((radius - 0.8).clamp(2.0, 7.0)),
+        borderRadius: BorderRadius.circular((radius - 0.8).clamp(2.0, 8.0)),
         child: CustomPaint(
-          size: Size(width, height),
+          size: Size(square, square),
           painter: _CountryFlagPainter(norm),
         ),
       ),
@@ -216,16 +215,16 @@ class _CountryFlagPainter extends CustomPainter {
         canvas.drawRect(
           Rect.fromCenter(
             center: Offset(w * 0.5, h * 0.5),
-            width: w * 0.52,
-            height: h * 0.21,
+            width: w * 0.56,
+            height: h * 0.20,
           ),
           p,
         );
         canvas.drawRect(
           Rect.fromCenter(
             center: Offset(w * 0.5, h * 0.5),
-            width: w * 0.17,
-            height: h * 0.62,
+            width: w * 0.20,
+            height: h * 0.56,
           ),
           p,
         );
@@ -270,11 +269,11 @@ class _CountryFlagPainter extends CustomPainter {
         p.color = _fRed;
         canvas.drawRect(Rect.fromLTWH(0, 0, w, h), p);
         p.color = _fWhite;
-        canvas.drawCircle(Offset(w * 0.36, h * 0.50), h * 0.23, p);
+        canvas.drawCircle(Offset(w * 0.39, h * 0.50), h * 0.22, p);
         p.color = _fRed;
-        canvas.drawCircle(Offset(w * 0.415, h * 0.50), h * 0.185, p);
+        canvas.drawCircle(Offset(w * 0.445, h * 0.50), h * 0.175, p);
         p.color = _fWhite;
-        _paintStar(canvas, Offset(w * 0.61, h * 0.50), h * 0.11, 5, p);
+        _paintStar(canvas, Offset(w * 0.65, h * 0.50), h * 0.105, 5, p);
       case 'IN':
         _paintHorizBands(canvas, size, p, const [_fSaffron, _fWhite, _fGreen]);
         p.color = _fNavy;
@@ -376,10 +375,10 @@ class _CountryFlagPainter extends CustomPainter {
         }
       case 'CA':
         p.color = _fRed;
-        canvas.drawRect(Rect.fromLTWH(0, 0, w * 0.25, h), p);
-        canvas.drawRect(Rect.fromLTWH(w * 0.75, 0, w * 0.25, h), p);
+        canvas.drawRect(Rect.fromLTWH(0, 0, w * 0.22, h), p);
+        canvas.drawRect(Rect.fromLTWH(w * 0.78, 0, w * 0.22, h), p);
         p.color = _fWhite;
-        canvas.drawRect(Rect.fromLTWH(w * 0.25, 0, w * 0.50, h), p);
+        canvas.drawRect(Rect.fromLTWH(w * 0.22, 0, w * 0.56, h), p);
         p.color = _fRed;
         final leaf = Path()
           ..moveTo(w * 0.50, h * 0.22)
@@ -585,14 +584,14 @@ class _CountryFlagPainter extends CustomPainter {
     if (outerCross != null) {
       p.color = outerCross;
       canvas.drawRect(Rect.fromLTWH(0, h * 0.34, w, h * 0.32), p);
-      canvas.drawRect(Rect.fromLTWH(w * 0.26, 0, w * 0.24, h), p);
+      canvas.drawRect(Rect.fromLTWH(w * 0.28, 0, w * 0.28, h), p);
       p.color = cross;
       canvas.drawRect(Rect.fromLTWH(0, h * 0.41, w, h * 0.18), p);
-      canvas.drawRect(Rect.fromLTWH(w * 0.31, 0, w * 0.14, h), p);
+      canvas.drawRect(Rect.fromLTWH(w * 0.34, 0, w * 0.16, h), p);
     } else {
       p.color = cross;
       canvas.drawRect(Rect.fromLTWH(0, h * 0.37, w, h * 0.26), p);
-      canvas.drawRect(Rect.fromLTWH(w * 0.28, 0, w * 0.20, h), p);
+      canvas.drawRect(Rect.fromLTWH(w * 0.30, 0, w * 0.22, h), p);
     }
   }
 

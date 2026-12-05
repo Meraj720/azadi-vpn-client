@@ -8,6 +8,7 @@ import '../../core/audio/sound_effect.dart';
 import '../../core/constants/brand_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
+import '../../core/vpn/vpn_controller.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
@@ -71,7 +72,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
               ),
               _rowDivider(palette),
 
-              // Language (English / فارسی)
+              // Language (System / English / فارسی)
               _DesktopSettingRow(
                 icon: AzadiIconId.language,
                 title: isFa ? 'زبان برنامه' : 'Language',
@@ -84,9 +85,10 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     playTap();
                     notifier.setLocaleCode(code);
                   },
-                  options: const [
-                    (value: 'en', label: 'English'),
-                    (value: 'fa', label: 'فارسی'),
+                  options: [
+                    (value: 'system', label: l10n.languageSystem),
+                    const (value: 'en', label: 'English'),
+                    const (value: 'fa', label: 'فارسی'),
                   ],
                 ),
               ),
@@ -279,7 +281,9 @@ class DesktopSettingsScreen extends ConsumerWidget {
                   selectedValue: settings.windowsConnectionMode,
                   onSelected: (m) {
                     playTap();
-                    notifier.setWindowsConnectionMode(m);
+                    ref
+                        .read(vpnControllerProvider.notifier)
+                        .switchWindowsConnectionMode(m);
                   },
                   options: [
                     (value: WindowsConnectionMode.tun, label: 'TUN'),

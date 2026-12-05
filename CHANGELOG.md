@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Added & Polished**
+
+* **Zero-PII Crash Reporting, System Locale/Audio Defaults, Mode Auto-Reconnect & `1:1` Flags (`main.dart`, `telemetry_service.dart`, `app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `vpn_controller.dart`, `app.dart`, `desktop_*.dart`, `mobile_settings_screen.dart`, `country_flag_icon.dart`):**
+  * **Privacy-First Global Crash Reporting (`main.dart`, `telemetry_service.dart`):** Wired guarded `FlutterError.onError` and `PlatformDispatcher.instance.onError` into `TelemetryService.sendCrashReport` with re-entrancy protection, gated strictly on `anonymousDiagnosticsEnabled`, summarizing up to 6 `package:azadi_vpn/` frames while scrubbing IPs, UUIDs, Windows/Unix user paths, emails, and hostnames.
+  * **System Defaults & OS Language Follow (`app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `desktop_settings_screen.dart`, `mobile_settings_screen.dart`, `app.dart`, `app_en.arb`, `app_fa.arb`):** Added `'system'` language selector (`System` / `English` / `فارسی`), set fresh-install defaults to `ThemeMode.system`, `localeCode = 'system'` (auto Persian RTL when OS is `fa`, English LTR otherwise, with live `WidgetsBindingObserver.didChangeLocales`), and audio defaults `audioTactileClicks = false`, `audioConnectionAndAlerts = true`, `audioSplashChime = true`.
+  * **Auto-Reconnect on Windows Connection Mode Switch (`vpn_controller.dart`, `desktop_home_screen.dart`, `desktop_settings_screen.dart`, `desktop_tray_popover.dart`, `app.dart`):** Switching `TUN` / `System Proxy` / `Local Proxy` while `Connected` or `Connecting` cleanly tears down and reconnects with a clear `Switching Windows mode to <Mode> — reconnecting...` log entry, while `Idle`/`Error` only persists the preference.
+  * **`1:1` Rounded-Square Flags (`country_flag_icon.dart`):** Converted all 40 VPS vector flags to `1:1` (`size × size`) with `ClipRRect(borderRadius: BorderRadius.circular(size * 0.24))`, `isAntiAlias = true`, and balanced center geometry.
+
 ## **Improved**
 
 * **Desktop & Shared UI Final Polish (`stage1_relays.dart`, `app.dart`, `azadi_formatters.dart`, `azadi_ui_primitives.dart`, `desktop_home_screen.dart`, `mobile_home_screen.dart`, `vpn_routing_ui_helpers.dart`, `country_flag_icon.dart`):**

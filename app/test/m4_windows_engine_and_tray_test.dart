@@ -9,6 +9,7 @@ import 'package:azadi_vpn/core/audio/audio_service.dart';
 import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
 import 'package:azadi_vpn/core/vpn/geo_rules_updater_service.dart';
@@ -690,7 +691,7 @@ void main() {
       expect(adapter.connectCalls, 3);
       expect(container.read(vpnControllerProvider).isConnected, isTrue);
 
-      // Exhaust 3 auto-reconnect attempts -> halts in error state (no loop).
+      // exhaust 3 auto-reconnect attempts -> halts in error state (no loop).
       for (var cycle = 0; cycle < 3; cycle++) {
         adapter.healthResult = false;
         await ctrl.runHealthCheckTickForTesting();
@@ -701,6 +702,55 @@ void main() {
       await ctrl.runHealthCheckTickForTesting();
       expect(container.read(vpnControllerProvider).isError, isTrue);
       await ctrl.handlePrimaryTap();
+      await ctrl.disconnect();
+    });
+
+    test(
+        'switchWindowsConnectionMode persists silently in Idle/Error and auto-reconnects when Connected',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = _SmartReconnectAdapter();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(adapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+
+      // 1. In Idle state: changing Windows mode ONLY persists setting (zero connect calls).
+      await ctrl.switchWindowsConnectionMode(WindowsConnectionMode.localProxy);
+      expect(
+        container.read(settingsProvider).windowsConnectionMode,
+        WindowsConnectionMode.localProxy,
+      );
+      expect(container.read(vpnControllerProvider).isIdle, isTrue);
+      expect(adapter.connectCalls, 0);
+
+      // 2. While Connected: switching to System Proxy disconnects and reconnects cleanly + logs action.
+      await ctrl.handlePrimaryTap();
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 1);
+
+      await ctrl.switchWindowsConnectionMode(WindowsConnectionMode.systemProxy);
+      expect(
+        container.read(settingsProvider).windowsConnectionMode,
+        WindowsConnectionMode.systemProxy,
+      );
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 2);
+      expect(
+        container.read(inMemoryLogStoreProvider).entries.any(
+              (entry) => entry.message.contains(
+                'Switching Windows mode to System Proxy — reconnecting...',
+              ),
+            ),
+        isTrue,
+      );
       await ctrl.disconnect();
     });
 

@@ -203,7 +203,28 @@ void main() {
       final defaults = repo.load();
 
       expect(defaults.themeMode, ThemeMode.system);
-      expect(defaults.localeCode, 'en');
+      expect(defaults.localeCode, 'system');
+      expect(
+        AppSettings.resolveEffectiveLocaleCode(
+          'system',
+          platformLocale: const Locale('fa', 'IR'),
+        ),
+        'fa',
+      );
+      expect(
+        AppSettings.resolveEffectiveLocaleCode(
+          'system',
+          platformLocale: const Locale('en', 'US'),
+        ),
+        'en',
+      );
+      expect(
+        AppSettings.resolveEffectiveLocaleCode(
+          'system',
+          platformLocale: const Locale('de', 'DE'),
+        ),
+        'en',
+      );
       expect(defaults.audioConnectionAndAlerts, true);
       expect(defaults.audioSplashChime, true);
       expect(defaults.audioTactileClicks, false);

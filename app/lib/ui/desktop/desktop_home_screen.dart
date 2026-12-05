@@ -596,8 +596,10 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   filledActive: false,
                                   selectedValue: settings.windowsConnectionMode,
                                   onSelected: (mode) {
-                                    settingsNotifier.setWindowsConnectionMode(
-                                      mode,
+                                    unawaited(
+                                      ref
+                                          .read(vpnControllerProvider.notifier)
+                                          .switchWindowsConnectionMode(mode),
                                     );
                                     _showModeHint(mode, isFa);
                                   },

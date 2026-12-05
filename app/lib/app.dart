@@ -54,7 +54,8 @@ class AzadiApp extends ConsumerStatefulWidget {
   ConsumerState<AzadiApp> createState() => _AzadiAppState();
 }
 
-class _AzadiAppState extends ConsumerState<AzadiApp> {
+class _AzadiAppState extends ConsumerState<AzadiApp>
+    with WidgetsBindingObserver {
   DesktopNavTab _desktopTab = DesktopNavTab.home;
   MobileNavTab _mobileTab = MobileNavTab.home;
   late bool _showSplash;
@@ -78,6 +79,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final initialSettings = ref.read(settingsProvider);
     _showSplash =
         !widget.startedMinimized && !initialSettings.skipSplashScreen;
@@ -130,8 +132,9 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
         windowBridge: windowBridge,
         onPrimaryAction: () =>
             ref.read(vpnControllerProvider.notifier).handlePrimaryTap(),
-        onSelectMode: (mode) =>
-            ref.read(settingsProvider.notifier).setWindowsConnectionMode(mode),
+        onSelectMode: (mode) => ref
+            .read(vpnControllerProvider.notifier)
+            .switchWindowsConnectionMode(mode),
         onQuitRequested: _forceQuit,
       );
       _trayService = tray;
@@ -316,7 +319,15 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (mounted && ref.read(settingsProvider).localeCode == 'system') {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _deferredServicesTimer?.cancel();
     _deferredServicesTimer = null;
     _vpnSub?.close();
