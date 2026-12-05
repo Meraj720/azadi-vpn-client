@@ -14,10 +14,12 @@ import 'core/l10n/app_localizations.dart';
 import 'core/remote_config/ad_manager.dart';
 import 'core/remote_config/announcement_service.dart';
 import 'core/remote_config/remote_config_models.dart';
+import 'core/remote_config/remote_config_service.dart';
 import 'core/remote_config/telemetry_service.dart';
 import 'core/remote_config/update_service.dart';
 import 'core/telemetry/in_memory_log_store.dart';
 import 'core/vpn/geo_rules_updater_service.dart';
+import 'core/vpn/stage1_relays.dart';
 import 'core/vpn/vpn_controller.dart';
 import 'core/vpn/vpn_state.dart';
 import 'platform/window/window_bridge.dart';
@@ -62,6 +64,8 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
   ProviderSubscription<VpnConnectionStatus>? _geoRulesVpnSub;
+  ProviderSubscription<bool>? _pingModeSub;
+  ProviderSubscription<RemoteConfigPayload>? _remotePingSub;
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
   bool _postSplashPromptsScheduled = false;
@@ -194,7 +198,36 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     Future<void>.microtask(() {
       if (!mounted) return;
       unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
+      unawaited(
+        ref.read(stage1RelaysProvider.notifier).runPingTests(
+              remoteConfig: ref.read(remoteConfigProvider).config,
+            ),
+      );
     });
+
+    _pingModeSub = ref.listenManual<bool>(
+      settingsProvider.select((s) => s.isGlobalAntiSanction),
+      (prev, next) {
+        if (!mounted || prev == next) return;
+        unawaited(
+          ref.read(stage1RelaysProvider.notifier).runPingTests(
+                remoteConfig: ref.read(remoteConfigProvider).config,
+              ),
+        );
+      },
+    );
+
+    _remotePingSub = ref.listenManual<RemoteConfigPayload>(
+      remoteConfigProvider.select((r) => r.config),
+      (prev, next) {
+        if (!mounted || prev == next) return;
+        unawaited(
+          ref.read(stage1RelaysProvider.notifier).runPingTests(
+                remoteConfig: next,
+              ),
+        );
+      },
+    );
   }
 
   void _triggerAutoConnectIfEnabled() {
@@ -289,6 +322,8 @@ class _AzadiAppState extends ConsumerState<AzadiApp> {
     _vpnSub?.close();
     _settingsSub?.close();
     _geoRulesVpnSub?.close();
+    _pingModeSub?.close();
+    _remotePingSub?.close();
     unawaited(_windowModeSub?.cancel());
     unawaited(_trayService?.dispose());
     super.dispose();

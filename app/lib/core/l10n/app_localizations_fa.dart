@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -33,7 +34,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get disconnectedStatus => 'غیرمتصل';
 
   @override
-  String get unifiedExperienceHint => 'تجربه اتصال یکپارچه و ساده (هسته VPN در M3 و M4 اضافه می‌شود)';
+  String get unifiedExperienceHint =>
+      'تجربه اتصال یکپارچه و ساده (هسته VPN در M3 و M4 اضافه می‌شود)';
 
   @override
   String get vpnIdleChip => 'آماده اتصال';
@@ -66,22 +68,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get vpnErrorHeading => 'اتصال برقرار نشد';
 
   @override
-  String get vpnErrorHandshakeTimeout => 'سرور پاسخ نداد — برای تلاش مجدد کلیک کنید';
+  String get vpnErrorHandshakeTimeout =>
+      'سرور پاسخ نداد — برای تلاش مجدد کلیک کنید';
 
   @override
-  String get vpnErrorGlobalNodeUnavailable => 'نود Global به‌زودی فعال می‌شود — لطفاً فعلاً از حالت Turbo استفاده کنید.';
+  String get vpnErrorGlobalNodeUnavailable =>
+      'نود Global به‌زودی فعال می‌شود — لطفاً فعلاً از حالت Turbo استفاده کنید.';
 
   @override
-  String get vpnErrorCoreUnavailable => 'هسته بومی VPN در Milestone 3/4 متصل می‌شود';
+  String get vpnErrorCoreUnavailable =>
+      'هسته بومی VPN در Milestone 3/4 متصل می‌شود';
 
   @override
-  String get vpnErrorNetworkUnavailable => 'دسترسی شبکه برقرار نیست — دوباره تلاش کنید';
+  String get vpnErrorNetworkUnavailable =>
+      'دسترسی شبکه برقرار نیست — دوباره تلاش کنید';
 
   @override
-  String get vpnErrorPermissionDenied => 'مجوز VPN صادر نشد — برای تأیید دوباره کلیک کنید';
+  String get vpnErrorPermissionDenied =>
+      'مجوز VPN صادر نشد — برای تأیید دوباره کلیک کنید';
 
   @override
-  String get vpnErrorDisclosureDeclined => 'برای برقراری اتصال باید اعلان حریم خصوصی VPN را تأیید کنید';
+  String get vpnErrorDisclosureDeclined =>
+      'برای برقراری اتصال باید اعلان حریم خصوصی VPN را تأیید کنید';
 
   @override
   String get vpnReconnectingChip => 'در حال اتصال مجدد...';
@@ -90,7 +98,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get vpnDisclosureTitle => 'شفافیت حریم خصوصی و مجوز VPN';
 
   @override
-  String get vpnDisclosureBody => 'Azadi VPN از سرویس رسمی VpnService اندروید فقط برای ایجاد یک تونل رمزنگاری‌شده جهت دسترسی به اینترنت آزاد استفاده می‌کند. ما هرگز تاریخچه مرور، درخواست‌های DNS یا آی‌پی‌های مقصد شما را ثبت نمی‌کنیم و ترافیک هیچ برنامهٔ دیگری را رهگیری یا دستکاری نمی‌کنیم.';
+  String get vpnDisclosureBody =>
+      'Azadi VPN از سرویس رسمی VpnService اندروید فقط برای ایجاد یک تونل رمزنگاری‌شده جهت دسترسی به اینترنت آزاد استفاده می‌کند. ما هرگز تاریخچه مرور، درخواست‌های DNS یا آی‌پی‌های مقصد شما را ثبت نمی‌کنیم و ترافیک هیچ برنامهٔ دیگری را رهگیری یا دستکاری نمی‌کنیم.';
 
   @override
   String get vpnDisclosureAccept => 'تأیید و ادامه';
@@ -105,13 +114,15 @@ class AppLocalizationsFa extends AppLocalizations {
   String get smartRouteTitle => 'مسیریابی هوشمند (عبور مستقیم ایران)';
 
   @override
-  String get smartRouteSubtitle => 'باز شدن مستقیم سایت‌ها و سرویس‌های داخلی (.ir) و شبکه محلی بدون عبور از تونل';
+  String get smartRouteSubtitle =>
+      'باز شدن مستقیم سایت‌ها و سرویس‌های داخلی (.ir) و شبکه محلی بدون عبور از تونل';
 
   @override
   String get androidKillSwitchTitle => 'اتصال همیشگی و Kill Switch سیستم';
 
   @override
-  String get androidKillSwitchSubtitle => 'باز کردن تنظیمات VPN اندروید برای فعال‌سازی Always-on VPN و مسدودسازی ترافیک بدون VPN';
+  String get androidKillSwitchSubtitle =>
+      'باز کردن تنظیمات VPN اندروید برای فعال‌سازی Always-on VPN و مسدودسازی ترافیک بدون VPN';
 
   @override
   String get openSystemVpnSettings => 'باز کردن تنظیمات VPN اندروید';
@@ -120,7 +131,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get windowsConnectionModeTitle => 'حالت اتصال در ویندوز';
 
   @override
-  String get windowsConnectionModeSubtitle => 'حالت TUN کل ترافیک سیستم را هدایت می‌کند؛ حالت‌های Proxy بدون دسترسی ادمین کار می‌کنند';
+  String get windowsConnectionModeSubtitle =>
+      'حالت TUN کل ترافیک سیستم را هدایت می‌کند؛ حالت‌های Proxy بدون دسترسی ادمین کار می‌کنند';
 
   @override
   String get windowsModeTun => 'TUN (پیش‌فرض)';
@@ -138,7 +150,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get windowsServiceInstalled => 'نصب‌شده (بدون پنجره UAC روزانه)';
 
   @override
-  String get windowsServiceNotInstalled => 'نصب‌نشده (نیاز به تأیید ادمین هنگام شروع TUN یا نصب یک‌باره)';
+  String get windowsServiceNotInstalled =>
+      'نصب‌نشده (نیاز به تأیید ادمین هنگام شروع TUN یا نصب یک‌باره)';
 
   @override
   String get windowsServiceInstallBtn => 'نصب یک‌بار سرویس';
@@ -150,10 +163,12 @@ class AppLocalizationsFa extends AppLocalizations {
   String get launchOnStartupTitle => 'اجرا هنگام روشن شدن ویندوز';
 
   @override
-  String get launchOnStartupSubtitle => 'اجرای خودکار و بی‌صدا در System Tray هنگام ورود به ویندوز';
+  String get launchOnStartupSubtitle =>
+      'اجرای خودکار و بی‌صدا در System Tray هنگام ورود به ویندوز';
 
   @override
-  String get launchOnStartupOpenWindowSubtitle => 'باز شدن پنجره اصلی Azadi VPN روی صفحه هنگام ورود به ویندوز';
+  String get launchOnStartupOpenWindowSubtitle =>
+      'باز شدن پنجره اصلی Azadi VPN روی صفحه هنگام ورود به ویندوز';
 
   @override
   String get launchOnStartupSilentInTray => 'شروع سایلنت در سینی سیستم';
@@ -165,7 +180,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get autoConnectTitle => 'اتصال خودکار هنگام باز شدن برنامه';
 
   @override
-  String get autoConnectSubtitle => 'برقراری خودکار تونل رمزنگاری‌شده بلافاصله پس از اجرای Azadi VPN';
+  String get autoConnectSubtitle =>
+      'برقراری خودکار تونل رمزنگاری‌شده بلافاصله پس از اجرای Azadi VPN';
 
   @override
   String get connectButtonConnectSemantic => 'اتصال به Azadi VPN';
@@ -201,7 +217,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get skipSplashTitle => 'رد کردن صفحه شروع (Skip Splash)';
 
   @override
-  String get skipSplashSubtitle => 'ورود مستقیم به صفحه خانه بدون نمایش انیمیشن ۱.۷ ثانیه‌ای';
+  String get skipSplashSubtitle =>
+      'ورود مستقیم به صفحه خانه بدون نمایش انیمیشن ۱.۷ ثانیه‌ای';
 
   @override
   String get windowsSplashModeTitle => 'حالت نمایش Splash در ویندوز';
@@ -267,13 +284,15 @@ class AppLocalizationsFa extends AppLocalizations {
   String get audioConnectionAlertsTitle => 'افکت صوتی وضعیت اتصال و اعلان‌ها';
 
   @override
-  String get audioConnectionAlertsSubtitle => 'پخش صدای اتصال، قطع اتصال، خطا و اعلان‌ها بدون قطع موزیک';
+  String get audioConnectionAlertsSubtitle =>
+      'پخش صدای اتصال، قطع اتصال، خطا و اعلان‌ها بدون قطع موزیک';
 
   @override
   String get audioSplashChimeTitle => 'صدای شروع برنامه (Splash Screen)';
 
   @override
-  String get audioSplashChimeSubtitle => 'پخش نوای طلوع دروازه هنگام باز شدن برنامه';
+  String get audioSplashChimeSubtitle =>
+      'پخش نوای طلوع دروازه هنگام باز شدن برنامه';
 
   @override
   String get audioTactileClicksTitle => 'صدای لمسی دکمه‌ها و سوییچ‌ها';
@@ -303,19 +322,23 @@ class AppLocalizationsFa extends AppLocalizations {
   String get soundTap => 'کلیک';
 
   @override
-  String get iconKitPreviewTitle => 'کیت ۴۸ آیکون اختصاصی (Pure Technical Monoline)';
+  String get iconKitPreviewTitle =>
+      'کیت ۴۸ آیکون اختصاصی (Pure Technical Monoline)';
 
   @override
-  String get iconKitCountSubtitle => '۴۸ آیکون برداری اختصاصی • بدون استفاده از پک آیکون متفرقه';
+  String get iconKitCountSubtitle =>
+      '۴۸ آیکون برداری اختصاصی • بدون استفاده از پک آیکون متفرقه';
 
   @override
   String get typographyCheckTitle => 'تأیید تمایز وزن‌های تایپوگرافی';
 
   @override
-  String get typographyRegularSample => 'وزن عادی (Regular 400): دروازه‌ای به آزادی دیجیتال';
+  String get typographyRegularSample =>
+      'وزن عادی (Regular 400): دروازه‌ای به آزادی دیجیتال';
 
   @override
-  String get typographyBoldSample => 'وزن ضخیم (Bold 700): دروازه‌ای به آزادی دیجیتال';
+  String get typographyBoldSample =>
+      'وزن ضخیم (Bold 700): دروازه‌ای به آزادی دیجیتال';
 
   @override
   String get typographyTimerSample => '01:42:18 • 48 ms';
@@ -366,13 +389,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get donateButtonLabel => 'حمایت مالی از Azadi VPN (Donate)';
 
   @override
-  String get diagnosticsSectionTitle => 'حریم خصوصی، پیکربندی امضاشده و لینک‌ها';
+  String get diagnosticsSectionTitle =>
+      'حریم خصوصی، پیکربندی امضاشده و لینک‌ها';
 
   @override
-  String get anonymousDiagnosticsTitle => 'عیب‌یابی کاملاً ناشناس (Anonymous Diagnostics)';
+  String get anonymousDiagnosticsTitle =>
+      'عیب‌یابی کاملاً ناشناس (Anonymous Diagnostics)';
 
   @override
-  String get anonymousDiagnosticsSubtitle => 'ارسال آمار بدون IP و گزارش خطای پاک‌سازی‌شده بدون نام کاربری یا دامنه';
+  String get anonymousDiagnosticsSubtitle =>
+      'ارسال آمار بدون IP و گزارش خطای پاک‌سازی‌شده بدون نام کاربری یا دامنه';
 
   @override
   String get remoteConfigStatusTitle => 'تنظیمات از راه دور امضاشده';
@@ -405,7 +431,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get closeButtonBehaviorTitle => 'رفتار دکمه بستن (×)';
 
   @override
-  String get closeButtonBehaviorSubtitle => 'عملکرد هنگام کلیک روی دکمه بستن پنجره';
+  String get closeButtonBehaviorSubtitle =>
+      'عملکرد هنگام کلیک روی دکمه بستن پنجره';
 
   @override
   String get closeBehaviorAskEveryTime => 'هر بار بپرس';
@@ -444,19 +471,23 @@ class AppLocalizationsFa extends AppLocalizations {
   String get closeConfirmRecommendedBadge => 'پیشنهادی';
 
   @override
-  String get closeConfirmTraySubtitle => 'پنجره بسته شود اما اتصال وی‌پی‌ان در پس‌زمینه فعال بماند.';
+  String get closeConfirmTraySubtitle =>
+      'پنجره بسته شود اما اتصال وی‌پی‌ان در پس‌زمینه فعال بماند.';
 
   @override
   String get closeConfirmQuitTitle => 'خروج کامل از برنامه';
 
   @override
-  String get closeConfirmQuitSubtitle => 'تونل فعال قطع شود و برنامه از سینی سیستم نیز به صورت کامل بسته شود.';
+  String get closeConfirmQuitSubtitle =>
+      'تونل فعال قطع شود و برنامه از سینی سیستم نیز به صورت کامل بسته شود.';
 
   @override
-  String get closeConfirmRememberLabel => 'انتخابم را به خاطر بسپار و دیگر نپرس';
+  String get closeConfirmRememberLabel =>
+      'انتخابم را به خاطر بسپار و دیگر نپرس';
 
   @override
-  String get closeConfirmRememberHint => 'همیشه از تنظیمات ← عمومی قابل تغییر است.';
+  String get closeConfirmRememberHint =>
+      'همیشه از تنظیمات ← عمومی قابل تغییر است.';
 
   @override
   String get closeConfirmCancelButton => 'انصراف';
@@ -513,13 +544,15 @@ class AppLocalizationsFa extends AppLocalizations {
   String get scanProfileTitle => 'پروفایل اسکن گیت‌وی';
 
   @override
-  String get scanProfileSubtitle => 'حالت Turbo سریع‌ترین اتصال را برقرار می‌کند';
+  String get scanProfileSubtitle =>
+      'حالت Turbo سریع‌ترین اتصال را برقرار می‌کند';
 
   @override
   String get tlsFragmentTitle => 'تکه‌تکه‌سازی TLS';
 
   @override
-  String get tlsFragmentSubtitle => 'تکه‌سازی ClientHello برای عبور از فیلتر SNI';
+  String get tlsFragmentSubtitle =>
+      'تکه‌سازی ClientHello برای عبور از فیلتر SNI';
 
   @override
   String get tlsFragmentSizeLabel => 'اندازه تکه (بایت)';
@@ -549,7 +582,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get upstreamProxyTitle => 'پروکسی بالادستی (Chain)';
 
   @override
-  String get upstreamProxyHint => 'اختیاری: socks5://127.0.0.1:1080 یا http://...';
+  String get upstreamProxyHint =>
+      'اختیاری: socks5://127.0.0.1:1080 یا http://...';
 
   @override
   String get rescanGatewayTooltip => 'اسکن مجدد گیت‌وی';
@@ -573,7 +607,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get freePlanTurboBadge => 'سریع‌ترین';
 
   @override
-  String get freePlanTurboSubtitle => 'حداکثر سرعت برای یوتیوب، اینستاگرام و تلگرام — بدون تغییر کشور (سایت‌های تحریمی شامل نمی‌شود).';
+  String get freePlanTurboSubtitle =>
+      'حداکثر سرعت برای یوتیوب، اینستاگرام و تلگرام — بدون تغییر کشور (سایت‌های تحریمی شامل نمی‌شود).';
 
   @override
   String get freePlanGlobalTitle => 'جهانی (ضدتحریم و AI)';
@@ -585,7 +620,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get freePlanGlobalBadge => 'ضدتحریم';
 
   @override
-  String get freePlanGlobalSubtitle => 'عبور هم‌زمان از فیلترینگ و تحریم (مناسب Gemini، AI Studio و سایت‌های تحریمی) — اتصال خودکار به کشور غیرایرانی.';
+  String get freePlanGlobalSubtitle =>
+      'عبور هم‌زمان از فیلترینگ و تحریم (مناسب Gemini، AI Studio و سایت‌های تحریمی) — اتصال خودکار به کشور غیرایرانی.';
 
   @override
   String get proLocationsSectionTitle => 'لوکیشن‌های Pro';
@@ -597,7 +633,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get proBadge => 'Pro';
 
   @override
-  String get proLocationsSubtitle => 'انتخاب دستی کشور، IP تمیز و اختصاصی، سرعت حداکثری و حذف تبلیغات در پلن Pro ارائه خواهد شد.';
+  String get proLocationsSubtitle =>
+      'انتخاب دستی کشور، IP تمیز و اختصاصی، سرعت حداکثری و حذف تبلیغات در پلن Pro ارائه خواهد شد.';
 
   @override
   String proComingSoonNotice(String country) {

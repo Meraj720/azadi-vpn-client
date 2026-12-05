@@ -6,6 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/remote_config/remote_config_service.dart';
+import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_controller.dart';
+import '../../core/vpn/vpn_routing_options.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../theme/azadi_colors.dart';
@@ -88,7 +92,14 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
           badgeLabel: l10n.freePlanTurboBadge,
           badgeTint: AzadiColors.statusConnected,
           subtitle: l10n.freePlanTurboSubtitle,
-          onTap: () => notifier.selectFreeTurboPlan(),
+          onTap: () {
+            notifier.selectFreeTurboPlan();
+            unawaited(
+              ref.read(stage1RelaysProvider.notifier).runPingTests(
+                    remoteConfig: ref.read(remoteConfigProvider).config,
+                  ),
+            );
+          },
         ),
         SizedBox(height: compact ? 10 : 12),
         _FreePlanOptionCard(
@@ -99,7 +110,14 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
           badgeLabel: l10n.freePlanGlobalBadge,
           badgeTint: palette.accent,
           subtitle: l10n.freePlanGlobalSubtitle,
-          onTap: () => notifier.selectFreeGlobalPlan(),
+          onTap: () {
+            notifier.selectFreeGlobalPlan();
+            unawaited(
+              ref.read(stage1RelaysProvider.notifier).runPingTests(
+                    remoteConfig: ref.read(remoteConfigProvider).config,
+                  ),
+            );
+          },
         ),
       ],
     );
@@ -805,6 +823,10 @@ class _AzadiAntiCensorshipSettingsCardState
     final isFa = Localizations.localeOf(context).languageCode == 'fa';
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final vpn = ref.watch(vpnControllerProvider);
+    final canRescanGateway = vpn.isConnected &&
+        settings.routeMode == AzadiRouteMode.autoDirect &&
+        !settings.preferredRelayId.startsWith('emergency:');
 
     final summaryBadge =
         '${settings.aetherScanMode.cliValue} • ${settings.dpiNoise.cliValue}';
@@ -1068,6 +1090,59 @@ class _AzadiAntiCensorshipSettingsCardState
                 label: settings.upstreamProxyUrl.isEmpty
                     ? (isFa ? 'خاموش' : 'Off')
                     : (isFa ? 'فعال' : 'Set'),
+              ),
+            ),
+            _divider(palette),
+
+            // Rescan Gateway (enabled only while connected in Turbo mode)
+            Opacity(
+              opacity: canRescanGateway ? 1.0 : 0.50,
+              child: _AntiCensorshipRow(
+                icon: AzadiIconId.refreshPing,
+                title: l10n.rescanGatewayTooltip,
+                subtitle: canRescanGateway
+                    ? (isFa
+                        ? 'اسکن گیت‌وی تازه کلودفلر هنگام افت سرعت (--no-quick-reconnect)'
+                        : 'Find a fresh Cloudflare gateway if speed drops (--no-quick-reconnect)')
+                    : (isFa
+                        ? 'فقط هنگام اتصال در حالت Turbo فعال است'
+                        : 'Available only while connected in Turbo mode'),
+                onTap: canRescanGateway
+                    ? () {
+                        widget.onBeforeAction();
+                        ref
+                            .read(vpnControllerProvider.notifier)
+                            .rescanGateway();
+                      }
+                    : null,
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: canRescanGateway
+                        ? palette.activeTint
+                        : palette.cardHover.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: canRescanGateway
+                          ? palette.activeBorder
+                          : palette.borderSubtle,
+                    ),
+                  ),
+                  child: Text(
+                    canRescanGateway
+                        ? (isFa ? 'اسکن مجدد' : 'Rescan')
+                        : (isFa ? 'غیرفعال' : 'Inactive'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color:
+                          canRescanGateway ? palette.accent : palette.textMuted,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

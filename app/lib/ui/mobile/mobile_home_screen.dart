@@ -100,18 +100,18 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
     final relaysUi = ref.watch(stage1RelaysProvider);
     final relaysNotifier = ref.read(stage1RelaysProvider.notifier);
     final relayGroups = relaysNotifier.buildGroups(remoteConfig: remoteConfig);
+    final isEmergency = settings.preferredRelayId.startsWith('emergency:');
+    final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
     final activeRelay = resolveActiveRelayDisplay(
       preferredRelayId: settings.preferredRelayId,
       groups: relayGroups,
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
+      isGlobalMode: isGlobal,
       liveLatencyMs: vpn.latencyMs,
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,
     );
-
-    final isEmergency = settings.preferredRelayId.startsWith('emergency:');
-    final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
     final homeRelayTitle = isEmergency
         ? activeRelay.title
         : (isGlobal ? l10n.homePlanGlobalTitle : l10n.homePlanTurboTitle);
@@ -594,45 +594,20 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                           ),
                           const SizedBox(height: 10),
 
-                          // Active Relay Selector + Rescan Gateway
-                          Row(
-                            children: [
-                              Expanded(
-                                child: AzadiRelaySelectorCard(
-                                  title: homeRelayTitle,
-                                  subtitle: homeRelaySubtitle,
-                                  countryCode: (vpn.isConnected &&
-                                          telemetry.exitCountryCode != null &&
-                                          CountryFlagIcon.isSupportedCountry(
-                                            telemetry.exitCountryCode!,
-                                          ))
-                                      ? telemetry.exitCountryCode!
-                                      : (isGlobal ? 'auto' : activeRelay.countryCode),
-                                  pingMs: activeRelay.pingMs,
-                                  isFa: isFa,
-                                  onTap: widget.onOpenServers,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Tooltip(
-                                message: l10n.rescanGatewayTooltip,
-                                child: AzadiSurfaceCard(
-                                  onTap: vpn.isConnected
-                                      ? () => ref
-                                          .read(vpnControllerProvider.notifier)
-                                          .rescanGateway()
-                                      : null,
-                                  padding: const EdgeInsets.all(14),
-                                  child: AzadiIcon(
-                                    AzadiIconId.refreshPing,
-                                    size: 18,
-                                    state: vpn.isConnected
-                                        ? AzadiIconState.active
-                                        : AzadiIconState.inactive,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          // Active Relay Selector
+                          AzadiRelaySelectorCard(
+                            title: homeRelayTitle,
+                            subtitle: homeRelaySubtitle,
+                            countryCode: (vpn.isConnected &&
+                                    telemetry.exitCountryCode != null &&
+                                    CountryFlagIcon.isSupportedCountry(
+                                      telemetry.exitCountryCode!,
+                                    ))
+                                ? telemetry.exitCountryCode!
+                                : (isGlobal ? 'auto' : activeRelay.countryCode),
+                            pingMs: activeRelay.pingMs,
+                            isFa: isFa,
+                            onTap: widget.onOpenServers,
                           ),
                           const SizedBox(height: 10),
 

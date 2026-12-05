@@ -101,6 +101,7 @@ class _DesktopTrayPopoverWindowState
       groups: groups,
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
+      isGlobalMode: settings.isGlobalAntiSanction,
       liveLatencyMs: vpn.latencyMs,
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,

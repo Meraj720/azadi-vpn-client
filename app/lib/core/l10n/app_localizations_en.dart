@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -18,7 +19,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusBadge => 'No-Logs • Open Source';
 
   @override
-  String get milestoneBadge => 'Milestone 5 — Remote Control & Zero-IP Telemetry';
+  String get milestoneBadge =>
+      'Milestone 5 — Remote Control & Zero-IP Telemetry';
 
   @override
   String get navHome => 'Home';
@@ -33,7 +35,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get disconnectedStatus => 'Disconnected';
 
   @override
-  String get unifiedExperienceHint => 'Single unified connection experience (core engine arrives in M3/M4)';
+  String get unifiedExperienceHint =>
+      'Single unified connection experience (core engine arrives in M3/M4)';
 
   @override
   String get vpnIdleChip => 'Ready to Connect';
@@ -66,22 +69,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnErrorHeading => 'Could not establish tunnel';
 
   @override
-  String get vpnErrorHandshakeTimeout => 'Endpoint did not respond — tap to retry';
+  String get vpnErrorHandshakeTimeout =>
+      'Endpoint did not respond — tap to retry';
 
   @override
-  String get vpnErrorGlobalNodeUnavailable => 'Global node will be active soon — please switch to Turbo mode for now.';
+  String get vpnErrorGlobalNodeUnavailable =>
+      'Global node will be active soon — please switch to Turbo mode for now.';
 
   @override
-  String get vpnErrorCoreUnavailable => 'Native core engine activates in Milestone 3/4';
+  String get vpnErrorCoreUnavailable =>
+      'Native core engine activates in Milestone 3/4';
 
   @override
-  String get vpnErrorNetworkUnavailable => 'Network unavailable — check connectivity and retry';
+  String get vpnErrorNetworkUnavailable =>
+      'Network unavailable — check connectivity and retry';
 
   @override
-  String get vpnErrorPermissionDenied => 'VPN permission was not granted — tap to allow';
+  String get vpnErrorPermissionDenied =>
+      'VPN permission was not granted — tap to allow';
 
   @override
-  String get vpnErrorDisclosureDeclined => 'Please accept the VPN privacy notice to connect';
+  String get vpnErrorDisclosureDeclined =>
+      'Please accept the VPN privacy notice to connect';
 
   @override
   String get vpnReconnectingChip => 'Reconnecting...';
@@ -90,7 +99,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnDisclosureTitle => 'VPN Privacy & Permission Notice';
 
   @override
-  String get vpnDisclosureBody => 'Azadi VPN uses Android\'s system VpnService to create an encrypted tunnel from your device to the open network. We NEVER log your browsing history, DNS queries, or destination IPs, and NEVER inspect or intercept traffic from other apps.';
+  String get vpnDisclosureBody =>
+      'Azadi VPN uses Android\'s system VpnService to create an encrypted tunnel from your device to the open network. We NEVER log your browsing history, DNS queries, or destination IPs, and NEVER inspect or intercept traffic from other apps.';
 
   @override
   String get vpnDisclosureAccept => 'Accept & Continue';
@@ -105,13 +115,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get smartRouteTitle => 'Smart Route (Direct Domestic)';
 
   @override
-  String get smartRouteSubtitle => 'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel';
+  String get smartRouteSubtitle =>
+      'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel';
 
   @override
   String get androidKillSwitchTitle => 'Always-on VPN & Kill Switch';
 
   @override
-  String get androidKillSwitchSubtitle => 'Open Android VPN settings to enable Always-on VPN and block unencrypted traffic';
+  String get androidKillSwitchSubtitle =>
+      'Open Android VPN settings to enable Always-on VPN and block unencrypted traffic';
 
   @override
   String get openSystemVpnSettings => 'Open Android VPN Settings';
@@ -120,7 +132,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowsConnectionModeTitle => 'Windows Connection Mode';
 
   @override
-  String get windowsConnectionModeSubtitle => 'TUN captures all device apps; System & Local Proxy work without administrator privileges';
+  String get windowsConnectionModeSubtitle =>
+      'TUN captures all device apps; System & Local Proxy work without administrator privileges';
 
   @override
   String get windowsModeTun => 'TUN (All Traffic)';
@@ -138,7 +151,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowsServiceInstalled => 'Installed (Zero daily UAC prompts)';
 
   @override
-  String get windowsServiceNotInstalled => 'Not installed (UAC needed once per TUN start or install permanently)';
+  String get windowsServiceNotInstalled =>
+      'Not installed (UAC needed once per TUN start or install permanently)';
 
   @override
   String get windowsServiceInstallBtn => 'Install Service';
@@ -150,10 +164,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get launchOnStartupTitle => 'Launch on Windows Startup';
 
   @override
-  String get launchOnStartupSubtitle => 'Start Azadi VPN minimized in the System Tray when you sign in';
+  String get launchOnStartupSubtitle =>
+      'Start Azadi VPN minimized in the System Tray when you sign in';
 
   @override
-  String get launchOnStartupOpenWindowSubtitle => 'Open the main Azadi VPN window on screen when you sign in';
+  String get launchOnStartupOpenWindowSubtitle =>
+      'Open the main Azadi VPN window on screen when you sign in';
 
   @override
   String get launchOnStartupSilentInTray => 'Silent in System Tray';
@@ -165,7 +181,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoConnectTitle => 'Auto-Connect on Launch';
 
   @override
-  String get autoConnectSubtitle => 'Establish the encrypted tunnel automatically when Azadi VPN opens';
+  String get autoConnectSubtitle =>
+      'Establish the encrypted tunnel automatically when Azadi VPN opens';
 
   @override
   String get connectButtonConnectSemantic => 'Connect to Azadi VPN';
@@ -201,7 +218,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skipSplashTitle => 'Skip Splash Screen';
 
   @override
-  String get skipSplashSubtitle => 'Launch directly into Home without the 1.7s Portal Awakening';
+  String get skipSplashSubtitle =>
+      'Launch directly into Home without the 1.7s Portal Awakening';
 
   @override
   String get windowsSplashModeTitle => 'Windows Splash Style';
@@ -267,19 +285,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioConnectionAlertsTitle => 'Connection & alert sounds';
 
   @override
-  String get audioConnectionAlertsSubtitle => 'Play crystal cues on connect, disconnect, errors, and alerts';
+  String get audioConnectionAlertsSubtitle =>
+      'Play crystal cues on connect, disconnect, errors, and alerts';
 
   @override
   String get audioSplashChimeTitle => 'Splash screen startup chime';
 
   @override
-  String get audioSplashChimeSubtitle => 'Play Portal Awakening sound on cold launch';
+  String get audioSplashChimeSubtitle =>
+      'Play Portal Awakening sound on cold launch';
 
   @override
   String get audioTactileClicksTitle => 'Subtle UI toggle clicks';
 
   @override
-  String get audioTactileClicksSubtitle => 'Soft tactile tick when toggling settings';
+  String get audioTactileClicksSubtitle =>
+      'Soft tactile tick when toggling settings';
 
   @override
   String get audioPreviewTitle => 'Preview 6 Sound Effects';
@@ -306,13 +327,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get iconKitPreviewTitle => '48-Icon Kit (Pure Technical Monoline)';
 
   @override
-  String get iconKitCountSubtitle => '48 custom vector icons • zero third-party icon packs';
+  String get iconKitCountSubtitle =>
+      '48 custom vector icons • zero third-party icon packs';
 
   @override
   String get typographyCheckTitle => 'Typography Weight Verification';
 
   @override
-  String get typographyRegularSample => 'Regular (400): Azadi Means Digital Freedom';
+  String get typographyRegularSample =>
+      'Regular (400): Azadi Means Digital Freedom';
 
   @override
   String get typographyBoldSample => 'Bold (700): Azadi Means Digital Freedom';
@@ -372,7 +395,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get anonymousDiagnosticsTitle => 'Anonymous Diagnostics';
 
   @override
-  String get anonymousDiagnosticsSubtitle => 'Send IP-free connection metrics & scrubbed crash traces without usernames or domains';
+  String get anonymousDiagnosticsSubtitle =>
+      'Send IP-free connection metrics & scrubbed crash traces without usernames or domains';
 
   @override
   String get remoteConfigStatusTitle => 'Signed Remote Configuration';
@@ -405,7 +429,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeButtonBehaviorTitle => 'Close Button Behavior';
 
   @override
-  String get closeButtonBehaviorSubtitle => 'Action when clicking window × close button';
+  String get closeButtonBehaviorSubtitle =>
+      'Action when clicking window × close button';
 
   @override
   String get closeBehaviorAskEveryTime => 'Ask every time';
@@ -444,19 +469,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeConfirmRecommendedBadge => 'Recommended';
 
   @override
-  String get closeConfirmTraySubtitle => 'Close this window and keep your VPN tunnel active in the background.';
+  String get closeConfirmTraySubtitle =>
+      'Close this window and keep your VPN tunnel active in the background.';
 
   @override
   String get closeConfirmQuitTitle => 'Quit Azadi VPN completely';
 
   @override
-  String get closeConfirmQuitSubtitle => 'Disconnect the active tunnel and exit the app from the System Tray.';
+  String get closeConfirmQuitSubtitle =>
+      'Disconnect the active tunnel and exit the app from the System Tray.';
 
   @override
-  String get closeConfirmRememberLabel => 'Remember my choice and don\'t ask again';
+  String get closeConfirmRememberLabel =>
+      'Remember my choice and don\'t ask again';
 
   @override
-  String get closeConfirmRememberHint => 'Changeable anytime in Settings → General.';
+  String get closeConfirmRememberHint =>
+      'Changeable anytime in Settings → General.';
 
   @override
   String get closeConfirmCancelButton => 'Cancel';
@@ -513,13 +542,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanProfileTitle => 'Gateway Scan Profile';
 
   @override
-  String get scanProfileSubtitle => 'Turbo connects fastest; Thorough sweeps deeper';
+  String get scanProfileSubtitle =>
+      'Turbo connects fastest; Thorough sweeps deeper';
 
   @override
   String get tlsFragmentTitle => 'TLS Fragmentation';
 
   @override
-  String get tlsFragmentSubtitle => 'Split TLS ClientHello to bypass SNI resets';
+  String get tlsFragmentSubtitle =>
+      'Split TLS ClientHello to bypass SNI resets';
 
   @override
   String get tlsFragmentSizeLabel => 'Chunk Size (bytes)';
@@ -537,7 +568,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ipPriorityTitle => 'IP Family Priority';
 
   @override
-  String get ipPrioritySubtitle => 'IPv4 Only (-4), Dual-Stack, or IPv6 Only (-6)';
+  String get ipPrioritySubtitle =>
+      'IPv4 Only (-4), Dual-Stack, or IPv6 Only (-6)';
 
   @override
   String get customMtuTitle => 'Custom TUN MTU';
@@ -549,7 +581,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get upstreamProxyTitle => 'Upstream Chain Proxy';
 
   @override
-  String get upstreamProxyHint => 'Optional socks5://127.0.0.1:1080 or http://...';
+  String get upstreamProxyHint =>
+      'Optional socks5://127.0.0.1:1080 or http://...';
 
   @override
   String get rescanGatewayTooltip => 'Rescan Gateway';
@@ -573,7 +606,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freePlanTurboBadge => 'FASTEST';
 
   @override
-  String get freePlanTurboSubtitle => 'Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).';
+  String get freePlanTurboSubtitle =>
+      'Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).';
 
   @override
   String get freePlanGlobalTitle => 'Global (Anti-Sanction & AI)';
@@ -585,7 +619,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freePlanGlobalBadge => 'AI READY';
 
   @override
-  String get freePlanGlobalSubtitle => 'Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.';
+  String get freePlanGlobalSubtitle =>
+      'Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.';
 
   @override
   String get proLocationsSectionTitle => 'Pro Locations';
@@ -597,7 +632,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get proBadge => 'Pro';
 
   @override
-  String get proLocationsSubtitle => 'Manual country selection, clean dedicated IP, maximum speed, and ad-free experience are coming in the Pro plan.';
+  String get proLocationsSubtitle =>
+      'Manual country selection, clean dedicated IP, maximum speed, and ad-free experience are coming in the Pro plan.';
 
   @override
   String proComingSoonNotice(String country) {

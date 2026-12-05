@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Improved**
+
+* **Desktop & Shared UI Final Polish (`stage1_relays.dart`, `app.dart`, `azadi_formatters.dart`, `azadi_ui_primitives.dart`, `desktop_home_screen.dart`, `mobile_home_screen.dart`, `vpn_routing_ui_helpers.dart`, `country_flag_icon.dart`):**
+  * **Real Startup & Mode-Switch Ping (Zero Fake `46 ms`):** Removed hardcoded `46 ms` / `48 ms` / `54 ms` / `280 ms` initial & fallback pings (`RelaysUiState` now starts empty); rendered `-- ms` in a neutral muted `AzadiLatencyCapsule` until measured; and added non-blocking 3-second TCP RTT probing (`stage1TcpPingProbeProvider`) triggered automatically on app launch, `Test Ping`, and `Turbo <-> Global` switching (Cloudflare gateway RTT in Turbo without clearing `aether-masque.toml` or triggering Rescan; `server:server_port` RTT in Global when signed/local `VLESS + Reality` nodes exist, or `-- ms` when unconfigured), while retaining live `measureLiveLatencyMs()` RTT once connected.
+  * **Clean Home Card Alignment & Settings `Rescan Gateway`:** Removed `Rescan Gateway` from Desktop & Mobile Home next to `AzadiRelaySelectorCard` and added it cleanly inside the collapsible `Advanced Anti-Censorship` panel in `Settings` (active only while connected in Turbo mode).
+  * **40-Country UI-Harmonized Vector Flags (`country_flag_icon.dart`):** Expanded `CountryFlagIcon` (`CustomPainter`) to all 40 major VPS ISO codes (`IR, DE, NL, US, GB, FR, FI, CA, CH, SG, JP, AT, PL, TR, AE, SE, NO, DK, ES, IT, PT, BE, IE, LU, CZ, HU, RO, BG, GR, UA, RU, HK, KR, TW, AU, NZ, BR, MX, IN, ZA`) with strict `4:3` ratio, softened Dark/Light-calibrated palette, `ClipRRect`, anti-aliasing, and adaptive borders (`Colors.white.withOpacity(0.14)` / `Colors.black.withOpacity(0.10)`).
+
 ## **Security**
 
 * **Code Audit Hardening (`global_node_loader.dart`, `remote_config_models.dart`, `remote_config_service.dart`, `core_runner.h/.cpp`, `windows/service/CMakeLists.txt`, `desktop_about_screen.dart`, `settings_components.dart`):**

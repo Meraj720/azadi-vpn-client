@@ -86,7 +86,8 @@ abstract final class AzadiFormatters {
     return isFa ? 'مجموع $localized' : 'Total $localized';
   }
 
-  static String formatPingMs(int pingMs, {required bool isFa}) {
+  static String formatPingMs(int? pingMs, {required bool isFa}) {
+    if (pingMs == null) return '-- ms';
     return '${localizeDigits('$pingMs', isFa: isFa)} ms';
   }
 

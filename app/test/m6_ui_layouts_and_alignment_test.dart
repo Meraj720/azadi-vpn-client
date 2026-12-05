@@ -186,6 +186,69 @@ void main() {
       expect(resolved.title, 'Aether MASQUE (H3 / H2)');
       expect(resolved.countryCode, 'cf');
       expect(resolved.pingMs, 39);
+
+      // Zero hardcoded initial ping (`46 ms` removed) -> neutral `-- ms` until probed.
+      expect(const RelaysUiState().pingsMs, isEmpty);
+      expect(AzadiFormatters.formatPingMs(null, isFa: false), '-- ms');
+      final idleUnprobed = resolveActiveRelayDisplay(
+        preferredRelayId: 'auto',
+        groups: groups,
+        pingsMs: const <String, int>{},
+        isFa: false,
+      );
+      expect(idleUnprobed.pingMs, isNull);
+    });
+
+    test('Stage1RelaysNotifier measures Turbo & Global TCP RTT cleanly and resets missing Global to -- ms',
+        () async {
+      final probedTargets = <String>[];
+      final containerWithGlobal = ProviderContainer(
+        overrides: [
+          stage1TcpPingProbeProvider.overrideWithValue((host, port, _) async {
+            probedTargets.add('$host:$port');
+            if (host == '203.0.113.50' && port == 8443) return 77;
+            return 34;
+          }),
+        ],
+      );
+      addTearDown(containerWithGlobal.dispose);
+
+      final configWithGlobal = RemoteConfigPayload.tryParse(<String, Object?>{
+        'schema_version': 1,
+        'vpn_routing': <String, Object?>{
+          'clean_warp_endpoints': <String>['162.159.193.1:443'],
+          'global_nodes': <Map<String, Object?>>[
+            <String, Object?>{
+              'id': 'vps-de-1',
+              'country': 'DE',
+              'server': '203.0.113.50',
+              'server_port': 8443,
+              'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+              'flow': 'xtls-rprx-vision',
+              'sni': 'www.microsoft.com',
+              'public_key': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+            },
+          ],
+        },
+      })!;
+
+      await containerWithGlobal
+          .read(stage1RelaysProvider.notifier)
+          .runPingTests(remoteConfig: configWithGlobal);
+      final afterGlobal = containerWithGlobal.read(stage1RelaysProvider);
+      expect(probedTargets, contains('162.159.193.1:443'));
+      expect(probedTargets, contains('203.0.113.50:8443'));
+      expect(afterGlobal.pingsMs['aether_masque'], 34);
+      expect(afterGlobal.pingsMs['global_reality'], 77);
+
+      // When Global node is removed from config, global_reality clears back to null (`-- ms`).
+      await containerWithGlobal
+          .read(stage1RelaysProvider.notifier)
+          .runPingTests(remoteConfig: RemoteConfigPayload.defaults());
+      expect(
+        containerWithGlobal.read(stage1RelaysProvider).pingsMs['global_reality'],
+        isNull,
+      );
     });
 
     test('InMemoryLogStore scrubs client IPs and destination domains cleanly',
@@ -292,12 +355,16 @@ void main() {
       expect(find.text('Pro coming soon'), findsOneWidget);
 
       // Idle IP displays strictly masked --.--.--.-- (never ISP IP).
+      // Idle ping displays -- ms cleanly (never fake 46 ms), and Rescan is not on Home.
       expect(find.text('--.--.--.--'), findsOneWidget);
+      expect(find.text('-- ms'), findsOneWidget);
+      expect(find.text('46 ms'), findsNothing);
 
       // Desktop second Quick Toggle is real Auto-Connect (updates settings).
       expect(find.text('Smart Route'), findsOneWidget);
       expect(find.text('Auto-Connect'), findsOneWidget);
-      expect(find.byTooltip('Rescan Gateway'), findsOneWidget);
+      expect(find.byTooltip('Rescan Gateway'), findsNothing);
+      expect(find.text('Rescan Gateway'), findsNothing);
       await tester.tap(
         find.byWidgetPredicate(
           (w) => w is AzadiSwitchPill && w.semanticLabel == 'Auto-Connect',
@@ -362,8 +429,15 @@ void main() {
       expect(find.text('Preferred Transport'), findsNothing);
       expect(find.text('Advanced Anti-Censorship'), findsOneWidget);
       expect(find.text('DPI Noise Profile'), findsNothing);
+      expect(find.text('Rescan Gateway'), findsNothing);
       expect(find.text('Close Button Behavior'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
+
+      // Expanding Advanced Anti-Censorship reveals Rescan Gateway enabled on Turbo connected.
+      await tester.tap(find.text('Advanced Anti-Censorship'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Rescan Gateway'), findsOneWidget);
+      expect(find.text('Rescan'), findsOneWidget);
 
       // Click desktop Close (`×`) with default `askEveryTime`: opens Close Confirmation modal.
       await tester.tap(find.byTooltip('Close'));
@@ -477,31 +551,65 @@ void main() {
     });
 
     testWidgets(
-      'CountryFlagIcon paints vector flags for all 13 countries and falls back cleanly for auto',
+      'CountryFlagIcon paints UI-harmonized 4:3 vector flags for all 40 VPS countries and falls back cleanly',
       (tester) async {
+        const expected40 = <String>[
+          'IR', 'DE', 'NL', 'US', 'GB', 'FR', 'FI', 'CA', 'CH', 'SG',
+          'JP', 'AT', 'PL', 'TR', 'AE', 'SE', 'NO', 'DK', 'ES', 'IT',
+          'PT', 'BE', 'IE', 'LU', 'CZ', 'HU', 'RO', 'BG', 'GR', 'UA',
+          'RU', 'HK', 'KR', 'TW', 'AU', 'NZ', 'BR', 'MX', 'IN', 'ZA',
+        ];
+        expect(CountryFlagIcon.supportedIsoCodes.length, 40);
+        expect(
+          CountryFlagIcon.supportedIsoCodes.containsAll(expected40),
+          isTrue,
+        );
+
         await tester.pumpWidget(
           MaterialApp(
-            theme: ThemeData.dark(),
+            theme: ThemeData.dark().copyWith(
+              extensions: const [AzadiPaletteExtension.dark],
+            ),
             home: Scaffold(
-              body: Wrap(
-                spacing: 8,
-                children: [
-                  for (final code in CountryFlagIcon.supportedIsoCodes)
-                    CountryFlagIcon(countryCode: code, size: 20),
-                  const CountryFlagIcon(countryCode: 'auto', size: 20),
-                ],
+              body: SingleChildScrollView(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final code in expected40)
+                      CountryFlagIcon(countryCode: code, size: 20),
+                    const CountryFlagIcon(countryCode: 'auto', size: 20),
+                    const CountryFlagIcon(countryCode: 'XX', size: 20),
+                  ],
+                ),
               ),
             ),
           ),
         );
 
         expect(find.byType(Icon), findsNothing);
-        expect(find.byType(CountryFlagIcon), findsNWidgets(14));
-        expect(find.byType(AzadiIcon), findsOneWidget);
-        expect(
-          find.byType(CustomPaint),
-          findsAtLeastNWidgets(CountryFlagIcon.supportedIsoCodes.length),
+        expect(find.byType(CountryFlagIcon), findsNWidgets(42));
+        expect(find.byType(AzadiIcon), findsNWidgets(2));
+        expect(find.byType(CustomPaint), findsAtLeastNWidgets(40));
+
+        // Verify neutral `-- ms` capsule & 40-country flag also render cleanly in Light theme.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.light().copyWith(
+              extensions: const [AzadiPaletteExtension.light],
+            ),
+            home: const Scaffold(
+              body: Column(
+                children: [
+                  CountryFlagIcon(countryCode: 'ZA', size: 24),
+                  AzadiLatencyCapsule(pingMs: null, isFa: false),
+                ],
+              ),
+            ),
+          ),
         );
+        expect(find.text('-- ms'), findsOneWidget);
+        expect(find.byType(CountryFlagIcon), findsOneWidget);
       },
     );
 

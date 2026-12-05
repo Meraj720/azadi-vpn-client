@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/endpoint_constants.dart';
+import '../remote_config/global_node_loader.dart';
 import '../remote_config/remote_config_models.dart';
 import 'singbox_config_builder.dart';
 
@@ -64,10 +65,7 @@ class Stage1RelayGroup {
 @immutable
 class RelaysUiState {
   const RelaysUiState({
-    this.pingsMs = const <String, int>{
-      'aether_masque': 46,
-      'aether_wg': 54,
-    },
+    this.pingsMs = const <String, int>{},
     this.isPinging = false,
     this.expandedGroupIds = const <String>{'warp', 'emergency'},
   });
@@ -89,12 +87,48 @@ class RelaysUiState {
   }
 }
 
+typedef TcpPingProbe = Future<int?> Function(
+  String host,
+  int port,
+  Duration timeout,
+);
+
 /// Builds real Stage 1 relay/engine groups (`Aether MASQUE`, `Aether WireGuard`,
 /// `Global VLESS + Reality`, and Ed25519-verified `Emergency Rescue Nodes`).
 class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
+  static const Duration defaultPingTimeout = Duration(seconds: 3);
+  int _pingRequestSeq = 0;
+
   @override
   RelaysUiState build() {
     return const RelaysUiState();
+  }
+
+  static Future<int?> defaultTcpPingProbe(
+    String host,
+    int port,
+    Duration timeout,
+  ) async {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
+    final cleanHost = host.trim();
+    if (cleanHost.isEmpty || port < 1 || port > 65535) {
+      return null;
+    }
+    final sw = Stopwatch()..start();
+    Socket? socket;
+    try {
+      socket = await Socket.connect(cleanHost, port, timeout: timeout);
+      sw.stop();
+      return sw.elapsedMilliseconds.clamp(1, 9999);
+    } on Object {
+      return null;
+    } finally {
+      if (socket != null) {
+        unawaited(socket.close().catchError((Object _) {}));
+      }
+    }
   }
 
   List<Stage1RelayGroup> buildGroups({
@@ -221,41 +255,99 @@ class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
   }
 
   Future<void> runPingTests({required RemoteConfigPayload remoteConfig}) async {
-    if (state.isPinging) return;
+    final seq = ++_pingRequestSeq;
     state = state.copyWith(isPinging: true);
     final updated = Map<String, int>.from(state.pingsMs);
 
+    final probe = ref.read(stage1TcpPingProbeProvider);
     final groups = buildGroups(remoteConfig: remoteConfig);
     final items = groups.expand((g) => g.relays).toList(growable: false);
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
-      for (final item in items) {
-        updated[item.id] = updated[item.id] ?? 58;
+    // 1. Measure real Cloudflare gateway TCP RTT for Turbo (Aether MASQUE/WG)
+    //    without touching aether-masque.toml or running Rescan.
+    Future<void> probeTurboAndEmergency() async {
+      final warpItems =
+          items.where((i) => i.category == Stage1RelayCategory.warp).toList();
+      if (warpItems.isNotEmpty) {
+        final primaryHost = warpItems.first.probeHost ?? '';
+        var warpRtt = await probe(
+          primaryHost,
+          warpItems.first.probePort ?? 443,
+          defaultPingTimeout,
+        );
+        if (warpRtt == null && primaryHost != EndpointConstants.tunnelDohHost) {
+          warpRtt = await probe(
+            EndpointConstants.tunnelDohHost,
+            443,
+            defaultPingTimeout,
+          );
+        }
+        for (final item in warpItems) {
+          if (warpRtt != null) {
+            updated[item.id] = warpRtt;
+          } else {
+            updated.remove(item.id);
+          }
+        }
       }
-      state = state.copyWith(pingsMs: updated, isPinging: false);
-      return;
+
+      final emergencyItems = items
+          .where((i) => i.category == Stage1RelayCategory.emergency)
+          .toList();
+      await Future.wait(
+        emergencyItems.map((item) async {
+          final host = item.probeHost;
+          final port = item.probePort ?? 443;
+          if (host == null || host.isEmpty) {
+            updated.remove(item.id);
+            return;
+          }
+          final rtt = await probe(host, port, defaultPingTimeout);
+          if (rtt != null) {
+            updated[item.id] = rtt;
+          } else {
+            updated.remove(item.id);
+          }
+        }),
+      );
     }
 
-    await Future.wait(
-      items.map((item) async {
-        final host = item.probeHost;
-        final port = item.probePort ?? 443;
-        if (host == null || host.isEmpty) return;
-        final sw = Stopwatch()..start();
-        try {
-          final socket = await Socket.connect(
-            host,
-            port,
-            timeout: const Duration(milliseconds: 2200),
-          );
-          sw.stop();
-          await socket.close();
-          updated[item.id] = sw.elapsedMilliseconds.clamp(12, 999);
-        } on Object {
-          updated[item.id] = 280;
+    // 2. Measure real TCP RTT to active Global VLESS + Reality node if present
+    //    in signed Remote Config or local override; keep `-- ms` when none exists.
+    Future<void> probeGlobalReality() async {
+      final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+        remoteConfig: remoteConfig,
+      );
+      if (globalNodes.isEmpty) {
+        updated.remove(VpnCoreEngine.globalReality.remoteKey);
+        return;
+      }
+      int? bestRtt;
+      for (final node in globalNodes.take(2)) {
+        final server = node.outboundConfig['server']?.toString().trim() ?? '';
+        final rawPort = node.outboundConfig['server_port'];
+        final port = rawPort is num ? rawPort.toInt() : 443;
+        if (server.isEmpty) continue;
+        final rtt = await probe(server, port, defaultPingTimeout);
+        if (rtt != null && (bestRtt == null || rtt < bestRtt)) {
+          bestRtt = rtt;
         }
-      }),
-    );
+      }
+      if (bestRtt != null) {
+        updated[VpnCoreEngine.globalReality.remoteKey] = bestRtt;
+      } else {
+        updated.remove(VpnCoreEngine.globalReality.remoteKey);
+      }
+    }
+
+    await Future.wait(<Future<void>>[
+      probeTurboAndEmergency(),
+      probeGlobalReality(),
+    ]);
+
+    if (seq != _pingRequestSeq) {
+      return;
+    }
 
     state = state.copyWith(
       pingsMs: Map<String, int>.unmodifiable(updated),
@@ -277,6 +369,10 @@ class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
     return (host: raw, port: defaultPort);
   }
 }
+
+final stage1TcpPingProbeProvider = Provider<TcpPingProbe>((ref) {
+  return Stage1RelaysNotifier.defaultTcpPingProbe;
+});
 
 final stage1RelaysProvider =
     NotifierProvider<Stage1RelaysNotifier, RelaysUiState>(

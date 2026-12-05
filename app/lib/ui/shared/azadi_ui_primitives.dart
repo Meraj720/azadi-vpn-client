@@ -189,7 +189,7 @@ class AzadiRelayEmblem extends StatelessWidget {
   }
 }
 
-/// Stitch latency pill (`48 ms`) with optical color thresholds and AAA contrast.
+/// Latency pill (`-- ms` neutral when unmeasured, or optical RTT capsule).
 class AzadiLatencyCapsule extends StatelessWidget {
   const AzadiLatencyCapsule({
     super.key,
@@ -197,27 +197,37 @@ class AzadiLatencyCapsule extends StatelessWidget {
     required this.isFa,
   });
 
-  final int pingMs;
+  final int? pingMs;
   final bool isFa;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final fg = AzadiFormatters.latencyColor(pingMs, palette);
-    final base = pingMs <= 70
-        ? AzadiColors.statusConnected
-        : (pingMs <= 130
-            ? AzadiColors.statusConnecting
-            : AzadiColors.statusError);
+    final val = pingMs;
+    final Color fg;
+    final Color bg;
+    final Color borderColor;
+    if (val == null) {
+      fg = palette.textMuted;
+      bg = palette.cardHover.withValues(alpha: palette.isDark ? 0.50 : 0.70);
+      borderColor = palette.borderSubtle;
+    } else {
+      fg = AzadiFormatters.latencyColor(val, palette);
+      final base = val <= 70
+          ? AzadiColors.statusConnected
+          : (val <= 130
+              ? AzadiColors.statusConnecting
+              : AzadiColors.statusError);
+      bg = base.withValues(alpha: palette.isDark ? 0.14 : 0.10);
+      borderColor = base.withValues(alpha: palette.isDark ? 0.34 : 0.36);
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: base.withValues(alpha: palette.isDark ? 0.14 : 0.10),
+        color: bg,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: base.withValues(alpha: palette.isDark ? 0.34 : 0.36),
-        ),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -227,7 +237,7 @@ class AzadiLatencyCapsule extends StatelessWidget {
           Directionality(
             textDirection: TextDirection.ltr,
             child: Text(
-              AzadiFormatters.formatPingMs(pingMs, isFa: isFa),
+              AzadiFormatters.formatPingMs(val, isFa: isFa),
               style: AzadiTypography.tabularMetricsStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -702,10 +712,8 @@ class AzadiRelaySelectorCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if (pingMs != null) ...[
-            AzadiLatencyCapsule(pingMs: pingMs!, isFa: isFa),
-            const SizedBox(width: 6),
-          ],
+          AzadiLatencyCapsule(pingMs: pingMs, isFa: isFa),
+          const SizedBox(width: 6),
           AzadiIcon(
             expandedArrow == null
                 ? AzadiIconId.chevronForward
@@ -726,6 +734,7 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   required List<Stage1RelayGroup> groups,
   required Map<String, int> pingsMs,
   required bool isFa,
+  bool isGlobalMode = false,
   int? liveLatencyMs,
   VpnConnectionStatus? vpnStatus,
   String? activeTransport,
@@ -781,15 +790,39 @@ class AzadiRelaySelectorCard extends StatelessWidget {
         title: isFa ? liveRelay.titleFa : liveRelay.titleEn,
         subtitle: '$prefix$groupTitle',
         countryCode: liveRelay.countryCode,
-        pingMs: liveLatencyMs ?? pingsMs[liveRelay.id] ?? 46,
+        pingMs: liveLatencyMs ?? pingsMs[liveRelay.id],
+      );
+    }
+    if (isGlobalMode) {
+      return (
+        title: 'Global (VLESS + Reality)',
+        subtitle: transport,
+        countryCode: 'auto',
+        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
       );
     }
   }
 
   if (preferredRelayId == 'auto') {
-    var bestPing = liveLatencyMs;
+    if (isGlobalMode) {
+      return (
+        title: 'Global (VLESS + Reality)',
+        subtitle: isFa
+            ? 'sing-box • VLESS + XTLS-Vision + Reality'
+            : 'sing-box • VLESS + XTLS-Vision + Reality',
+        countryCode: 'auto',
+        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
+      );
+    }
+    var bestPing = liveLatencyMs ?? pingsMs['aether_masque'] ?? pingsMs['aether_wg'];
     if (bestPing == null && pingsMs.isNotEmpty) {
-      bestPing = pingsMs.values.reduce((a, b) => a < b ? a : b);
+      final warpEntries = <int>[
+        if (pingsMs['aether_masque'] != null) pingsMs['aether_masque']!,
+        if (pingsMs['aether_wg'] != null) pingsMs['aether_wg']!,
+      ];
+      if (warpEntries.isNotEmpty) {
+        bestPing = warpEntries.reduce((a, b) => a < b ? a : b);
+      }
     }
     return (
       title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
@@ -797,7 +830,7 @@ class AzadiRelaySelectorCard extends StatelessWidget {
           ? 'انتخاب خودکار بهترین مسیر بدون فیلتر'
           : 'Auto-pick fastest Stage 1 relay',
       countryCode: 'auto',
-      pingMs: bestPing ?? 46,
+      pingMs: bestPing,
     );
   }
 
@@ -808,7 +841,7 @@ class AzadiRelaySelectorCard extends StatelessWidget {
           title: isFa ? r.titleFa : r.titleEn,
           subtitle: isFa ? g.titleFa : g.titleEn,
           countryCode: r.countryCode,
-          pingMs: liveLatencyMs ?? pingsMs[r.id] ?? 48,
+          pingMs: liveLatencyMs ?? pingsMs[r.id],
         );
       }
     }
@@ -818,6 +851,6 @@ class AzadiRelaySelectorCard extends StatelessWidget {
     title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
     subtitle: isFa ? 'زنجیره چندلایه مرحله ۱' : 'Stage 1 Multi-Core Chain',
     countryCode: 'auto',
-    pingMs: liveLatencyMs ?? 46,
+    pingMs: liveLatencyMs,
   );
 }
