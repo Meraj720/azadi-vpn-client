@@ -289,15 +289,18 @@ void main() {
       expect(initial.windowsConnectionMode, WindowsConnectionMode.tun);
       expect(initial.launchOnStartup, isFalse);
       expect(initial.autoConnectOnLaunch, isFalse);
+      expect(initial.killSwitchEnabled, isFalse);
 
       await repo.saveWindowsConnectionMode(WindowsConnectionMode.systemProxy);
       await repo.saveLaunchOnStartup(true);
       await repo.saveAutoConnectOnLaunch(true);
+      await repo.saveKillSwitchEnabled(true);
 
       final reloaded = repo.load();
       expect(reloaded.windowsConnectionMode, WindowsConnectionMode.systemProxy);
       expect(reloaded.launchOnStartup, isTrue);
       expect(reloaded.autoConnectOnLaunch, isTrue);
+      expect(reloaded.killSwitchEnabled, isTrue);
 
       await repo.saveWindowsConnectionMode(WindowsConnectionMode.localProxy);
       expect(repo.load().windowsConnectionMode, WindowsConnectionMode.localProxy);
@@ -830,6 +833,53 @@ void main() {
       expect(GeoRulesUpdaterService.isValidSrsFile(geoipFile), isTrue);
       expect(geoipFile.readAsBytesSync()[4], 0x11);
     });
+
+    test(
+        'VpnController preserves Kill Switch during Smart Reconnect and releases on Disconnect or toggle off',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'vpn.killSwitchEnabled': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final ksAdapter = _KillSwitchRecordingAdapter();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(ksAdapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+      await ctrl.handlePrimaryTap();
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+
+      // Core process drop triggers Smart Reconnect -> calls disconnectForReconnect()
+      // (NOT full disconnect()), preserving the WFP Kill Switch block.
+      ksAdapter.emitStatus(
+        const VpnEngineStatusUpdate(
+          status: VpnConnectionStatus.error,
+          errorCode: VpnErrorCode.handshakeTimeout,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(ksAdapter.disconnectForReconnectCalls, 1);
+      expect(ksAdapter.fullDisconnectCalls, 0);
+      expect(ksAdapter.connectCalls, 2);
+
+      // Turning Kill Switch OFF forwards setKillSwitchEnabled(false) to release block.
+      await container
+          .read(settingsProvider.notifier)
+          .setKillSwitchEnabled(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ksAdapter.killSwitchUpdates, <bool>[false]);
+
+      // Intentional user Disconnect calls full disconnect() to clear routes/WFP.
+      await ctrl.disconnect();
+      expect(ksAdapter.fullDisconnectCalls, 1);
+    });
   });
 }
 
@@ -931,4 +981,61 @@ class _SmartReconnectAdapter
   void prepareGatewayRescan() {
     rescanPreparedCount++;
   }
+}
+
+class _KillSwitchRecordingAdapter
+    implements
+        VpnEngineAdapter,
+        SmartReconnectCapableAdapter,
+        KillSwitchCapableAdapter {
+  final StreamController<VpnEngineStatusUpdate> _ctrl =
+      StreamController<VpnEngineStatusUpdate>.broadcast();
+  int connectCalls = 0;
+  int disconnectForReconnectCalls = 0;
+  int fullDisconnectCalls = 0;
+  final List<bool> killSwitchUpdates = <bool>[];
+
+  void emitStatus(VpnEngineStatusUpdate update) => _ctrl.add(update);
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => _ctrl.stream;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    connectCalls++;
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE (TUN)',
+      latencyMs: 55,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {
+    fullDisconnectCalls++;
+  }
+
+  @override
+  Future<void> disconnectForReconnect() async {
+    disconnectForReconnectCalls++;
+  }
+
+  @override
+  Future<void> setKillSwitchEnabled(bool enabled) async {
+    killSwitchUpdates.add(enabled);
+  }
+
+  @override
+  Future<bool> checkTunnelHealth({required bool allowLongerTimeout}) async =>
+      true;
+
+  @override
+  void prepareGatewayRescan() {}
 }

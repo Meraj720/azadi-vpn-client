@@ -53,6 +53,8 @@
   "launchOnStartupOpenWindow": "Open Window",
   "autoConnectTitle": "Auto-Connect on Launch",
   "autoConnectSubtitle": "Establish the encrypted tunnel automatically when Azadi VPN opens",
+  "killSwitchTitle": "Kill Switch",
+  "killSwitchSubtitle": "Block traffic if tunnel drops",
   "connectButtonConnectSemantic": "Connect to Azadi VPN",
   "connectButtonCancelSemantic": "Cancel VPN connection",
   "connectButtonDisconnectSemantic": "Disconnect Azadi VPN",

@@ -135,12 +135,12 @@ abstract final class AzadiFormatters {
   }
 
   static Color latencyColor(int pingMs, AzadiPaletteExtension p) {
-    if (pingMs <= 70) {
+    if (pingMs <= 250) {
       return p.isDark ? AzadiColors.statusConnected : const Color(0xFF047857);
     }
-    if (pingMs <= 130) {
+    if (pingMs <= 550) {
       return p.isDark ? AzadiColors.statusConnecting : const Color(0xFFB45309);
     }
-    return p.isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+    return p.isDark ? AzadiColors.statusError : const Color(0xFFB91C1C);
   }
 }

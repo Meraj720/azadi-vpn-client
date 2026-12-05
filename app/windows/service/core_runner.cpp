@@ -1,5 +1,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <netioapi.h>
+#include <fwpmu.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
 
@@ -36,6 +39,74 @@ namespace {
 
 std::wstring Utf8ToWide(const std::string& utf8);
 std::string WideToUtf8(const std::wstring& wide);
+
+// {8A6A4E1B-3B3C-4B28-9E2E-0C4B7A4519A1}
+constexpr GUID kAzadiKillSwitchSubLayerKey = {
+    0x8a6a4e1b,
+    0x3b3c,
+    0x4b28,
+    {0x9e, 0x2e, 0x0c, 0x4b, 0x7a, 0x45, 0x19, 0xa1}};
+
+bool AddWfpFilter(HANDLE engine, const GUID& layer_key, FWP_ACTION_TYPE action,
+                  UINT8 weight_val, FWPM_FILTER_CONDITION0* conds,
+                  UINT32 cond_count, std::vector<uint64_t>* out_ids) {
+  FWPM_FILTER0 filter{};
+  filter.layerKey = layer_key;
+  filter.subLayerKey = kAzadiKillSwitchSubLayerKey;
+  filter.displayData.name = const_cast<wchar_t*>(L"Azadi VPN Kill Switch");
+  filter.action.type = action;
+  filter.weight.type = FWP_UINT8;
+  filter.weight.uint8 = weight_val;
+  filter.numFilterConditions = cond_count;
+  filter.filterCondition = conds;
+  UINT64 filter_id = 0;
+  if (::FwpmFilterAdd0(engine, &filter, nullptr, &filter_id) != ERROR_SUCCESS) {
+    return false;
+  }
+  if (out_ids != nullptr) {
+    out_ids->push_back(static_cast<uint64_t>(filter_id));
+  }
+  return true;
+}
+
+bool AddWfpAppPermitFilter(HANDLE engine, const std::wstring& exe_path,
+                           std::vector<uint64_t>* out_ids) {
+  if (exe_path.empty()) return false;
+  const DWORD attrs = ::GetFileAttributesW(exe_path.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    return false;
+  }
+  FWP_BYTE_BLOB* app_id = nullptr;
+  if (::FwpmGetAppIdFromFileName0(exe_path.c_str(), &app_id) != ERROR_SUCCESS ||
+      app_id == nullptr) {
+    return false;
+  }
+  FWPM_FILTER_CONDITION0 cond{};
+  cond.fieldKey = FWPM_CONDITION_ALE_APP_ID;
+  cond.matchType = FWP_MATCH_EQUAL;
+  cond.conditionValue.type = FWP_BYTE_BLOB_TYPE;
+  cond.conditionValue.byteBlob = app_id;
+  const bool ok_v4 = AddWfpFilter(engine, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                                  FWP_ACTION_PERMIT, 13, &cond, 1, out_ids);
+  const bool ok_v6 = AddWfpFilter(engine, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                                  FWP_ACTION_PERMIT, 13, &cond, 1, out_ids);
+  ::FwpmFreeMemory0(reinterpret_cast<void**>(&app_id));
+  return ok_v4 && ok_v6;
+}
+
+bool AddWfpDhcpPermitFilter(HANDLE engine, const GUID& layer_key, UINT16 port,
+                            std::vector<uint64_t>* out_ids) {
+  FWPM_FILTER_CONDITION0 conds[2]{};
+  conds[0].fieldKey = FWPM_CONDITION_IP_PROTOCOL;
+  conds[0].matchType = FWP_MATCH_EQUAL;
+  conds[0].conditionValue.type = FWP_UINT8;
+  conds[0].conditionValue.uint8 = IPPROTO_UDP;
+  conds[1].fieldKey = FWPM_CONDITION_IP_REMOTE_PORT;
+  conds[1].matchType = FWP_MATCH_EQUAL;
+  conds[1].conditionValue.type = FWP_UINT16;
+  conds[1].conditionValue.uint16 = port;
+  return AddWfpFilter(engine, layer_key, FWP_ACTION_PERMIT, 14, conds, 2, out_ids);
+}
 
 std::string ScrubDiagnosticText(const std::string& input) {
   std::string out = input;
@@ -854,6 +925,20 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
         status_.error_code = "CORE_UNAVAILABLE";
         status_.socks_port = 0;
       }
+      status_.kill_switch_active = kill_switch_active_;
+      response = BuildResponse(true, status_);
+    } else if (op == "set_kill_switch") {
+      const bool enabled = req.GetBool("enabled", false);
+      kill_switch_armed_ = enabled;
+      if (!enabled) {
+        DisengageKillSwitchLocked();
+      }
+      status_.kill_switch_active = kill_switch_active_;
+      response = BuildResponse(true, status_);
+    } else if (op == "confirm_tun_ready") {
+      kill_switch_armed_ = req.GetBool("killSwitchEnabled", kill_switch_armed_);
+      DisengageKillSwitchLocked();
+      status_.kill_switch_active = kill_switch_active_;
       response = BuildResponse(true, status_);
     } else if (op == "start_core") {
       std::string err_code;
@@ -881,6 +966,15 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
       FlushWindowsDnsCache();
       response = BuildResponse(true, status_);
     } else if (op == "stop") {
+      const bool preserve_ks = req.GetBool("preserveKillSwitch", false);
+      const bool engage_ks = req.GetBool("engageKillSwitch", false);
+      if (preserve_ks && (kill_switch_armed_ || engage_ks || kill_switch_active_)) {
+        kill_switch_armed_ = true;
+        EngageKillSwitchLocked(false);
+      } else {
+        kill_switch_armed_ = false;
+        DisengageKillSwitchLocked();
+      }
       if (HANDLE wd = StopProcessesLocked()) {
         detached_watchdogs.push_back(wd);
       }
@@ -890,6 +984,7 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
       status_.error_code.clear();
       status_.tun_stack.clear();
       status_.reconnecting = false;
+      status_.kill_switch_active = kill_switch_active_;
       status_.socks_port = 0;
       status_.clash_api_port = 0;
       status_.uptime_seconds = 0;
@@ -1249,6 +1344,12 @@ bool CoreRunner::ActivateTunLocked(
                                 cfg_path + L"\" -D \"" + runtime_dir_ + L"\"";
   last_singbox_cmd_summary_ = SummarizeSafeCommandFlags(cmd_line);
 
+  const bool preserve_ks = req.GetBool("preserveKillSwitch", false);
+  const bool kill_switch_req = req.GetBool("killSwitchEnabled", false);
+  if (preserve_ks && kill_switch_req) {
+    kill_switch_armed_ = true;
+  }
+
   std::string active_stack;
   bool tun_ready = false;
   for (const auto& attempt : attempts) {
@@ -1297,6 +1398,9 @@ bool CoreRunner::ActivateTunLocked(
   }
 
   if (!tun_ready) {
+    if (preserve_ks && (kill_switch_armed_ || kill_switch_active_)) {
+      EngageKillSwitchLocked(false);
+    }
     if (HANDLE wd = StopProcessesLocked()) {
       detached_watchdogs->push_back(wd);
     }
@@ -1305,7 +1409,14 @@ bool CoreRunner::ActivateTunLocked(
                    ? "sing-box failed to initialize Wintun interface (mixed/gvisor)."
                    : status_.last_diagnostic;
     status_.status = "idle";
+    status_.kill_switch_active = kill_switch_active_;
     return false;
+  }
+
+  if (kill_switch_active_) {
+    // Allow traffic routed into the live AzadiVPN Wintun interface so the
+    // end-to-end 204 Tunnel-Ready probe succeeds without opening physical NICs.
+    EngageKillSwitchLocked(true);
   }
 
   FlushWindowsDnsCache();
@@ -1315,6 +1426,7 @@ bool CoreRunner::ActivateTunLocked(
   status_.error_code.clear();
   status_.tun_stack = active_stack;
   status_.reconnecting = false;
+  status_.kill_switch_active = kill_switch_active_;
   status_.socks_port = socks_port;
   status_.clash_api_port = clash_api_port;
   connected_tick_ms_ = ::GetTickCount64();
@@ -1749,6 +1861,125 @@ HANDLE CoreRunner::StopProcessesLocked() {
   return TeardownProcessesLocked(true);
 }
 
+bool CoreRunner::EngageKillSwitchLocked(bool permit_tun_interface) {
+  if (wfp_engine_ == nullptr) {
+    FWPM_SESSION0 session{};
+    session.flags = FWPM_SESSION_FLAG_DYNAMIC;
+    if (::FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, &session,
+                          &wfp_engine_) != ERROR_SUCCESS ||
+        wfp_engine_ == nullptr) {
+      wfp_engine_ = nullptr;
+      return false;
+    }
+    FWPM_SUBLAYER0 sublayer{};
+    sublayer.subLayerKey = kAzadiKillSwitchSubLayerKey;
+    sublayer.displayData.name =
+        const_cast<wchar_t*>(L"Azadi VPN Kill Switch Sublayer");
+    sublayer.weight = 0x8000;
+    const DWORD sl_err = ::FwpmSubLayerAdd0(wfp_engine_, &sublayer, nullptr);
+    if (sl_err != ERROR_SUCCESS && sl_err != FWP_E_ALREADY_EXISTS) {
+      ::FwpmEngineClose0(wfp_engine_);
+      wfp_engine_ = nullptr;
+      return false;
+    }
+  }
+
+  if (::FwpmTransactionBegin0(wfp_engine_, 0) != ERROR_SUCCESS) {
+    return false;
+  }
+
+  for (const uint64_t fid : wfp_filter_ids_) {
+    ::FwpmFilterDeleteById0(wfp_engine_, static_cast<UINT64>(fid));
+  }
+  wfp_filter_ids_.clear();
+
+  bool ok = true;
+
+  // 1. Permit loopback (IPC, Clash API, local SOCKS5)
+  FWPM_FILTER_CONDITION0 lb{};
+  lb.fieldKey = FWPM_CONDITION_FLAGS;
+  lb.matchType = FWP_MATCH_FLAGS_ALL_SET;
+  lb.conditionValue.type = FWP_UINT32;
+  lb.conditionValue.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK;
+  ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                          FWP_ACTION_PERMIT, 15, &lb, 1, &wfp_filter_ids_);
+  ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                          FWP_ACTION_PERMIT, 15, &lb, 1, &wfp_filter_ids_);
+
+  // 2. Permit DHCP so physical NIC keeps lease for Smart Reconnect
+  ok = ok && AddWfpDhcpPermitFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                                    67, &wfp_filter_ids_);
+  ok = ok && AddWfpDhcpPermitFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                                    68, &wfp_filter_ids_);
+  ok = ok && AddWfpDhcpPermitFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                                    546, &wfp_filter_ids_);
+  ok = ok && AddWfpDhcpPermitFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                                    547, &wfp_filter_ids_);
+
+  // 3. Permit AzadiVpnService.exe + core binaries so Smart Reconnect can dial
+  wchar_t self_buf[MAX_PATH * 2] = {};
+  const DWORD self_len =
+      ::GetModuleFileNameW(nullptr, self_buf, static_cast<DWORD>(std::size(self_buf)));
+  if (self_len > 0) {
+    AddWfpAppPermitFilter(wfp_engine_, std::wstring(self_buf, self_len),
+                          &wfp_filter_ids_);
+  }
+  AddWfpAppPermitFilter(wfp_engine_, cores_dir_ + L"\\aether.exe", &wfp_filter_ids_);
+  AddWfpAppPermitFilter(wfp_engine_, cores_dir_ + L"\\sing-box.exe", &wfp_filter_ids_);
+
+  // 4. Optionally permit live AzadiVPN Wintun interface for 204 health probe
+  if (permit_tun_interface) {
+    NET_LUID luid{};
+    if (::ConvertInterfaceAliasToLuid(L"AzadiVPN", &luid) == NO_ERROR) {
+      UINT64 luid_val = luid.Value;
+      FWPM_FILTER_CONDITION0 iface_cond{};
+      iface_cond.fieldKey = FWPM_CONDITION_IP_LOCAL_INTERFACE;
+      iface_cond.matchType = FWP_MATCH_EQUAL;
+      iface_cond.conditionValue.type = FWP_UINT64;
+      iface_cond.conditionValue.uint64 = &luid_val;
+      ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                              FWP_ACTION_PERMIT, 12, &iface_cond, 1,
+                              &wfp_filter_ids_);
+      ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                              FWP_ACTION_PERMIT, 12, &iface_cond, 1,
+                              &wfp_filter_ids_);
+    }
+  }
+
+  // 5. Block all remaining IPv4 and IPv6 outbound traffic outside the tunnel
+  ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                          FWP_ACTION_BLOCK, 1, nullptr, 0, &wfp_filter_ids_);
+  ok = ok && AddWfpFilter(wfp_engine_, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                          FWP_ACTION_BLOCK, 1, nullptr, 0, &wfp_filter_ids_);
+
+  if (!ok || ::FwpmTransactionCommit0(wfp_engine_) != ERROR_SUCCESS) {
+    ::FwpmTransactionAbort0(wfp_engine_);
+    wfp_filter_ids_.clear();
+    return false;
+  }
+
+  kill_switch_active_ = true;
+  status_.kill_switch_active = true;
+  return true;
+}
+
+void CoreRunner::DisengageKillSwitchLocked() {
+  if (wfp_engine_ != nullptr) {
+    if (::FwpmTransactionBegin0(wfp_engine_, 0) == ERROR_SUCCESS) {
+      for (const uint64_t fid : wfp_filter_ids_) {
+        ::FwpmFilterDeleteById0(wfp_engine_, static_cast<UINT64>(fid));
+      }
+      ::FwpmSubLayerDeleteByKey0(wfp_engine_, &kAzadiKillSwitchSubLayerKey);
+      ::FwpmTransactionCommit0(wfp_engine_);
+    }
+    ::FwpmEngineClose0(wfp_engine_);
+    wfp_engine_ = nullptr;
+  }
+  wfp_filter_ids_.clear();
+  kill_switch_active_ = false;
+  status_.kill_switch_active = false;
+}
+
 HANDLE CoreRunner::TeardownProcessesLocked(bool stop_watchdog_thread) {
   HANDLE detached_watchdog =
       stop_watchdog_thread ? DetachWatchdogLocked() : nullptr;
@@ -1833,11 +2064,15 @@ void CoreRunner::WatchdogLoop() {
             last_upstream_cmd_summary_, upstream_proc_, upstream_stderr_buf_,
             "Upstream core process terminated unexpectedly");
       }
+      if (kill_switch_armed_) {
+        EngageKillSwitchLocked(false);
+      }
       TeardownProcessesLocked(false);
       FlushWindowsDnsCache();
       status_.status = "error";
       status_.error_code = "HANDSHAKE_TIMEOUT";
       status_.tun_stack.clear();
+      status_.kill_switch_active = kill_switch_active_;
       status_.clash_api_port = 0;
       connected_tick_ms_ = 0;
       break;
@@ -1854,11 +2089,15 @@ void CoreRunner::OnPowerResume() {
       const bool upstream_needed = !IsDirectSingBoxEngine(status_.engine_key);
       const bool upstream_ok = !upstream_needed || IsProcessRunning(upstream_proc_);
       if (!singbox_ok || !upstream_ok) {
+        if (kill_switch_armed_) {
+          EngageKillSwitchLocked(false);
+        }
         detached_watchdog = TeardownProcessesLocked(true);
         FlushWindowsDnsCache();
         status_.status = "error";
         status_.error_code = "NETWORK_UNAVAILABLE";
         status_.tun_stack.clear();
+        status_.kill_switch_active = kill_switch_active_;
         status_.clash_api_port = 0;
         connected_tick_ms_ = 0;
       }
@@ -1872,12 +2111,15 @@ void CoreRunner::StopAll() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     detached_watchdog = StopProcessesLocked();
+    kill_switch_armed_ = false;
+    DisengageKillSwitchLocked();
     FlushWindowsDnsCache();
     status_.status = "idle";
     status_.engine_key.clear();
     status_.error_code.clear();
     status_.tun_stack.clear();
     status_.reconnecting = false;
+    status_.kill_switch_active = false;
     status_.socks_port = 0;
     status_.clash_api_port = 0;
     status_.uptime_seconds = 0;
@@ -1895,6 +2137,7 @@ std::string CoreRunner::BuildResponse(bool ok,
   res.object_value["status"] = {JsonValue::Type::kString, false, 0, snap.status};
   res.object_value["serviceMode"] = {JsonValue::Type::kBool, snap.service_mode};
   res.object_value["reconnecting"] = {JsonValue::Type::kBool, snap.reconnecting};
+  res.object_value["killSwitchActive"] = {JsonValue::Type::kBool, snap.kill_switch_active};
   res.object_value["uptimeSec"] = {JsonValue::Type::kInt, false, snap.uptime_seconds};
   res.object_value["socksPort"] = {JsonValue::Type::kInt, false, snap.socks_port};
   res.object_value["clashApiPort"] = {JsonValue::Type::kInt, false, snap.clash_api_port};

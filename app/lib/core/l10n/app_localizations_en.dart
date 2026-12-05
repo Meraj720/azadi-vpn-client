@@ -185,6 +185,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Establish the encrypted tunnel automatically when Azadi VPN opens';
 
   @override
+  String get killSwitchTitle => 'Kill Switch';
+
+  @override
+  String get killSwitchSubtitle => 'Block traffic if tunnel drops';
+
+  @override
   String get connectButtonConnectSemantic => 'Connect to Azadi VPN';
 
   @override

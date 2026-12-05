@@ -317,7 +317,7 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                     style: TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.w800,
-                                      color: vpn.isIdle
+                                      color: (vpn.isIdle || vpn.isConnected)
                                           ? palette.textMain
                                           : statusAccent,
                                     ),
@@ -682,16 +682,14 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                   child: Row(
                                     children: [
                                       const AzadiIcon(
-                                        AzadiIconId.shieldProtected,
+                                        AzadiIconId.killSwitch,
                                         size: 18,
                                         state: AzadiIconState.active,
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          isFa
-                                              ? 'کلید قطع اضطراری'
-                                              : 'Always-on VPN',
+                                          l10n.killSwitchTitle,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(

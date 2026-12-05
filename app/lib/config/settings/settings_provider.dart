@@ -123,6 +123,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(settingsRepositoryProvider).saveAutoConnectOnLaunch(enabled);
   }
 
+  Future<void> setKillSwitchEnabled(bool enabled) async {
+    state = state.copyWith(killSwitchEnabled: enabled);
+    await ref.read(settingsRepositoryProvider).saveKillSwitchEnabled(enabled);
+  }
+
   Future<void> setAnonymousDiagnosticsEnabled(bool enabled) async {
     state = state.copyWith(anonymousDiagnosticsEnabled: enabled);
     await ref

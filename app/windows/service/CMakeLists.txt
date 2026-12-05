@@ -30,6 +30,7 @@ endif()
 
 target_link_libraries(AzadiVpnService PRIVATE
   "advapi32.lib"
+  "fwpuclnt.lib"
   "iphlpapi.lib"
   "ole32.lib"
   "shell32.lib"

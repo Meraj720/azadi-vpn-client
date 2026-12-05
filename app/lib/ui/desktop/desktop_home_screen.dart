@@ -30,7 +30,7 @@ import '../widgets/remote/update_gate_widgets.dart';
 /// Desktop Home workspace matching `assets/ui-layouts/windows/*/azadi_vpn_home_desktop_*`
 /// tuned cleanly to fit inside `960×640` with live Clash API telemetry, Stage 1
 /// transport readout, Windows `Local Proxy / System Proxy / TUN` switcher,
-/// `Smart Route`, and `Auto-Connect`.
+/// `Smart Route`, and `Kill Switch`.
 class DesktopHomeScreen extends ConsumerStatefulWidget {
   const DesktopHomeScreen({
     super.key,
@@ -186,16 +186,16 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
             final heroStageSize =
                 constraints.maxHeight >= 640 ? 224.0 : 196.0;
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 36).clamp(0.0, 740.0),
+                  minHeight: (constraints.maxHeight - 40).clamp(0.0, 740.0),
                 ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 980),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         if (!_optionalUpdateDismissed &&
                                 updateEval.level == UpdateGateLevel.optional ||
@@ -217,11 +217,13 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   AnnouncementBannerCard(announcement: ann),
                               ],
                             ),
-                          ),
+                          )
+                        else
+                          const SizedBox.shrink(),
 
                         // Hero Squircle Stage
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.fromLTRB(0, 8, 0, 16),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -259,7 +261,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
-                                    color: vpn.isIdle
+                                    color: (vpn.isIdle || vpn.isConnected)
                                         ? palette.textMain
                                         : statusAccent,
                                   ),
@@ -349,8 +351,6 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 16),
 
                     // Bottom 2-Section Control Dock (50/50 split matching Stitch 6 cols / 6 cols)
                     ConstrainedBox(
@@ -623,7 +623,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                 ),
                                 const SizedBox(height: 10),
 
-                                // Two Quick Switch Cards: Smart Route & Auto-Connect
+                                // Two Quick Switch Cards: Smart Route & Kill Switch
                                 Row(
                                   children: [
                                     Expanded(
@@ -643,16 +643,12 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: _DesktopQuickSwitchCard(
-                                        icon: AzadiIconId.autoConnect,
-                                        title: isFa
-                                            ? 'اتصال خودکار'
-                                            : 'Auto-Connect',
-                                        subtitle: isFa
-                                            ? 'اتصال هنگام اجرا'
-                                            : 'Connect on launch',
-                                        value: settings.autoConnectOnLaunch,
+                                        icon: AzadiIconId.killSwitch,
+                                        title: l10n.killSwitchTitle,
+                                        subtitle: l10n.killSwitchSubtitle,
+                                        value: settings.killSwitchEnabled,
                                         onChanged: settingsNotifier
-                                            .setAutoConnectOnLaunch,
+                                            .setKillSwitchEnabled,
                                       ),
                                     ),
                                   ],

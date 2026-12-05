@@ -71,6 +71,13 @@ abstract interface class SmartReconnectCapableAdapter {
   void prepareGatewayRescan();
 }
 
+/// Optional capability for adapters enforcing a native Kill Switch on tunnel
+/// drop and during Smart Reconnect until intentional user disconnect or toggle off.
+abstract interface class KillSwitchCapableAdapter {
+  Future<void> disconnectForReconnect();
+  Future<void> setKillSwitchEnabled(bool enabled);
+}
+
 /// Default adapter prior to M4 Windows native tunnel integration. Never
 /// fabricates a fake connected session in release builds.
 class UnconfiguredVpnEngineAdapter implements VpnEngineAdapter {
@@ -159,6 +166,20 @@ class VpnController extends Notifier<VpnSessionState> {
     _statusSubscription?.cancel();
     _statusSubscription = adapter.statusUpdates.listen(_handleExternalUpdate);
 
+    ref.listen<bool>(
+      settingsProvider.select((s) => s.killSwitchEnabled),
+      (prev, next) {
+        if (prev == next) return;
+        final currentAdapter = ref.read(vpnEngineAdapterProvider);
+        if (currentAdapter is KillSwitchCapableAdapter) {
+          unawaited(
+            (currentAdapter as KillSwitchCapableAdapter)
+                .setKillSwitchEnabled(next),
+          );
+        }
+      },
+    );
+
     ref.onDispose(() {
       _disposed = true;
       _cancelTimers();
@@ -235,7 +256,11 @@ class VpnController extends Notifier<VpnSessionState> {
       'User triggered gateway rescan (--no-quick-reconnect)',
     );
     try {
-      await adapter.disconnect();
+      if (adapter is KillSwitchCapableAdapter) {
+        await (adapter as KillSwitchCapableAdapter).disconnectForReconnect();
+      } else {
+        await adapter.disconnect();
+      }
     } on Object {
       // Proceed to fresh connect attempt even if cleanup reported already stopped.
     }
@@ -254,6 +279,16 @@ class VpnController extends Notifier<VpnSessionState> {
     final prev = ref.read(settingsProvider).windowsConnectionMode;
     if (prev == mode) return;
     await ref.read(settingsProvider.notifier).setWindowsConnectionMode(mode);
+    if (mode != WindowsConnectionMode.tun && state.isError) {
+      final adapter = ref.read(vpnEngineAdapterProvider);
+      if (adapter.isConfigured) {
+        try {
+          await adapter.disconnect();
+        } on Object {
+          // Best-effort cleanup of TUN kill switch when leaving TUN mode.
+        }
+      }
+    }
     await reconnectForWindowsModeChange(mode);
   }
 
@@ -614,7 +649,11 @@ class VpnController extends Notifier<VpnSessionState> {
 
     final adapter = ref.read(vpnEngineAdapterProvider);
     try {
-      await adapter.disconnect();
+      if (adapter is KillSwitchCapableAdapter) {
+        await (adapter as KillSwitchCapableAdapter).disconnectForReconnect();
+      } else {
+        await adapter.disconnect();
+      }
     } on Object {
       // Continue cleanly to fresh connect sequence.
     }

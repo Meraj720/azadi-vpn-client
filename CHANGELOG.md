@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Polished & Enhanced**
+
+* **Desktop Home 5-Point Polish & Real Windows TUN WFP Kill Switch (`desktop_home_screen.dart`, `mobile_home_screen.dart`, `desktop_tray_popover.dart`, `azadi_ui_primitives.dart`, `azadi_formatters.dart`, `country_flag_icon.dart`, `app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `vpn_controller.dart`, `windows_vpn_engine_adapter.dart`, `windows_service_pipe_client.dart`, `core_runner.h/.cpp`, `windows/service/CMakeLists.txt`, `app_en.arb`, `app_fa.arb`):**
+  * **Home `Kill Switch` (`کیل سوئیچ`) + Windows WFP TUN Implementation:** Replaced `Auto-Connect` on Home & Tray Popover with `Kill Switch` (keeping `Auto-Connect on Launch` in Settings), unified Mobile Home shortcut label to `Kill Switch` / `کیل سوئیچ`, persisted `killSwitchEnabled` (default `false`), and enforced a dynamic Windows Filtering Platform (`FWPM_SESSION_FLAG_DYNAMIC`) IPv4/IPv6 leak guard in `AzadiVpnService.exe` (`core_runner.cpp`) that activates on unexpected TUN core drops and across `Smart Reconnect` (`disconnectForReconnect`) until reconnected, explicitly disconnected, or toggled off.
+  * **Symmetrical Bottom Padding & Stitch Connected Headline:** Matched `DesktopHomeScreen` bottom padding (`24px`) to left/right (`24px`) with `MainAxisAlignment.spaceBetween` anchoring the bottom dock symmetrically while keeping the hero Connect stage balanced above; updated Connected headline (`Protected & Encrypted` / `اتصال امن برقرار است`) to `palette.textMain` while preserving the emerald `statusConnected` shield icon.
+  * **Full-Bleed Flags & Realistic VPN Ping Thresholds:** Removed extra inner padding/background in `AzadiRelayEmblem` when rendering `CountryFlagIcon` so flags fill the entire `38×38` `BorderRadius.circular(10)` container, and calibrated `latencyColor` / `AzadiLatencyCapsule` thresholds to realistic VPN RTTs (`<= 250 ms` green, `251–550 ms` amber, `> 550 ms` red).
+
 ## **Added**
 
 * **Zero-IP `Report an Issue` & Windows Silent Auto-Update (`support_report_service.dart`, `support_report_dialog.dart`, `update_service.dart`, `remote_config_models.dart`, `cloudflare-worker/`, `desktop_settings_screen.dart`, `mobile_settings_screen.dart`, `desktop_about_screen.dart`):**

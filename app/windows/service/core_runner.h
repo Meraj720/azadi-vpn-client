@@ -22,6 +22,7 @@ struct ServiceStatusSnapshot {
   std::string tun_stack;
   bool reconnecting = false;
   bool service_mode = false;
+  bool kill_switch_active = false;
   int64_t uptime_seconds = 0;
   int socks_port = 0;
   int clash_api_port = 0;
@@ -54,6 +55,8 @@ class CoreRunner {
                          std::vector<HANDLE>* detached_watchdogs);
   HANDLE StopProcessesLocked();
   HANDLE TeardownProcessesLocked(bool stop_watchdog_thread);
+  bool EngageKillSwitchLocked(bool permit_tun_interface);
+  void DisengageKillSwitchLocked();
   void CleanupOrphanedCoresLocked(DWORD exclude_pid_1 = 0,
                                   DWORD exclude_pid_2 = 0) const;
   void StartWatchdogLocked(std::unique_lock<std::mutex>* lock,
@@ -113,6 +116,10 @@ class CoreRunner {
   ServiceStatusSnapshot status_;
   uint64_t connected_tick_ms_ = 0;
   bool prefer_masque_h2_ = false;
+  bool kill_switch_armed_ = false;
+  bool kill_switch_active_ = false;
+  HANDLE wfp_engine_ = nullptr;
+  std::vector<uint64_t> wfp_filter_ids_;
 };
 
 }  // namespace azadi::service

@@ -25,7 +25,8 @@ class WindowsVpnEngineAdapter
     implements
         VpnEngineAdapter,
         LiveLatencyMeasurableAdapter,
-        SmartReconnectCapableAdapter {
+        SmartReconnectCapableAdapter,
+        KillSwitchCapableAdapter {
   WindowsVpnEngineAdapter({
     required this.pipeClient,
     required this.proxyManager,
@@ -72,6 +73,7 @@ class WindowsVpnEngineAdapter
   bool _inConnect = false;
   bool _connectedInUserProxy = false;
   bool _connectedInTun = false;
+  bool _killSwitchEngaged = false;
   int? _connectedMixedPort;
   String _preferMasqueVariant = 'quic';
   bool _forceGatewayRescan = false;
@@ -172,9 +174,10 @@ class WindowsVpnEngineAdapter
                 'AzadiVpnService could not be started or elevation was declined.',
           );
         }
-        await _safeStopService();
+        await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       } else {
-        await _safeStopService();
+        _killSwitchEngaged = false;
+        await _safeStopService(preserveKillSwitch: false);
       }
 
       final rules = await WindowsUserProxyRunner.resolveRulesPaths();
@@ -483,11 +486,11 @@ class WindowsVpnEngineAdapter
                 : '${engine.displayName} [$variant] timed out after ${variantWaitMs}ms on port $activeSocksPort.',
           );
         }
-        await _safeStopService();
+        await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       }
 
       if (latencyMs == null || _orchestrator.isCancelled || _isStopping) {
-        await _safeStopService();
+        await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
         throw StateError('${engine.displayName} SOCKS5 204 health probe failed.');
       }
     }
@@ -518,6 +521,8 @@ class WindowsVpnEngineAdapter
         'dnsServer': dnsServer,
         'clashApiPort': EndpointConstants.clashApiPort,
         'tunStack': stack,
+        'killSwitchEnabled': settings.killSwitchEnabled,
+        'preserveKillSwitch': _killSwitchEngaged,
         if (rulesDir.isNotEmpty) 'rulesDir': rulesDir,
         'emergencyOutbound': ?emergencyOutbound,
       });
@@ -532,7 +537,7 @@ class WindowsVpnEngineAdapter
       if (diag != null && diag.isNotEmpty) {
         onDiagnosticLog?.call('${engine.displayName} TUN activation failed: $diag');
       }
-      await _safeStopService();
+      await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       throw StateError(
         tunRes.message ??
             'Failed to activate Wintun interface for ${engine.displayName}.',
@@ -578,11 +583,21 @@ class WindowsVpnEngineAdapter
     }
 
     if (tunLatencyMs == null || _orchestrator.isCancelled || _isStopping) {
-      await _safeStopService();
+      await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       throw StateError(
         '${engine.displayName} Wintun end-to-end 204 health probe failed.',
       );
     }
+
+    try {
+      await pipeClient.sendCommand(<String, Object?>{
+        'op': 'confirm_tun_ready',
+        'killSwitchEnabled': settings.killSwitchEnabled,
+      });
+    } on Object {
+      // Best-effort confirmation to disarm any reconnect kill-switch lock.
+    }
+    _killSwitchEngaged = false;
 
     // Ensure both SYSTEM and current-user Windows DNS caches are flushed once
     // Wintun routes are live so the first `.ir` request hits sing-box DNS directly.
@@ -613,6 +628,9 @@ class WindowsVpnEngineAdapter
       if (res == null || res.status == 'error') {
         _connectedInTun = false;
         _stopTunWatchdog();
+        if (res != null && res.killSwitchActive) {
+          _killSwitchEngaged = true;
+        }
         _emitStatus(
           VpnEngineStatusUpdate(
             status: VpnConnectionStatus.error,
@@ -639,11 +657,12 @@ class WindowsVpnEngineAdapter
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _killSwitchEngaged = false;
     _connectedMixedPort = null;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
-    await _safeStopService();
+    await _safeStopService(preserveKillSwitch: false);
     await proxyManager.clearStaleAzadiProxyIfMatching(
       port: EndpointConstants.windowsMixedProxyPort,
     );
@@ -654,20 +673,70 @@ class WindowsVpnEngineAdapter
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _killSwitchEngaged = false;
     _connectedMixedPort = null;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
-    await _safeStopService();
+    await _safeStopService(preserveKillSwitch: false);
     await proxyManager.clearStaleAzadiProxyIfMatching(
       port: EndpointConstants.windowsMixedProxyPort,
     );
   }
 
-  Future<void> _safeStopService() async {
+  @override
+  Future<void> disconnectForReconnect() async {
+    _isStopping = true;
+    _connectedInUserProxy = false;
+    _connectedInTun = false;
+    _connectedMixedPort = null;
+    _orchestrator.cancel();
+    _stopTunWatchdog();
+    await _userProxyRunner.stopAll();
+    final settings = readSettings();
+    final shouldPreserve = _killSwitchEngaged ||
+        (settings.killSwitchEnabled &&
+            settings.windowsConnectionMode == WindowsConnectionMode.tun);
+    if (shouldPreserve) {
+      _killSwitchEngaged = true;
+    }
+    await _safeStopService(
+      preserveKillSwitch: shouldPreserve,
+      engageKillSwitch: shouldPreserve,
+    );
+    await proxyManager.clearStaleAzadiProxyIfMatching(
+      port: EndpointConstants.windowsMixedProxyPort,
+    );
+  }
+
+  @override
+  Future<void> setKillSwitchEnabled(bool enabled) async {
+    if (!enabled) {
+      _killSwitchEngaged = false;
+    }
     if (await pipeClient.isPipeAvailable()) {
       try {
-        await pipeClient.sendCommand(const <String, Object?>{'op': 'stop'});
+        await pipeClient.sendCommand(<String, Object?>{
+          'op': 'set_kill_switch',
+          'enabled': enabled && (_connectedInTun || _inConnect),
+        });
+      } on Object {
+        // Ignore IPC error if service is not currently running.
+      }
+    }
+  }
+
+  Future<void> _safeStopService({
+    bool preserveKillSwitch = false,
+    bool engageKillSwitch = false,
+  }) async {
+    if (await pipeClient.isPipeAvailable()) {
+      try {
+        await pipeClient.sendCommand(<String, Object?>{
+          'op': 'stop',
+          if (preserveKillSwitch) 'preserveKillSwitch': true,
+          if (engageKillSwitch) 'engageKillSwitch': true,
+        });
       } on Object {
         // Ignore IPC stop error if helper already tore down on close.
       }

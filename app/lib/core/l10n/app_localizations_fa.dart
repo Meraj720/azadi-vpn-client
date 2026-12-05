@@ -184,6 +184,12 @@ class AppLocalizationsFa extends AppLocalizations {
       'برقراری خودکار تونل رمزنگاری‌شده بلافاصله پس از اجرای Azadi VPN';
 
   @override
+  String get killSwitchTitle => 'کیل سوئیچ';
+
+  @override
+  String get killSwitchSubtitle => 'مسدودسازی اینترنت در قطع ناگهانی';
+
+  @override
   String get connectButtonConnectSemantic => 'اتصال به Azadi VPN';
 
   @override

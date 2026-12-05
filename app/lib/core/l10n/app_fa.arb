@@ -53,6 +53,8 @@
   "launchOnStartupOpenWindow": "باز شدن پنجره روی صفحه",
   "autoConnectTitle": "اتصال خودکار هنگام باز شدن برنامه",
   "autoConnectSubtitle": "برقراری خودکار تونل رمزنگاری‌شده بلافاصله پس از اجرای Azadi VPN",
+  "killSwitchTitle": "کیل سوئیچ",
+  "killSwitchSubtitle": "مسدودسازی اینترنت در قطع ناگهانی",
   "connectButtonConnectSemantic": "اتصال به Azadi VPN",
   "connectButtonCancelSemantic": "لغو فرایند اتصال VPN",
   "connectButtonDisconnectSemantic": "قطع اتصال Azadi VPN",

@@ -25,6 +25,7 @@ class WindowsServiceResponse {
     this.serviceFileSize = 0,
     this.serviceMtimeMs = 0,
     this.lastDiagnostic,
+    this.killSwitchActive = false,
   });
 
   final bool ok;
@@ -42,6 +43,7 @@ class WindowsServiceResponse {
   final int serviceFileSize;
   final int serviceMtimeMs;
   final String? lastDiagnostic;
+  final bool killSwitchActive;
 
   factory WindowsServiceResponse.fromMap(Map<String, Object?> map) {
     return WindowsServiceResponse(
@@ -60,6 +62,7 @@ class WindowsServiceResponse {
       serviceFileSize: (map['serviceFileSize'] as num?)?.toInt() ?? 0,
       serviceMtimeMs: (map['serviceMtimeMs'] as num?)?.toInt() ?? 0,
       lastDiagnostic: map['lastDiagnostic'] as String?,
+      killSwitchActive: map['killSwitchActive'] == true,
     );
   }
 }

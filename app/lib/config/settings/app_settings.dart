@@ -52,6 +52,7 @@ class AppSettings {
     this.launchOnStartup = false,
     this.windowsStartupMode = WindowsStartupMode.silentInTray,
     this.autoConnectOnLaunch = false,
+    this.killSwitchEnabled = false,
     this.anonymousDiagnosticsEnabled = true,
     this.preferredRelayId = 'auto',
     this.favoriteRelayIds = const <String>[],
@@ -110,6 +111,9 @@ class AppSettings {
 
   /// Automatically initiates VPN connection when the app starts.
   final bool autoConnectOnLaunch;
+
+  /// Blocks non-tunnel traffic on Windows TUN if the tunnel drops unexpectedly.
+  final bool killSwitchEnabled;
 
   /// Opt-in/out toggle (`Anonymous Diagnostics`, zero-IP/zero-PII).
   final bool anonymousDiagnosticsEnabled;
@@ -202,6 +206,7 @@ class AppSettings {
     bool? launchOnStartup,
     WindowsStartupMode? windowsStartupMode,
     bool? autoConnectOnLaunch,
+    bool? killSwitchEnabled,
     bool? anonymousDiagnosticsEnabled,
     String? preferredRelayId,
     List<String>? favoriteRelayIds,
@@ -238,6 +243,7 @@ class AppSettings {
       launchOnStartup: launchOnStartup ?? this.launchOnStartup,
       windowsStartupMode: windowsStartupMode ?? this.windowsStartupMode,
       autoConnectOnLaunch: autoConnectOnLaunch ?? this.autoConnectOnLaunch,
+      killSwitchEnabled: killSwitchEnabled ?? this.killSwitchEnabled,
       anonymousDiagnosticsEnabled:
           anonymousDiagnosticsEnabled ?? this.anonymousDiagnosticsEnabled,
       preferredRelayId: preferredRelayId ?? this.preferredRelayId,
@@ -278,6 +284,7 @@ class AppSettings {
             other.launchOnStartup == launchOnStartup &&
             other.windowsStartupMode == windowsStartupMode &&
             other.autoConnectOnLaunch == autoConnectOnLaunch &&
+            other.killSwitchEnabled == killSwitchEnabled &&
             other.anonymousDiagnosticsEnabled == anonymousDiagnosticsEnabled &&
             other.preferredRelayId == preferredRelayId &&
             _listEquals(other.favoriteRelayIds, favoriteRelayIds) &&
@@ -313,6 +320,7 @@ class AppSettings {
         launchOnStartup,
         windowsStartupMode,
         autoConnectOnLaunch,
+        killSwitchEnabled,
         anonymousDiagnosticsEnabled,
         preferredRelayId,
         Object.hashAll(favoriteRelayIds),

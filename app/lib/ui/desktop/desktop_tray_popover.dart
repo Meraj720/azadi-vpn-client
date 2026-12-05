@@ -28,7 +28,7 @@ import '../widgets/connect_button/azadi_connect_button.dart';
 /// Compact 372px Windows 11 System Tray Popover matching
 /// `assets/ui-layouts/windows/*/azadi_vpn_system_tray_popover_*`
 /// with miniature live Squircle button, exit IP, speed strip, Stage 1 drawer,
-/// Local Proxy / System Proxy / TUN switcher, Smart Route, and Auto-Connect.
+/// Local Proxy / System Proxy / TUN switcher, Smart Route, and Kill Switch.
 class DesktopTrayPopoverWindow extends ConsumerStatefulWidget {
   const DesktopTrayPopoverWindow({
     super.key,
@@ -483,7 +483,7 @@ class _DesktopTrayPopoverWindowState
                     ),
                     const SizedBox(height: 10),
 
-                    // 2 Compact Quick Toggles: Smart Route & Auto-Connect
+                    // 2 Compact Quick Toggles: Smart Route & Kill Switch
                     Row(
                       children: [
                         Expanded(
@@ -497,10 +497,10 @@ class _DesktopTrayPopoverWindowState
                         const SizedBox(width: 8),
                         Expanded(
                           child: _TrayCompactSwitch(
-                            icon: AzadiIconId.autoConnect,
-                            label: isFa ? 'اتصال خودکار' : 'Auto-Connect',
-                            value: settings.autoConnectOnLaunch,
-                            onChanged: settingsNotifier.setAutoConnectOnLaunch,
+                            icon: AzadiIconId.killSwitch,
+                            label: l10n.killSwitchTitle,
+                            value: settings.killSwitchEnabled,
+                            onChanged: settingsNotifier.setKillSwitchEnabled,
                           ),
                         ),
                       ],

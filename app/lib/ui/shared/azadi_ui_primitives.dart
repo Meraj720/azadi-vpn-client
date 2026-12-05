@@ -149,6 +149,14 @@ class AzadiRelayEmblem extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     final showFlag = CountryFlagIcon.isSupportedCountry(countryCode);
+    if (showFlag) {
+      return CountryFlagIcon(
+        countryCode: countryCode,
+        size: size,
+        borderRadius: 10,
+      );
+    }
+
     final iconId = switch (countryCode.toLowerCase()) {
       'cf' => AzadiIconId.shieldProtected,
       'global' => AzadiIconId.serversGlobe,
@@ -174,16 +182,11 @@ class AzadiRelayEmblem extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: showFlag
-            ? CountryFlagIcon(
-                countryCode: countryCode,
-                size: size * 0.56,
-              )
-            : AzadiIcon(
-                iconId,
-                size: size * 0.52,
-                color: active ? accent : palette.iconDefault,
-              ),
+        child: AzadiIcon(
+          iconId,
+          size: size * 0.52,
+          color: active ? accent : palette.iconDefault,
+        ),
       ),
     );
   }
@@ -213,9 +216,9 @@ class AzadiLatencyCapsule extends StatelessWidget {
       borderColor = palette.borderSubtle;
     } else {
       fg = AzadiFormatters.latencyColor(val, palette);
-      final base = val <= 70
+      final base = val <= 250
           ? AzadiColors.statusConnected
-          : (val <= 130
+          : (val <= 550
               ? AzadiColors.statusConnecting
               : AzadiColors.statusError);
       bg = base.withValues(alpha: palette.isDark ? 0.14 : 0.10);

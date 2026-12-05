@@ -24,6 +24,7 @@ class SettingsRepository {
   static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
   static const String _keyWindowsStartupMode = 'windows.startupMode';
   static const String _keyAutoConnectOnLaunch = 'vpn.autoConnectOnLaunch';
+  static const String _keyKillSwitchEnabled = 'vpn.killSwitchEnabled';
   static const String _keyAnonymousDiagnostics =
       'telemetry.anonymousDiagnosticsEnabled';
   static const String _keyRemoteConfigJson = 'remote.verifiedConfigJson';
@@ -104,6 +105,7 @@ class SettingsRepository {
       launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
       windowsStartupMode: windowsStartupMode,
       autoConnectOnLaunch: _prefs.getBool(_keyAutoConnectOnLaunch) ?? false,
+      killSwitchEnabled: _prefs.getBool(_keyKillSwitchEnabled) ?? false,
       anonymousDiagnosticsEnabled:
           _prefs.getBool(_keyAnonymousDiagnostics) ?? true,
       preferredRelayId: _prefs.getString(_keyPreferredRelayId) ?? 'auto',
@@ -218,6 +220,10 @@ class SettingsRepository {
 
   Future<void> saveAutoConnectOnLaunch(bool enabled) async {
     await _prefs.setBool(_keyAutoConnectOnLaunch, enabled);
+  }
+
+  Future<void> saveKillSwitchEnabled(bool enabled) async {
+    await _prefs.setBool(_keyKillSwitchEnabled, enabled);
   }
 
   Future<void> saveAnonymousDiagnosticsEnabled(bool enabled) async {

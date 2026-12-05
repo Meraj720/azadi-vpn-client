@@ -17,6 +17,7 @@ import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_tray_popover.dart';
 import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
@@ -197,6 +198,36 @@ void main() {
         isFa: false,
       );
       expect(idleUnprobed.pingMs, isNull);
+
+      // Realistic VPN ping color thresholds (<=250ms green, 251-550ms amber, >550ms red).
+      expect(
+        AzadiFormatters.latencyColor(250, AzadiPaletteExtension.dark),
+        AzadiColors.statusConnected,
+      );
+      expect(
+        AzadiFormatters.latencyColor(251, AzadiPaletteExtension.dark),
+        AzadiColors.statusConnecting,
+      );
+      expect(
+        AzadiFormatters.latencyColor(550, AzadiPaletteExtension.dark),
+        AzadiColors.statusConnecting,
+      );
+      expect(
+        AzadiFormatters.latencyColor(551, AzadiPaletteExtension.dark),
+        AzadiColors.statusError,
+      );
+      expect(
+        AzadiFormatters.latencyColor(250, AzadiPaletteExtension.light),
+        const Color(0xFF047857),
+      );
+      expect(
+        AzadiFormatters.latencyColor(420, AzadiPaletteExtension.light),
+        const Color(0xFFB45309),
+      );
+      expect(
+        AzadiFormatters.latencyColor(700, AzadiPaletteExtension.light),
+        const Color(0xFFB91C1C),
+      );
     });
 
     test('Stage1RelaysNotifier measures Turbo & Global TCP RTT cleanly and resets missing Global to -- ms',
@@ -360,23 +391,32 @@ void main() {
       expect(find.text('-- ms'), findsOneWidget);
       expect(find.text('46 ms'), findsNothing);
 
-      // Desktop second Quick Toggle is real Auto-Connect (updates settings).
+      // Desktop second Quick Toggle is real Kill Switch (updates settings).
       expect(find.text('Smart Route'), findsOneWidget);
-      expect(find.text('Auto-Connect'), findsOneWidget);
+      expect(find.text('Kill Switch'), findsOneWidget);
+      expect(find.text('Block traffic if tunnel drops'), findsOneWidget);
+      expect(find.text('Auto-Connect'), findsNothing);
       expect(find.byTooltip('Rescan Gateway'), findsNothing);
       expect(find.text('Rescan Gateway'), findsNothing);
       await tester.tap(
         find.byWidgetPredicate(
-          (w) => w is AzadiSwitchPill && w.semanticLabel == 'Auto-Connect',
+          (w) => w is AzadiSwitchPill && w.semanticLabel == 'Kill Switch',
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(SettingsRepository(prefs).load().autoConnectOnLaunch, isTrue);
+      expect(SettingsRepository(prefs).load().killSwitchEnabled, isTrue);
 
       // Connect via Squircle ConnectButton -> enters Connected + Stage 1 label.
       await tester.tap(find.bySemanticsLabel('Connect to Azadi VPN'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Protected & Encrypted'), findsOneWidget);
+      final connectedHeadline = tester.widget<Text>(
+        find.text('Protected & Encrypted'),
+      );
+      expect(
+        connectedHeadline.style?.color,
+        AzadiPaletteExtension.dark.textMain,
+      );
       expect(find.text('Aether MASQUE'), findsWidgets);
 
       // Switch to Servers tab: simplified 2-mode Free Plan (Turbo vs Global)
@@ -504,6 +544,61 @@ void main() {
       expect(windowBridge.trayPopoverEntered, isTrue);
       expect(find.byType(DesktopTrayPopoverWindow), findsOneWidget);
     });
+
+    testWidgets(
+        'Persian Desktop Home renders کیل سوئیچ, symmetrical bottom padding, and textMain connected headline',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tester.binding.setSurfaceSize(const Size(1060, 700));
+      addTearDown(() async {
+        await tester.binding.setSurfaceSize(null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'appearance.skipSplashScreen': true,
+        'appearance.localeCode': 'fa',
+        'appearance.themeMode': 'dark',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final windowBridge = _FakeDesktopWindowBridge();
+      addTearDown(windowBridge.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider
+                .overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            windowBridgeProvider.overrideWithValue(windowBridge),
+            vpnEngineAdapterProvider.overrideWithValue(
+              _FakeConnectedVpnAdapter(),
+            ),
+          ],
+          child: const AzadiApp(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(find.text('کیل سوئیچ'), findsOneWidget);
+      expect(find.text('مسدودسازی اینترنت در قطع ناگهانی'), findsOneWidget);
+
+      final homeScroll = tester.widget<SingleChildScrollView>(
+        find.descendant(
+          of: find.byType(DesktopHomeScreen),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      expect(homeScroll.padding, const EdgeInsets.fromLTRB(24, 16, 24, 24));
+
+      await tester.tap(find.bySemanticsLabel('اتصال به Azadi VPN'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('اتصال امن برقرار است'), findsOneWidget);
+      final faHeadline = tester.widget<Text>(
+        find.text('اتصال امن برقرار است'),
+      );
+      expect(faHeadline.style?.color, AzadiPaletteExtension.dark.textMain);
+    });
   });
 
   group('M6 Android Mobile Suite (3 Tabs, Bottom Sheets, Kill Switch)', () {
@@ -545,7 +640,7 @@ void main() {
       expect(find.text('Logs'), findsNothing);
 
       // Mobile Home quick toggle #2 launches Android OS Always-on VPN settings.
-      await tester.tap(find.text('Always-on VPN'));
+      await tester.tap(find.text('Kill Switch'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(androidBridge.openedSettings, isTrue);
 
@@ -633,7 +728,7 @@ void main() {
     );
 
     testWidgets(
-      'AzadiRelaySelectorCard renders CountryFlagIcon when connected exit country code is provided',
+      'AzadiRelaySelectorCard renders full-bleed 38x38 CountryFlagIcon when connected exit country code is provided',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -645,7 +740,7 @@ void main() {
                 title: 'Smart Connect',
                 subtitle: 'Aether MASQUE',
                 countryCode: 'DE',
-                pingMs: 36,
+                pingMs: 240,
                 isFa: false,
                 onTap: _noop,
               ),
@@ -655,6 +750,11 @@ void main() {
 
         expect(find.byType(Icon), findsNothing);
         expect(find.byType(CountryFlagIcon), findsOneWidget);
+        expect(tester.getSize(find.byType(CountryFlagIcon)), const Size(38, 38));
+        final flagWidget = tester.widget<CountryFlagIcon>(
+          find.byType(CountryFlagIcon),
+        );
+        expect(flagWidget.borderRadius, 10);
       },
     );
   });

@@ -416,6 +416,18 @@ abstract class AppLocalizations {
   /// **'Establish the encrypted tunnel automatically when Azadi VPN opens'**
   String get autoConnectSubtitle;
 
+  /// No description provided for @killSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill Switch'**
+  String get killSwitchTitle;
+
+  /// No description provided for @killSwitchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Block traffic if tunnel drops'**
+  String get killSwitchSubtitle;
+
   /// No description provided for @connectButtonConnectSemantic.
   ///
   /// In en, this message translates to:

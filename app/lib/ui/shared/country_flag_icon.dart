@@ -15,11 +15,13 @@ class CountryFlagIcon extends StatelessWidget {
     required this.countryCode,
     this.size = 20,
     this.iconColor,
+    this.borderRadius,
   });
 
   final String countryCode;
   final double size;
   final Color? iconColor;
+  final double? borderRadius;
 
   static const Set<String> supportedIsoCodes = <String>{
     'IR',
@@ -80,7 +82,7 @@ class CountryFlagIcon extends StatelessWidget {
 
     final square = size;
     final palette = context.azadiColors;
-    final radius = size * 0.24;
+    final radius = borderRadius ?? (size * 0.24);
     final borderColor = palette.isDark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.10);
@@ -96,7 +98,7 @@ class CountryFlagIcon extends StatelessWidget {
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular((radius - 0.8).clamp(2.0, 8.0)),
+        borderRadius: BorderRadius.circular(math.max(2.0, radius - 0.8)),
         child: CustomPaint(
           size: Size(square, square),
           painter: _CountryFlagPainter(norm),
