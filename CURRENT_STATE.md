@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-05`  
-* **Current Phase:** **Zero-PII Crash Reporting, `System` OS Locale/Theme/Audio Defaults, Auto-Reconnect on Mode Switch & `1:1` Rounded-Square 40 Flags Complete** — Next: Android UI Polish & M7  
+* **Current Phase:** **Windows Desktop Pre-Android Complete — Zero-IP `Report an Issue` + Telegram Worker Route & Windows Silent Auto-Update Enabled** — Next: Android UI Polish & M7  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 

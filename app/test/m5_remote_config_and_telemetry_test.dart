@@ -14,8 +14,10 @@ import 'package:azadi_vpn/core/remote_config/ed25519_verifier.dart';
 import 'package:azadi_vpn/core/remote_config/global_node_loader.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_service.dart';
+import 'package:azadi_vpn/core/remote_config/support_report_service.dart';
 import 'package:azadi_vpn/core/remote_config/telemetry_service.dart';
 import 'package:azadi_vpn/core/remote_config/update_service.dart';
+import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
@@ -699,6 +701,63 @@ void main() {
       );
       expect(goodRes.ok, isTrue);
       expect(launched, isTrue);
+
+      // Verify silent Inno Setup CLI args for .exe vs empty args for .msix.
+      expect(
+        UpdateService.buildInstallerLaunchArgs(File('AzadiVPN-Setup-1.0.0.exe')),
+        const <String>[
+          '/VERYSILENT',
+          '/SUPPRESSMSGBOXES',
+          '/NORESTART',
+          '/CLOSEAPPLICATIONS',
+          '/RESTARTAPPLICATIONS',
+        ],
+      );
+      expect(
+        UpdateService.buildInstallerLaunchArgs(File('AzadiVPN-1.0.0.msix')),
+        isEmpty,
+      );
+
+      // Verify requireAuthenticode=false allows OSS builds when SHA-256 matches,
+      // while requireAuthenticode=true enforces Windows Authenticode strictly.
+      var authChecked = 0;
+      var ossLaunched = false;
+      final conditionalAuthService = UpdateService(
+        httpClient: updateClient,
+        authenticodeVerifier: (_) async {
+          authChecked++;
+          return false;
+        },
+        installerLauncher: (_) async {
+          ossLaunched = true;
+          return true;
+        },
+      );
+      final ossRes = await conditionalAuthService.downloadVerifyAndRunWindowsUpdate(
+        windowsInfo: RemotePlatformVersionInfo(
+          windowsDownloadUrl: 'https://azadivpn.me/download/windows-setup.exe',
+          sha256: realHash,
+          requireAuthenticode: false,
+        ),
+      );
+      expect(ossRes.ok, isTrue);
+      expect(ossLaunched, isTrue);
+      expect(authChecked, 0);
+
+      final parsedReqAuth = RemotePlatformVersionInfo.fromWindowsJson(<String, Object?>{
+        'latest_version': '1.1.0',
+        'min_required_version': '1.0.0',
+        'download_url': 'https://azadivpn.me/download/windows-setup.exe',
+        'sha256': realHash,
+        'require_authenticode': true,
+      });
+      expect(parsedReqAuth.requireAuthenticode, isTrue);
+      final blockedAuthRes =
+          await conditionalAuthService.downloadVerifyAndRunWindowsUpdate(
+        windowsInfo: parsedReqAuth,
+      );
+      expect(blockedAuthRes.ok, isFalse);
+      expect(authChecked, 1);
     });
   });
 
@@ -912,6 +971,86 @@ void main() {
       expect(parsed.schemaVersion, 1);
       expect(File('pubspec.yaml').existsSync(), isTrue);
       debugDefaultTargetPlatformOverride = null;
+    });
+
+    test(
+        'SupportReportService enforces 10-1000 char validation, caps & scrubs last 30 logs Zero-IP',
+        () async {
+      final client = _FakeHttpClient((req, body) async {
+        return http.Response('{"ok":true,"ipStored":false}', 202);
+      });
+      final reporter = SupportReportService(httpClient: client);
+
+      // Rejects too-short message without sending network request.
+      final shortRes = await reporter.submitReport(
+        category: SupportIssueCategory.connection,
+        message: 'too short',
+        settings: const AppSettings(),
+        attachScrubbedLogs: true,
+        logEntries: const <AzadiLogEntry>[],
+        appVersionOverride: '1.0.0',
+      );
+      expect(shortRes.ok, isFalse);
+      expect(client.requests, isEmpty);
+
+      // Generate 35 log entries containing PII; only last 30 must be kept & scrubbed.
+      final logs = List<AzadiLogEntry>.generate(35, (i) {
+        return AzadiLogEntry(
+          id: i + 1,
+          timestamp: DateTime.utc(2026, 12, 5, 12, 0, i),
+          level: AzadiLogLevel.info,
+          module: 'tunnel',
+          message:
+              'entry-$i from 198.51.100.$i user C:\\Users\\MerajSecret\\AppData '
+              'uuid 11111111-2222-3333-4444-555555555555 host evil.example.org',
+        );
+      });
+
+      final okRes = await reporter.submitReport(
+        category: SupportIssueCategory.smartRoute,
+        message: 'Iran banking websites take 20 seconds in Global mode.',
+        settings: const AppSettings(),
+        attachScrubbedLogs: true,
+        logEntries: logs,
+        contact: '@meraj_support',
+        appVersionOverride: '1.0.0',
+      );
+      expect(okRes.ok, isTrue);
+      expect(client.requests.length, 1);
+      expect(
+        client.requests.single.url.toString(),
+        EndpointConstants.supportReportUrl,
+      );
+
+      final body =
+          jsonDecode(client.requests.single.body) as Map<String, Object?>;
+      expect(
+        body.keys.toSet(),
+        <String>{
+          'app_version',
+          'platform',
+          'active_plan',
+          'category',
+          'message',
+          'contact',
+          'scrubbed_logs',
+        },
+      );
+      expect(body['category'], 'smart_route');
+      expect(body['active_plan'], 'turbo');
+      expect(body['contact'], '@meraj_support');
+
+      final sentLogs = body['scrubbed_logs']! as String;
+      final sentLines = sentLogs.split('\n');
+      expect(sentLines.length, 30);
+      expect(sentLogs.contains('entry-0 '), isFalse);
+      expect(sentLogs.contains('entry-34 '), isTrue);
+      expect(sentLogs.contains('198.51.100'), isFalse);
+      expect(sentLogs.contains('MerajSecret'), isFalse);
+      expect(sentLogs.contains('11111111-2222-3333-4444-555555555555'), isFalse);
+      expect(sentLogs.contains('evil.example.org'), isFalse);
+      expect(sentLogs.contains('<IP>'), isTrue);
+      expect(sentLogs.contains('<UUID>'), isTrue);
     });
   });
 }

@@ -221,5 +221,16 @@
         "type": "String"
       }
     }
-  }
+  },
+  "reportIssueTitle": "Report an Issue",
+  "reportIssueSubtitle": "Send feedback & scrubbed logs (Zero-IP)",
+  "reportIssueCategoryLabel": "Category",
+  "reportIssueMessageLabel": "Describe the issue",
+  "reportIssueMessageHint": "What happened? (10–1000 characters)",
+  "reportIssueContactLabel": "Contact (optional)",
+  "reportIssueContactHint": "Optional Email or Telegram @handle for reply",
+  "reportIssueAttachLogsTitle": "Attach scrubbed diagnostics log (No IP / No domains)",
+  "reportIssueSubmitButton": "Send Report",
+  "reportIssueSending": "Sending...",
+  "reportIssueSuccessMessage": "Thank you! Your Zero-IP report was sent."
 }

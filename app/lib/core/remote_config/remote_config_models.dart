@@ -280,6 +280,7 @@ class RemotePlatformVersionInfo {
     this.directDownloadUrl = EndpointConstants.androidDirectDownloadUrl,
     this.windowsDownloadUrl = EndpointConstants.windowsDownloadUrl,
     this.sha256 = '',
+    this.requireAuthenticode = false,
     this.releaseNotes = const BilingualText(),
   });
 
@@ -289,6 +290,7 @@ class RemotePlatformVersionInfo {
   final String directDownloadUrl;
   final String windowsDownloadUrl;
   final String sha256;
+  final bool requireAuthenticode;
   final BilingualText releaseNotes;
 
   bool get hasValidSha256 => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(sha256);
@@ -320,6 +322,7 @@ class RemotePlatformVersionInfo {
       windowsDownloadUrl:
           isSafeHttpsUrl(dl) ? dl : EndpointConstants.windowsDownloadUrl,
       sha256: (raw['sha256']?.toString().trim() ?? '').toLowerCase(),
+      requireAuthenticode: raw['require_authenticode'] == true,
       releaseNotes: BilingualText.fromJson(raw['release_notes']),
     );
   }
@@ -356,6 +359,7 @@ class RemoteAppVersionConfig {
           'min_required_version': windows.minRequiredVersion,
           'download_url': windows.windowsDownloadUrl,
           'sha256': windows.sha256,
+          if (windows.requireAuthenticode) 'require_authenticode': true,
           'release_notes': windows.releaseNotes.toJson(),
         },
       };

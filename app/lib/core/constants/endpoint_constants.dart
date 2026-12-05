@@ -11,6 +11,7 @@ abstract final class EndpointConstants {
       'https://github.com/Meraj720/azadi-vpn-client';
   static const String remoteConfigPrimaryUrl = '$baseUrl/api/v1/remote-config.json';
   static const String metricsApiUrl = '$baseUrl/api/v1/metrics';
+  static const String supportReportUrl = '$baseUrl/api/v1/support';
   static const String playStoreUrl =
       'https://play.google.com/store/apps/details?id=me.azadivpn.app';
   static const String androidDirectDownloadUrl = '$baseUrl/download/android';

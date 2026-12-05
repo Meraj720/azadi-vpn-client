@@ -221,5 +221,16 @@
         "type": "String"
       }
     }
-  }
+  },
+  "reportIssueTitle": "گزارش مشکل",
+  "reportIssueSubtitle": "ارسال پیام به پشتیبانی با لاگ امن (Zero-IP)",
+  "reportIssueCategoryLabel": "دسته‌بندی مشکل",
+  "reportIssueMessageLabel": "شرح مشکل",
+  "reportIssueMessageHint": "توضیح دهید چه اتفاقی افتاد (۱۰ تا ۱۰۰۰ کاراکتر)",
+  "reportIssueContactLabel": "راه ارتباطی (اختیاری)",
+  "reportIssueContactHint": "ایمیل یا آیدی تلگرام @handle برای دریافت پاسخ (اختیاری)",
+  "reportIssueAttachLogsTitle": "ضمیمه لاگ پاک‌سازی‌شده (بدون IP و دامنه)",
+  "reportIssueSubmitButton": "ارسال گزارش",
+  "reportIssueSending": "در حال ارسال...",
+  "reportIssueSuccessMessage": "ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد."
 }

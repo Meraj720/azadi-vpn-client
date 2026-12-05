@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Added**
+
+* **Zero-IP `Report an Issue` & Windows Silent Auto-Update (`support_report_service.dart`, `support_report_dialog.dart`, `update_service.dart`, `remote_config_models.dart`, `cloudflare-worker/`, `desktop_settings_screen.dart`, `mobile_settings_screen.dart`, `desktop_about_screen.dart`):**
+  * **Manual Issue Reporting (`SupportReportService` & `SupportReportDialog`):** Added bilingual Dark/Light `Report an Issue` modal accessible from Settings (Desktop & Mobile) and Desktop About with category pills (`Connection`, `Speed`, `Smart Route`, `UI / Bug`, `Other`), 10–1000 char description validation, optional contact field, and an opt-in switch (default `true`) attaching up to the last 30 `TelemetryScrubber`-sanitized log lines to `https://azadivpn.me/api/v1/support` (zero IP, zero device ID).
+  * **Private Worker Support Relay (`cloudflare-worker/src/worker.js`):** Added Zero-IP `POST /api/v1/support` handler validating schema/bounds, re-scrubbing PII server-side, and forwarding formatted reports via `SUPPORT_TELEGRAM_BOT_TOKEN` & `SUPPORT_TELEGRAM_CHAT_ID` Worker secrets (strictly git-ignored).
+  * **Windows Silent Updates (`update_service.dart`, `remote_config_models.dart`):** Passed unattended Inno Setup switches (`/VERYSILENT`, `/SUPPRESSMSGBOXES`, `/NORESTART`, `/CLOSEAPPLICATIONS`, `/RESTARTAPPLICATIONS`) for `.exe` installers (keeping `.msix` empty), preserved strict Ed25519 + SHA-256 verification, and gated Windows Authenticode verification behind optional `require_authenticode` (default `false` for OSS releases).
+
 ## **Added & Polished**
 
 * **Zero-PII Crash Reporting, System Locale/Audio Defaults, Mode Auto-Reconnect & `1:1` Flags (`main.dart`, `telemetry_service.dart`, `app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `vpn_controller.dart`, `app.dart`, `desktop_*.dart`, `mobile_settings_screen.dart`, `country_flag_icon.dart`):**

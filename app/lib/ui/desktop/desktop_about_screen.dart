@@ -17,6 +17,7 @@ import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
 import '../theme/azadi_colors.dart';
+import '../widgets/remote/support_report_dialog.dart';
 
 /// Desktop About screen matching `assets/ui-layouts/windows/*/azadi_vpn_about_desktop_*`
 /// with locked Stage 1 metadata (`sing-box + Aether 2.4.0`, `AGPL-3.0`, real
@@ -310,6 +311,12 @@ class DesktopAboutScreen extends ConsumerWidget {
                               onTap: () => launchSafeExternalHttpsUrl(
                                 remoteConfig.officialLinks.privacyPolicy,
                               ),
+                            ),
+                            _div(palette),
+                            _LinkRow(
+                              title: l10n.reportIssueTitle,
+                              subtitle: l10n.reportIssueSubtitle,
+                              onTap: () => showSupportReportDialog(context),
                             ),
                             _div(palette),
                             _LinkRow(

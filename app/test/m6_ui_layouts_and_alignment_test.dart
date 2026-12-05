@@ -434,6 +434,7 @@ void main() {
       expect(find.text('English'), findsOneWidget);
       expect(find.text('فارسی'), findsOneWidget);
       expect(find.text('Close Button Behavior'), findsOneWidget);
+      expect(find.text('Report an Issue'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
 
       // Expanding Advanced Anti-Censorship reveals Rescan Gateway enabled on Turbo connected.
@@ -483,6 +484,19 @@ void main() {
       expect(find.textContaining('v1.4.2'), findsNothing);
       expect(find.textContaining('azadivpn.org'), findsNothing);
       expect(find.textContaining('No-Logs Audited'), findsNothing);
+
+      // Verify Report an Issue button opens Zero-IP modal cleanly on About tab too.
+      expect(find.text('Report an Issue'), findsOneWidget);
+      await tester.tap(find.text('Report an Issue'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(
+        find.text('Attach scrubbed diagnostics log (No IP / No domains)'),
+        findsOneWidget,
+      );
+      expect(find.text('Send Report'), findsOneWidget);
+      expect(find.byType(Icon), findsNothing);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pump(const Duration(milliseconds: 200));
 
       // Toggle real Tray Popover surface (372x560 style) via header button.
       await tester.tap(find.byTooltip('System Tray Popover'));

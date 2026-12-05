@@ -213,13 +213,15 @@ class UpdateService {
         );
       }
 
-      final authenticodeValid = await _authenticodeVerifier(outFile);
-      if (!authenticodeValid) {
-        if (outFile.existsSync()) outFile.deleteSync();
-        return const WindowsUpdateExecutionResult(
-          ok: false,
-          errorReason: 'Windows Authenticode signature check failed.',
-        );
+      if (windowsInfo.requireAuthenticode) {
+        final authenticodeValid = await _authenticodeVerifier(outFile);
+        if (!authenticodeValid) {
+          if (outFile.existsSync()) outFile.deleteSync();
+          return const WindowsUpdateExecutionResult(
+            ok: false,
+            errorReason: 'Windows Authenticode signature check failed.',
+          );
+        }
       }
 
       final launched = await _installerLauncher(outFile);
@@ -259,12 +261,28 @@ class UpdateService {
     }
   }
 
+  /// Standard unattended Inno Setup switches for silent `.exe` updates.
+  static const List<String> silentExeInstallerArgs = <String>[
+    '/VERYSILENT',
+    '/SUPPRESSMSGBOXES',
+    '/NORESTART',
+    '/CLOSEAPPLICATIONS',
+    '/RESTARTAPPLICATIONS',
+  ];
+
+  static List<String> buildInstallerLaunchArgs(File verifiedInstaller) {
+    if (verifiedInstaller.path.toLowerCase().endsWith('.msix')) {
+      return const <String>[];
+    }
+    return silentExeInstallerArgs;
+  }
+
   static Future<bool> _defaultLaunchInstaller(File verifiedInstaller) async {
     if (kIsWeb || !Platform.isWindows) return false;
     try {
       await Process.start(
         verifiedInstaller.path,
-        const <String>[],
+        buildInstallerLaunchArgs(verifiedInstaller),
         mode: ProcessStartMode.detached,
         runInShell: false,
       );

@@ -642,4 +642,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String proComingSoonNotice(String country) {
     return '$country (Pro) is coming soon — your active Free connection remains untouched.';
   }
+
+  @override
+  String get reportIssueTitle => 'Report an Issue';
+
+  @override
+  String get reportIssueSubtitle => 'Send feedback & scrubbed logs (Zero-IP)';
+
+  @override
+  String get reportIssueCategoryLabel => 'Category';
+
+  @override
+  String get reportIssueMessageLabel => 'Describe the issue';
+
+  @override
+  String get reportIssueMessageHint => 'What happened? (10–1000 characters)';
+
+  @override
+  String get reportIssueContactLabel => 'Contact (optional)';
+
+  @override
+  String get reportIssueContactHint =>
+      'Optional Email or Telegram @handle for reply';
+
+  @override
+  String get reportIssueAttachLogsTitle =>
+      'Attach scrubbed diagnostics log (No IP / No domains)';
+
+  @override
+  String get reportIssueSubmitButton => 'Send Report';
+
+  @override
+  String get reportIssueSending => 'Sending...';
+
+  @override
+  String get reportIssueSuccessMessage =>
+      'Thank you! Your Zero-IP report was sent.';
 }

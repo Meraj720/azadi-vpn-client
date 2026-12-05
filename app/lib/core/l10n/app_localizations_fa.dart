@@ -643,4 +643,42 @@ class AppLocalizationsFa extends AppLocalizations {
   String proComingSoonNotice(String country) {
     return 'لوکیشن $country (Pro) به‌زودی فعال می‌شود — اتصال فعلی شما بدون تغییر باقی ماند.';
   }
+
+  @override
+  String get reportIssueTitle => 'گزارش مشکل';
+
+  @override
+  String get reportIssueSubtitle =>
+      'ارسال پیام به پشتیبانی با لاگ امن (Zero-IP)';
+
+  @override
+  String get reportIssueCategoryLabel => 'دسته‌بندی مشکل';
+
+  @override
+  String get reportIssueMessageLabel => 'شرح مشکل';
+
+  @override
+  String get reportIssueMessageHint =>
+      'توضیح دهید چه اتفاقی افتاد (۱۰ تا ۱۰۰۰ کاراکتر)';
+
+  @override
+  String get reportIssueContactLabel => 'راه ارتباطی (اختیاری)';
+
+  @override
+  String get reportIssueContactHint =>
+      'ایمیل یا آیدی تلگرام @handle برای دریافت پاسخ (اختیاری)';
+
+  @override
+  String get reportIssueAttachLogsTitle =>
+      'ضمیمه لاگ پاک‌سازی‌شده (بدون IP و دامنه)';
+
+  @override
+  String get reportIssueSubmitButton => 'ارسال گزارش';
+
+  @override
+  String get reportIssueSending => 'در حال ارسال...';
+
+  @override
+  String get reportIssueSuccessMessage =>
+      'ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد.';
 }

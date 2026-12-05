@@ -17,6 +17,7 @@ import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
+import '../widgets/remote/support_report_dialog.dart';
 
 /// Mobile Settings screen matching `assets/ui-layouts/android/*/azadi_vpn_settings_mobile_*`
 /// with Stitch stacked grouped cards, Bottom Sheet pickers, 3-toggle Audio modal,
@@ -304,6 +305,20 @@ class MobileSettingsScreen extends ConsumerWidget {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
+                    _MobileSettingRow(
+                      icon: AzadiIconId.supportChat,
+                      title: l10n.reportIssueTitle,
+                      subtitle: l10n.reportIssueSubtitle,
+                      onTap: () {
+                        playTap();
+                        showSupportReportDialog(context);
+                      },
+                      trailing: _ValueChevron(
+                        label: isFa ? 'ارسال' : 'Report',
+                        accentValue: true,
+                      ),
+                    ),
+                    _rowDivider(palette),
                     _MobileSettingRow(
                       icon: AzadiIconId.shareReferral,
                       title: isFa ? 'دعوت از دوستان' : 'Invite Friends',

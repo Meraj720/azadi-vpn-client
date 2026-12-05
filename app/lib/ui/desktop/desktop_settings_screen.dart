@@ -16,6 +16,7 @@ import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
+import '../widgets/remote/support_report_dialog.dart';
 
 /// Desktop Settings screen matching `assets/ui-layouts/windows/*/azadi_vpn_settings_desktop_*`
 /// in a clean 2-column layout with Stage 1 v1.0 alignments (Split Tunneling
@@ -401,6 +402,33 @@ class DesktopSettingsScreen extends ConsumerWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
+              // Manual Zero-IP Issue Report -> Cloudflare Worker -> Telegram
+              _DesktopSettingRow(
+                icon: AzadiIconId.supportChat,
+                title: l10n.reportIssueTitle,
+                subtitle: l10n.reportIssueSubtitle,
+                onTap: () {
+                  playTap();
+                  showSupportReportDialog(context);
+                },
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isFa ? 'ارسال' : 'Report',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                  ],
+                ),
+              ),
+              _rowDivider(palette),
+
               // Invite Friends (official_links.website)
               _DesktopSettingRow(
                 icon: AzadiIconId.shareReferral,

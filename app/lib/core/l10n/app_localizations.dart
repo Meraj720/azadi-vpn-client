@@ -1279,6 +1279,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{country} (Pro) is coming soon — your active Free connection remains untouched.'**
   String proComingSoonNotice(String country);
+
+  /// No description provided for @reportIssueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Report an Issue'**
+  String get reportIssueTitle;
+
+  /// No description provided for @reportIssueSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send feedback & scrubbed logs (Zero-IP)'**
+  String get reportIssueSubtitle;
+
+  /// No description provided for @reportIssueCategoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get reportIssueCategoryLabel;
+
+  /// No description provided for @reportIssueMessageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the issue'**
+  String get reportIssueMessageLabel;
+
+  /// No description provided for @reportIssueMessageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What happened? (10–1000 characters)'**
+  String get reportIssueMessageHint;
+
+  /// No description provided for @reportIssueContactLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact (optional)'**
+  String get reportIssueContactLabel;
+
+  /// No description provided for @reportIssueContactHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional Email or Telegram @handle for reply'**
+  String get reportIssueContactHint;
+
+  /// No description provided for @reportIssueAttachLogsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach scrubbed diagnostics log (No IP / No domains)'**
+  String get reportIssueAttachLogsTitle;
+
+  /// No description provided for @reportIssueSubmitButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Send Report'**
+  String get reportIssueSubmitButton;
+
+  /// No description provided for @reportIssueSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending...'**
+  String get reportIssueSending;
+
+  /// No description provided for @reportIssueSuccessMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you! Your Zero-IP report was sent.'**
+  String get reportIssueSuccessMessage;
 }
 
 class _AppLocalizationsDelegate
