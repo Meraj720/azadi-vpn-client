@@ -230,7 +230,8 @@ class _DesktopTrayPopoverWindowState
                                           isFa: isFa,
                                         ),
                                         style: AzadiTypography
-                                            .tabularMetricsStyle(
+                                            .sessionTimerStyle(
+                                          isFa: isFa,
                                           fontSize: 12.5,
                                           color: AzadiFormatters.statusAccent(
                                             vpn.status,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -183,50 +184,49 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
+            final hasTopBanners = (!_optionalUpdateDismissed &&
+                    updateEval.level == UpdateGateLevel.optional) ||
+                announcements.isNotEmpty;
             final heroStageSize =
                 constraints.maxHeight >= 640 ? 224.0 : 196.0;
+            final minScrollableHeight =
+                (hasTopBanners ? 530.0 : 385.0) + heroStageSize;
+            final viewportHeight = math.max(
+              constraints.maxHeight,
+              minScrollableHeight,
+            );
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 40).clamp(0.0, 740.0),
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 980),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 980),
+                  child: SizedBox(
+                    height: (viewportHeight - 40).clamp(0.0, double.infinity),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        if (!_optionalUpdateDismissed &&
-                                updateEval.level == UpdateGateLevel.optional ||
-                            announcements.isNotEmpty)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 980),
+                        if (hasTopBanners)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!_optionalUpdateDismissed &&
+                                  updateEval.level == UpdateGateLevel.optional)
+                                OptionalUpdateBannerCard(
+                                  evaluation: updateEval,
+                                  onDismissed: () => setState(
+                                    () => _optionalUpdateDismissed = true,
+                                  ),
+                                ),
+                              for (final ann in announcements)
+                                AnnouncementBannerCard(announcement: ann),
+                            ],
+                          ),
+
+                        // Hero Squircle Stage centered in upper space
+                        Expanded(
+                          child: Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (!_optionalUpdateDismissed &&
-                                    updateEval.level == UpdateGateLevel.optional)
-                                  OptionalUpdateBannerCard(
-                                    evaluation: updateEval,
-                                    onDismissed: () => setState(
-                                      () => _optionalUpdateDismissed = true,
-                                    ),
-                                  ),
-                                for (final ann in announcements)
-                                  AnnouncementBannerCard(announcement: ann),
-                              ],
-                            ),
-                          )
-                        else
-                          const SizedBox.shrink(),
-
-                        // Hero Squircle Stage
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 8, 0, 16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
                               AzadiConnectButton(
                                 stageSize: heroStageSize,
                                 status: vpn.status,
@@ -284,7 +284,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                             isFa: isFa,
                                           ),
                                           style: AzadiTypography
-                                              .tabularMetricsStyle(
+                                              .sessionTimerStyle(
+                                            isFa: isFa,
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
                                             color: statusAccent,
@@ -347,15 +348,17 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                         ),
                                       )
                                     : const SizedBox.shrink(),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
 
-                    // Bottom 2-Section Control Dock (50/50 split matching Stitch 6 cols / 6 cols)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: IntrinsicHeight(
+                      const SizedBox(height: 12),
+
+                      // Bottom 2-Section Control Dock (50/50 split matching Stitch 6 cols / 6 cols)
+                      IntrinsicHeight(
+                        key: const Key('desktop_home_bottom_dock'),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -659,11 +662,10 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                         ],
                       ),
                     ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-              ),
-              ),
+                ),
               ),
             );
           },

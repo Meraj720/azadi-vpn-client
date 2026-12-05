@@ -216,9 +216,9 @@ class AzadiLatencyCapsule extends StatelessWidget {
       borderColor = palette.borderSubtle;
     } else {
       fg = AzadiFormatters.latencyColor(val, palette);
-      final base = val <= 250
+      final base = val <= 400
           ? AzadiColors.statusConnected
-          : (val <= 550
+          : (val <= 800
               ? AzadiColors.statusConnecting
               : AzadiColors.statusError);
       bg = base.withValues(alpha: palette.isDark ? 0.14 : 0.10);

@@ -130,6 +130,36 @@ abstract final class AzadiTypography {
     );
   }
 
+  /// Tabular `00:00:00` / `۰۰:۰۰:۰۰` session timer style using `Vazirmatn`
+  /// with `FontFeature.tabularFigures()` in Persian (`isFa`) so digits never
+  /// jitter horizontally as seconds tick.
+  static TextStyle sessionTimerStyle({
+    required bool isFa,
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.w700,
+    Color? color,
+  }) {
+    if (!isFa) {
+      return tabularMetricsStyle(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+      );
+    }
+    return TextStyle(
+      fontFamily: persianFallbackFamily,
+      fontFamilyFallback: const [
+        persianFamily,
+        latinFamily,
+        'sans-serif',
+      ],
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: color,
+    );
+  }
+
   static TextTheme buildTextTheme({
     required Locale locale,
     required Color primaryTextColor,

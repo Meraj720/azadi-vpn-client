@@ -199,33 +199,33 @@ void main() {
       );
       expect(idleUnprobed.pingMs, isNull);
 
-      // Realistic VPN ping color thresholds (<=250ms green, 251-550ms amber, >550ms red).
+      // Realistic VPN ping color thresholds (<=400ms green, 401-800ms amber, >800ms red).
       expect(
-        AzadiFormatters.latencyColor(250, AzadiPaletteExtension.dark),
+        AzadiFormatters.latencyColor(400, AzadiPaletteExtension.dark),
         AzadiColors.statusConnected,
       );
       expect(
-        AzadiFormatters.latencyColor(251, AzadiPaletteExtension.dark),
+        AzadiFormatters.latencyColor(401, AzadiPaletteExtension.dark),
         AzadiColors.statusConnecting,
       );
       expect(
-        AzadiFormatters.latencyColor(550, AzadiPaletteExtension.dark),
+        AzadiFormatters.latencyColor(800, AzadiPaletteExtension.dark),
         AzadiColors.statusConnecting,
       );
       expect(
-        AzadiFormatters.latencyColor(551, AzadiPaletteExtension.dark),
+        AzadiFormatters.latencyColor(801, AzadiPaletteExtension.dark),
         AzadiColors.statusError,
       );
       expect(
-        AzadiFormatters.latencyColor(250, AzadiPaletteExtension.light),
+        AzadiFormatters.latencyColor(400, AzadiPaletteExtension.light),
         const Color(0xFF047857),
       );
       expect(
-        AzadiFormatters.latencyColor(420, AzadiPaletteExtension.light),
+        AzadiFormatters.latencyColor(650, AzadiPaletteExtension.light),
         const Color(0xFFB45309),
       );
       expect(
-        AzadiFormatters.latencyColor(700, AzadiPaletteExtension.light),
+        AzadiFormatters.latencyColor(850, AzadiPaletteExtension.light),
         const Color(0xFFB91C1C),
       );
     });
@@ -546,10 +546,10 @@ void main() {
     });
 
     testWidgets(
-        'Persian Desktop Home renders کیل سوئیچ, symmetrical bottom padding, and textMain connected headline',
+        'Persian Desktop Home renders کیل سوئیچ, exact 24px bottom padding in 1140x740, Vazirmatn tabular timer, and textMain connected headline',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      await tester.binding.setSurfaceSize(const Size(1060, 700));
+      await tester.binding.setSurfaceSize(const Size(1140, 740));
       addTearDown(() async {
         await tester.binding.setSurfaceSize(null);
         debugDefaultTargetPlatformOverride = null;
@@ -583,13 +583,11 @@ void main() {
       expect(find.text('کیل سوئیچ'), findsOneWidget);
       expect(find.text('مسدودسازی اینترنت در قطع ناگهانی'), findsOneWidget);
 
-      final homeScroll = tester.widget<SingleChildScrollView>(
-        find.descendant(
-          of: find.byType(DesktopHomeScreen),
-          matching: find.byType(SingleChildScrollView),
-        ),
+      final homeRect = tester.getRect(find.byType(DesktopHomeScreen));
+      final dockRect = tester.getRect(
+        find.byKey(const Key('desktop_home_bottom_dock')),
       );
-      expect(homeScroll.padding, const EdgeInsets.fromLTRB(24, 16, 24, 24));
+      expect(homeRect.bottom - dockRect.bottom, closeTo(24.0, 0.5));
 
       await tester.tap(find.bySemanticsLabel('اتصال به Azadi VPN'));
       await tester.pump(const Duration(milliseconds: 150));
@@ -598,6 +596,18 @@ void main() {
         find.text('اتصال امن برقرار است'),
       );
       expect(faHeadline.style?.color, AzadiPaletteExtension.dark.textMain);
+
+      final timerText = tester.widget<Text>(
+        find.descendant(
+          of: find.byType(DesktopHomeScreen),
+          matching: find.text('۰۰:۰۰:۰۰'),
+        ),
+      );
+      expect(timerText.style?.fontFamily, 'Vazirmatn');
+      expect(
+        timerText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
     });
   });
 

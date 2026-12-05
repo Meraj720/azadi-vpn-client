@@ -338,7 +338,8 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                         isFa: isFa,
                                       ),
                                       style: AzadiTypography
-                                          .tabularMetricsStyle(
+                                          .sessionTimerStyle(
+                                        isFa: isFa,
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w700,
                                         color: statusAccent,

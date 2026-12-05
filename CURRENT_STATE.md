@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-05`  
-* **Current Phase:** **Windows Desktop Pre-Android Complete — Desktop Home Kill Switch (WFP TUN), Symmetrical Bottom Padding, Stitch Connected Text, Full-Bleed Flags & Realistic Ping Thresholds** — Next: Android UI Polish & M7  
+* **Current Phase:** **Windows Desktop Pre-Android Complete — Exact `24px` Home Bottom Alignment, `Vazirmatn` Tabular Persian Timer & Calibrated Ping Thresholds (`<=400 / <=800 / >800 ms`)** — Next: Android UI Polish & M7  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
