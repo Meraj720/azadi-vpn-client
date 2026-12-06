@@ -1154,12 +1154,12 @@ class _ProLocationTile extends StatelessWidget {
         duration: const Duration(milliseconds: 140),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: hovered ? palette.cardHover : palette.canvas,
+          color: hovered ? palette.softHover : palette.canvas,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: hovered
                 ? palette.accent.withValues(alpha: 0.45)
-                : palette.borderSubtle,
+                : palette.borderStrong,
           ),
         ),
         child: Row(
@@ -1226,19 +1226,20 @@ class _SelectableOptionPill extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
           color: selected
               ? palette.activeTint
-              : (hovered ? palette.cardHover : palette.canvas),
+              : (hovered ? palette.softHover : palette.canvas),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected
                 ? palette.activeBorder
                 : (hovered
                     ? palette.accent.withValues(alpha: 0.45)
-                    : palette.borderSubtle),
+                    : palette.borderStrong),
           ),
         ),
         child: Text(
@@ -1541,6 +1542,7 @@ class _AzadiAntiCensorshipSettingsCardState
 
     return AzadiSurfaceCard(
       padding: EdgeInsets.zero,
+      borderColor: palette.borderStrong,
       child: Column(
         children: [
           AzadiHoverRegion(
@@ -1550,24 +1552,27 @@ class _AzadiAntiCensorshipSettingsCardState
             },
             builder: (context, hovered) => AnimatedContainer(
               duration: const Duration(milliseconds: 140),
-              color: hovered ? palette.cardHover : Colors.transparent,
+              curve: Curves.easeOut,
+              color: hovered ? palette.softHover : Colors.transparent,
+              constraints: const BoxConstraints(minHeight: 60),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  const AzadiIcon(
+                  AzadiIcon(
                     AzadiIconId.shieldProtected,
-                    size: 18,
-                    state: AzadiIconState.active,
+                    size: 20,
+                    color: palette.textSub,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
                           l10n.antiCensorshipSectionTitle,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                             color: palette.textMain,
                           ),
@@ -1578,18 +1583,25 @@ class _AzadiAntiCensorshipSettingsCardState
                               ? 'نویز DPI، اسکن گیت‌وی، TLS Fragment، ECH، MTU و پروکسی'
                               : 'DPI noise, scan profile, TLS fragment, ECH, IP & MTU',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             color: palette.textSub,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  _MonoChipChevron(label: summaryBadge),
+                  const SizedBox(width: 10),
+                  _MonoBadge(label: summaryBadge),
                   const SizedBox(width: 8),
-                  RotatedBox(
-                    quarterTurns: _expanded ? 1 : 0,
-                    child: const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                  AnimatedRotation(
+                    turns: _expanded ? (isFa ? -0.25 : 0.25) : 0.0,
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    child: AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ),
                 ],
               ),
@@ -1880,61 +1892,92 @@ class _AntiCensorshipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              AzadiIcon(icon, size: 20, state: AzadiIconState.inactive),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textMain,
+    final body = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                AzadiIcon(icon, size: 20, color: palette.textSub),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textMain,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: palette.textSub),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: palette.textSub),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 10),
-                trailing!,
+                if (trailing != null) ...[
+                  const SizedBox(width: 10),
+                  trailing!,
+                ],
               ],
+            ),
+            if (bottomControl != null) ...[
+              const SizedBox(height: 10),
+              bottomControl!,
             ],
-          ),
-          if (bottomControl != null) ...[
-            const SizedBox(height: 10),
-            bottomControl!,
           ],
-        ],
+        ),
       ),
     );
     if (onTap == null) return body;
     return AzadiHoverRegion(
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        color: hovered
-            ? palette.cardHover.withValues(alpha: 0.70)
-            : Colors.transparent,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        color: hovered ? palette.softHover : Colors.transparent,
         child: body,
+      ),
+    );
+  }
+}
+
+class _MonoBadge extends StatelessWidget {
+  const _MonoBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: palette.activeTint,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: palette.activeBorder),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: 'JetBrains Mono',
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: palette.accent,
+        ),
       ),
     );
   }
@@ -1951,25 +1994,13 @@ class _MonoChipChevron extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: palette.activeTint,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: palette.activeBorder),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'JetBrains Mono',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: palette.accent,
-            ),
-          ),
-        ),
+        _MonoBadge(label: label),
         const SizedBox(width: 6),
-        const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+        AzadiIcon(
+          AzadiIconId.chevronForward,
+          size: 16,
+          color: palette.textSub,
+        ),
       ],
     );
   }

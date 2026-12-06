@@ -20,6 +20,7 @@ import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_tray_popover.dart';
 import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icons.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_servers_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
@@ -505,12 +506,29 @@ void main() {
       expect(turboLoaded.isGlobalAntiSanction, isFalse);
       expect(turboLoaded.routeMode, AzadiRouteMode.autoDirect);
 
-      // Switch to Settings tab: collapsed Advanced Anti-Censorship, no duplicate Preferred Transport, Split Tunneling hidden.
+      // Switch to Settings tab: collapsed Advanced Anti-Censorship (single chevron), all 19 Stitch Settings rows intact, Split Tunneling hidden.
       await tester.tap(find.text('Settings').first);
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Split Tunneling'), findsNothing);
       expect(find.text('Preferred Transport'), findsNothing);
+      expect(find.text('GENERAL'), findsOneWidget);
+      expect(find.text('CONNECTION'), findsOneWidget);
+      expect(find.text('NETWORK'), findsOneWidget);
+      expect(find.text('SUPPORT, PRIVACY & ABOUT'), findsOneWidget);
       expect(find.text('Advanced Anti-Censorship'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AzadiAntiCensorshipSettingsCard),
+          matching: find.byWidgetPredicate(
+            (w) => w is AzadiIcon && w.iconId == AzadiIconId.chevronForward,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        AzadiPaletteExtension.light.softHover.toARGB32(),
+        AzadiColors.marble200.withValues(alpha: 0.55).toARGB32(),
+      );
       expect(find.text('DPI Noise Profile'), findsNothing);
       expect(find.text('Rescan Gateway'), findsNothing);
       expect(find.text('System'), findsWidgets);
@@ -519,6 +537,7 @@ void main() {
       expect(find.text('Close Button Behavior'), findsOneWidget);
       expect(find.text('Report an Issue'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
+      expect(find.text('About Azadi VPN'), findsOneWidget);
 
       // Expanding Advanced Anti-Censorship reveals Rescan Gateway enabled on Turbo connected.
       await tester.tap(find.text('Advanced Anti-Censorship'));

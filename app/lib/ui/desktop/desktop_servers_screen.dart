@@ -216,9 +216,12 @@ class _EmergencyGroupCard extends ConsumerWidget {
           ),
           Divider(height: 1, color: palette.borderSubtle),
           for (final relay in group.relays)
-            InkWell(
+            AzadiHoverRegion(
               onTap: () => settingsNotifier.setPreferredRelayId(relay.id),
-              child: Padding(
+              builder: (context, hovered) => AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                color: hovered ? palette.softHover : Colors.transparent,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(

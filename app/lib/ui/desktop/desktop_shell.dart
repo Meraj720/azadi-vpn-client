@@ -341,15 +341,16 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                             () => _sidebarCollapsed = !_sidebarCollapsed,
                           ),
                           borderRadius: BorderRadius.circular(10),
-                          builder: (context, hovered) => AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: hovered
-                                  ? palette.cardSurface
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+                        builder: (context, hovered) => AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          curve: Curves.easeOut,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: hovered
+                                ? palette.cardSurface
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                             child: Row(
                               mainAxisAlignment: _sidebarCollapsed
                                   ? MainAxisAlignment.center
@@ -725,7 +726,8 @@ class _SidebarNavButton extends StatelessWidget {
               : (hovered ? palette.textMain : palette.textSub);
 
           return AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
             height: 46,
             decoration: BoxDecoration(
               color: bg,
@@ -815,16 +817,17 @@ class _HeaderIconSquareButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         builder: (context, hovered) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: palette.cardSurface,
+            color: hovered ? palette.softHover : palette.cardSurface,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: hovered
-                  ? palette.accent.withValues(alpha: 0.50)
-                  : palette.borderSubtle,
+                  ? palette.ctaBackground.withValues(alpha: 0.50)
+                  : palette.borderStrong,
             ),
           ),
           child: Stack(
@@ -955,11 +958,12 @@ class _ChromeGlyphButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         builder: (context, hovered) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: hovered ? palette.cardSurface : Colors.transparent,
+            color: hovered ? palette.softHover : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(child: builder(hovered)),

@@ -160,6 +160,12 @@ class AzadiPaletteExtension extends ThemeExtension<AzadiPaletteExtension> {
   final Color activeBorder;
   final LinearGradient ctaGradient;
 
+  /// Soft Stitch hover surface (`#1A294B` @ 60% Dark, `#F2EAE0` @ 55% Light)
+  /// preventing harsh grey Material ink flashes on white `#FFFFFF` Light cards.
+  Color get softHover => isDark
+      ? AzadiColors.navy700.withValues(alpha: 0.60)
+      : AzadiColors.marble200.withValues(alpha: 0.55);
+
   static const AzadiPaletteExtension dark = AzadiPaletteExtension(
     isDark: true,
     canvasDeep: AzadiColors.navy950,

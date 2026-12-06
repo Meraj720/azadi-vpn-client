@@ -44,9 +44,13 @@ class DesktopSettingsScreen extends ConsumerWidget {
     final colStart = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeading(isFa ? 'عمومی' : 'General'),
+        _SectionHeading(
+          isFa ? 'عمومی' : 'General',
+          isFa: isFa,
+        ),
         AzadiSurfaceCard(
           padding: EdgeInsets.zero,
+          borderColor: palette.borderStrong,
           child: Column(
             children: [
               // Appearance (Dark / Light / System)
@@ -57,7 +61,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 title: isFa ? 'ظاهر برنامه' : 'Appearance',
                 subtitle: isFa ? 'تم و حالت نمایش' : 'Theme & color mode',
                 bottomControl: AzadiSegmentedControl<ThemeMode>(
-                  height: 34,
+                  height: 36,
                   expanded: true,
                   selectedValue: settings.themeMode,
                   onSelected: (m) {
@@ -79,7 +83,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 title: isFa ? 'زبان برنامه' : 'Language',
                 subtitle: isFa ? 'جهت و زبان رابط' : 'Interface direction & locale',
                 bottomControl: AzadiSegmentedControl<String>(
-                  height: 34,
+                  height: 36,
                   expanded: true,
                   selectedValue: settings.localeCode,
                   onSelected: (code) {
@@ -117,11 +121,17 @@ class DesktopSettingsScreen extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: palette.accent,
+                        color: palette.isDark
+                            ? palette.accent
+                            : AzadiColors.primary600,
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ],
                 ),
               ),
@@ -146,7 +156,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 ),
                 bottomControl: settings.launchOnStartup
                     ? AzadiSegmentedControl<WindowsStartupMode>(
-                        height: 34,
+                        height: 36,
                         expanded: true,
                         selectedValue: settings.windowsStartupMode,
                         onSelected: (mode) {
@@ -217,7 +227,11 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     ],
                   );
                 },
-                trailing: const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                trailing: AzadiIcon(
+                  AzadiIconId.chevronForward,
+                  size: 16,
+                  color: palette.textSub,
+                ),
               ),
               _rowDivider(palette),
 
@@ -259,16 +273,24 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     ],
                   );
                 },
-                trailing: const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                trailing: AzadiIcon(
+                  AzadiIconId.chevronForward,
+                  size: 16,
+                  color: palette.textSub,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
 
-        _SectionHeading(isFa ? 'اتصال' : 'Connection'),
+        _SectionHeading(
+          isFa ? 'اتصال' : 'Connection',
+          isFa: isFa,
+        ),
         AzadiSurfaceCard(
           padding: EdgeInsets.zero,
+          borderColor: palette.borderStrong,
           child: Column(
             children: [
               // Windows Connection Mode
@@ -277,7 +299,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 title: l10n.windowsConnectionModeTitle,
                 subtitle: l10n.windowsConnectionModeSubtitle,
                 bottomControl: AzadiSegmentedControl<WindowsConnectionMode>(
-                  height: 34,
+                  height: 36,
                   expanded: true,
                   selectedValue: settings.windowsConnectionMode,
                   onSelected: (m) {
@@ -328,9 +350,13 @@ class DesktopSettingsScreen extends ConsumerWidget {
     final colEnd = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionHeading(isFa ? 'شبکه' : 'Network'),
+        _SectionHeading(
+          isFa ? 'شبکه' : 'Network',
+          isFa: isFa,
+        ),
         AzadiSurfaceCard(
           padding: EdgeInsets.zero,
+          borderColor: palette.borderStrong,
           child: Column(
             children: [
               // Smart Routing
@@ -375,14 +401,18 @@ class DesktopSettingsScreen extends ConsumerWidget {
                         settings.customDnsServer,
                         style: TextStyle(
                           fontFamily: 'JetBrains Mono',
-                          fontSize: 12.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: palette.textSub,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ],
                 ),
               ),
@@ -395,11 +425,15 @@ class DesktopSettingsScreen extends ConsumerWidget {
           onBeforeAction: playTap,
           asBottomSheet: false,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
 
-        _SectionHeading(isFa ? 'پشتیبانی، حریم خصوصی و درباره' : 'Support, Privacy & About'),
+        _SectionHeading(
+          isFa ? 'پشتیبانی، حریم خصوصی و درباره' : 'Support, Privacy & About',
+          isFa: isFa,
+        ),
         AzadiSurfaceCard(
           padding: EdgeInsets.zero,
+          borderColor: palette.borderStrong,
           child: Column(
             children: [
               // Manual Zero-IP Issue Report -> Cloudflare Worker -> Telegram
@@ -417,13 +451,19 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     Text(
                       isFa ? 'ارسال' : 'Report',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: palette.accent,
+                        color: palette.isDark
+                            ? palette.accent
+                            : AzadiColors.primary600,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ],
                 ),
               ),
@@ -450,13 +490,19 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     Text(
                       isFa ? 'اشتراک' : 'Share',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: palette.accent,
+                        color: palette.isDark
+                            ? palette.accent
+                            : AzadiColors.primary600,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ],
                 ),
               ),
@@ -483,14 +529,13 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 icon: AzadiIconId.refreshPing,
                 title: l10n.remoteConfigStatusTitle,
                 subtitle: formatRemoteSourceLabel(remoteState.source, l10n),
-                trailing: OutlinedButton(
-                  onPressed: remoteState.isFetching
-                      ? null
-                      : () {
-                          playTap();
-                          ref.read(remoteConfigProvider.notifier).refresh();
-                        },
-                  child: Text(l10n.remoteConfigRefreshButton),
+                trailing: AzadiSecondaryActionButton(
+                  enabled: !remoteState.isFetching,
+                  onPressed: () {
+                    playTap();
+                    ref.read(remoteConfigProvider.notifier).refresh();
+                  },
+                  label: l10n.remoteConfigRefreshButton,
                 ),
               ),
               _rowDivider(palette),
@@ -516,13 +561,19 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     Text(
                       isFa ? 'بررسی' : 'Check',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: palette.accent,
+                        color: palette.isDark
+                            ? palette.accent
+                            : AzadiColors.primary600,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const AzadiIcon(AzadiIconId.chevronForward, size: 16),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
                   ],
                 ),
               ),
@@ -541,7 +592,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: palette.canvas,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: palette.borderSubtle),
+                    border: Border.all(color: palette.borderStrong),
                   ),
                   child: Directionality(
                     textDirection: TextDirection.ltr,
@@ -567,20 +618,20 @@ class DesktopSettingsScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(24),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1020),
+          constraints: const BoxConstraints(maxWidth: 1040),
           child: LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth < 760) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [colStart, const SizedBox(height: 20), colEnd],
+                  children: [colStart, const SizedBox(height: 24), colEnd],
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: colStart),
-                  const SizedBox(width: 22),
+                  const SizedBox(width: 24),
                   Expanded(child: colEnd),
                 ],
               );
@@ -591,14 +642,18 @@ class DesktopSettingsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _rowDivider(AzadiPaletteExtension p) =>
-      Divider(height: 1, color: p.borderSubtle.withValues(alpha: 0.65));
+  Widget _rowDivider(AzadiPaletteExtension p) => Divider(
+        height: 1,
+        thickness: 1,
+        color: p.borderStrong.withValues(alpha: 0.60),
+      );
 }
 
 class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.text);
+  const _SectionHeading(this.text, {required this.isFa});
 
   final String text;
+  final bool isFa;
 
   @override
   Widget build(BuildContext context) {
@@ -606,11 +661,11 @@ class _SectionHeading extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 4, right: 4, bottom: 8),
       child: Text(
-        text,
+        isFa ? text : text.toUpperCase(),
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
+          letterSpacing: isFa ? 0.0 : 0.6,
           color: palette.textSub,
         ),
       ),
@@ -638,53 +693,57 @@ class _DesktopSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              AzadiIcon(icon, size: 20, state: AzadiIconState.inactive),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textMain,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: palette.textSub,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (trailing != null) ...[
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                AzadiIcon(icon, size: 20, color: palette.textSub),
                 const SizedBox(width: 12),
-                trailing!,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSub,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 12),
+                  trailing!,
+                ],
               ],
+            ),
+            if (bottomControl != null) ...[
+              const SizedBox(height: 10),
+              bottomControl!,
             ],
-          ),
-          if (bottomControl != null) ...[
-            const SizedBox(height: 10),
-            bottomControl!,
           ],
-        ],
+        ),
       ),
     );
 
@@ -692,10 +751,9 @@ class _DesktopSettingRow extends StatelessWidget {
     return AzadiHoverRegion(
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        color: hovered
-            ? palette.cardHover.withValues(alpha: 0.70)
-            : Colors.transparent,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        color: hovered ? palette.softHover : Colors.transparent,
         child: row,
       ),
     );

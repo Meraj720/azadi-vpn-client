@@ -18,6 +18,59 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../theme/azadi_colors.dart';
 
+/// Smooth Stitch-aligned secondary action button used in Settings rows
+/// (`Install Service` / `Uninstall Service` / `Refresh Now`) without dark Material
+/// ink flash in Light theme.
+class AzadiSecondaryActionButton extends StatelessWidget {
+  const AzadiSecondaryActionButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.enabled = true,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final canTap = enabled && onPressed != null;
+    return Opacity(
+      opacity: canTap ? 1.0 : 0.55,
+      child: AzadiHoverRegion(
+        onTap: canTap ? onPressed : null,
+        borderRadius: BorderRadius.circular(10),
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: hovered ? palette.softHover : palette.canvas,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: hovered
+                  ? palette.ctaBackground.withValues(alpha: 0.50)
+                  : palette.borderStrong,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: palette.textMain,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Shared Windows Background Service status tile (M4) reused cleanly across UI.
 class WindowsServiceActionTile extends ConsumerStatefulWidget {
   const WindowsServiceActionTile({
@@ -81,51 +134,54 @@ class _WindowsServiceActionTileState
     final palette = context.azadiColors;
     final installed = _installed == true;
 
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: widget.horizontalPadding,
-        vertical: 12,
-      ),
-      child: Row(
-        children: [
-          AzadiIcon(
-            AzadiIconId.shieldProtected,
-            size: 20,
-            state: installed ? AzadiIconState.active : AzadiIconState.inactive,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.windowsServiceTitle,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textMain,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  installed
-                      ? l10n.windowsServiceInstalled
-                      : l10n.windowsServiceNotInstalled,
-                  style: TextStyle(fontSize: 12.5, color: palette.textSub),
-                ),
-              ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.horizontalPadding,
+          vertical: 14,
+        ),
+        child: Row(
+          children: [
+            AzadiIcon(
+              AzadiIconId.shieldProtected,
+              size: 20,
+              color: palette.textSub,
             ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: _busy ? null : _toggleServiceInstall,
-            child: Text(
-              installed
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n.windowsServiceTitle,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textMain,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    installed
+                        ? l10n.windowsServiceInstalled
+                        : l10n.windowsServiceNotInstalled,
+                    style: TextStyle(fontSize: 12.5, color: palette.textSub),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            AzadiSecondaryActionButton(
+              enabled: !_busy,
+              onPressed: _toggleServiceInstall,
+              label: installed
                   ? l10n.windowsServiceUninstallBtn
                   : l10n.windowsServiceInstallBtn,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

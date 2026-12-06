@@ -59,6 +59,7 @@ class _AzadiHoverRegionState extends State<AzadiHoverRegion> {
           hoverColor: Colors.transparent,
           splashColor: Colors.transparent,
           highlightColor: Colors.transparent,
+          focusColor: Colors.transparent,
           child: child,
         ),
       ),
@@ -77,6 +78,7 @@ class AzadiSurfaceCard extends StatelessWidget {
     this.borderRadius = 16,
     this.onTap,
     this.backgroundColor,
+    this.borderColor,
     this.semanticLabel,
   });
 
@@ -86,27 +88,30 @@ class AzadiSurfaceCard extends StatelessWidget {
   final double borderRadius;
   final VoidCallback? onTap;
   final Color? backgroundColor;
+  final Color? borderColor;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     final bg = backgroundColor ?? palette.cardSurface;
-    final borderColor =
-        highlighted ? palette.activeBorder : palette.borderSubtle;
+    final resolvedRestBorder = highlighted
+        ? palette.activeBorder
+        : (borderColor ?? palette.borderSubtle);
     final radius = BorderRadius.circular(borderRadius);
 
     Widget buildCard(bool hovered) {
       final resolvedBg =
           hovered && !highlighted && backgroundColor == null
-              ? palette.cardHover
+              ? palette.softHover
               : bg;
       final resolvedBorder = hovered && !highlighted
           ? palette.accent.withValues(alpha: 0.50)
-          : borderColor;
+          : resolvedRestBorder;
 
       return AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
         decoration: BoxDecoration(
           color: resolvedBg,
           borderRadius: radius,
@@ -303,6 +308,13 @@ class AzadiSwitchPill extends StatelessWidget {
     final height = compact ? 20.0 : 24.0;
     final thumbSize = compact ? 12.0 : 16.0;
 
+    final offTrackColor =
+        palette.isDark ? AzadiColors.navy700 : AzadiColors.marble200;
+    final offBorderColor =
+        palette.isDark ? AzadiColors.navy500 : AzadiColors.marble400;
+    final offThumbColor =
+        palette.isDark ? palette.textSub : AzadiColors.marble50;
+
     return Semantics(
       toggled: value,
       label: semanticLabel,
@@ -310,18 +322,18 @@ class AzadiSwitchPill extends StatelessWidget {
         onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(999),
         builder: (context, hovered) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
           width: width,
           height: height,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: value ? palette.ctaBackground : palette.cardHover,
+            color: value ? palette.ctaBackground : offTrackColor,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: hovered
                   ? palette.accent.withValues(alpha: 0.55)
-                  : (value ? palette.ctaBackground : palette.borderStrong),
+                  : (value ? palette.ctaBackground : offBorderColor),
             ),
           ),
           child: AnimatedAlign(
@@ -334,7 +346,7 @@ class AzadiSwitchPill extends StatelessWidget {
               width: thumbSize,
               height: thumbSize,
               decoration: BoxDecoration(
-                color: value ? palette.onCta : palette.textSub,
+                color: value ? palette.onCta : offThumbColor,
                 shape: BoxShape.circle,
               ),
             ),
@@ -622,52 +634,68 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
     final palette = context.azadiColors;
     return Container(
       height: height,
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: filledActive ? palette.canvas : palette.cardSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.borderSubtle),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.borderStrong),
       ),
       child: Row(
         mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
-        children: options.map((opt) {
-          final isSelected = opt.value == selectedValue;
-          final bgColor = !isSelected
-              ? Colors.transparent
-              : (filledActive ? palette.ctaBackground : palette.activeTint);
-          final textColor = !isSelected
-              ? palette.textSub
-              : (filledActive ? palette.onCta : palette.accent);
-
-          final item = AzadiHoverRegion(
-            onTap: () => onSelected(opt.value),
-            borderRadius: BorderRadius.circular(7),
-            builder: (context, hovered) => AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: !isSelected && hovered
-                    ? palette.cardHover.withValues(alpha: 0.45)
-                    : bgColor,
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: Text(
-                opt.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: expanded ? 11.5 : 12,
-                  fontWeight: FontWeight.w700,
-                  color: !isSelected && hovered ? palette.textMain : textColor,
-                ),
-              ),
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            _buildSegment(
+              context,
+              palette,
+              options[i],
+              expanded: expanded,
             ),
-          );
-          return expanded ? Expanded(child: item) : item;
-        }).toList(growable: false),
+          ],
+        ],
       ),
     );
+  }
+
+  Widget _buildSegment(
+    BuildContext context,
+    AzadiPaletteExtension palette,
+    ({T value, String label}) opt, {
+    required bool expanded,
+  }) {
+    final isSelected = opt.value == selectedValue;
+    final bgColor = !isSelected
+        ? Colors.transparent
+        : (filledActive ? palette.ctaBackground : palette.activeTint);
+    final textColor = !isSelected
+        ? palette.textSub
+        : (filledActive ? palette.onCta : palette.accent);
+
+    final item = AzadiHoverRegion(
+      onTap: () => onSelected(opt.value),
+      borderRadius: BorderRadius.circular(8),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: !isSelected && hovered ? palette.softHover : bgColor,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          opt.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: expanded ? 11.5 : 12,
+            fontWeight: FontWeight.w700,
+            color: !isSelected && hovered ? palette.textMain : textColor,
+          ),
+        ),
+      ),
+    );
+    return expanded ? Expanded(child: item) : item;
   }
 }
 

@@ -55,6 +55,11 @@ abstract final class AzadiTheme {
       scaffoldBackgroundColor: palette.canvas,
       cardColor: palette.cardSurface,
       dividerColor: palette.borderStrong,
+      splashFactory: NoSplash.splashFactory,
+      hoverColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      splashColor: Colors.transparent,
+      focusColor: Colors.transparent,
       fontFamily: AzadiTypography.primaryFamilyFor(locale),
       fontFamilyFallback: AzadiTypography.fallbackFor(locale),
       textTheme: textTheme,
@@ -98,6 +103,16 @@ abstract final class AzadiTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ).copyWith(
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return palette.activeTint;
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return palette.softHover;
+            }
+            return Colors.transparent;
+          }),
         ),
       ),
       switchTheme: SwitchThemeData(

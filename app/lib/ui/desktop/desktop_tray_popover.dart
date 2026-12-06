@@ -328,6 +328,9 @@ class _DesktopTrayPopoverWindowState
                                         ),
                                       ),
                                       InkWell(
+                                        hoverColor: Colors.transparent,
+                                        highlightColor: Colors.transparent,
+                                        splashColor: Colors.transparent,
                                         onTap: () async {
                                           final ip = telemetry.exitIp;
                                           if (!vpn.isConnected || ip == null) {

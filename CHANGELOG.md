@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Polished & Visual Parity**
+
+* **Stitch `Settings` Parity, Double-Chevron Fix & Smooth Light-Theme Hover (`desktop_settings_screen.dart`, `settings_components.dart`, `vpn_routing_ui_helpers.dart`, `desktop_shell.dart`, `desktop_servers_screen.dart`, `desktop_tray_popover.dart`, `azadi_dialogs.dart`, `azadi_ui_primitives.dart`, `azadi_colors.dart`, `azadi_theme.dart`):**
+  * **100% Stitch `Settings` Layout & Tokens (Zero Options Altered):** Aligned `DesktopSettingsScreen` to `1040px` max width, `24px` section/column gaps, uppercase EN / regular FA section headings (`GENERAL`, `CONNECTION`, `NETWORK`, `SUPPORT, PRIVACY & ABOUT`), `borderStrong` (`#263B66` / `#E6DDD0`) card outlines, `60px` minimum row heights, unified `20px` `textSub` leading icons, Stitch `AzadiSwitchPill` OFF colors (`#F2EAE0`/`#C8BAA6`/`#FFFFFF` in Light), `36px` `AzadiSegmentedControl` styling (`4px` inset/gap, `12px`/`8px` radii), and shared `AzadiSecondaryActionButton` for `Install / Uninstall Service` and `Refresh Now`.
+  * **Double-Chevron Fix:** Removed duplicate chevron inside collapsed `AzadiAntiCensorshipSettingsCard` (`_MonoBadge` + single RTL/LTR-aware `AnimatedRotation` chevron).
+  * **Zero Dark Hover Flash in Light Theme:** Added `AzadiPaletteExtension.softHover` (`#F2EAE0` @ 55% Light / `#1A294B` @ 60% Dark), disabled Material default splash/hover/highlight/focus overlays in `AzadiTheme`, and replaced `InkWell` hover flashes across Desktop rows and cards with smooth `140ms` `Curves.easeOut` `AnimatedContainer` transitions.
+
 ## **Added & Updated**
 
 * **Stitch v2 `Servers` UI & `Smart Connect` (`Turbo -> Global` Fallback) (`vpn_routing_options.dart`, `app_settings.dart`, `settings_provider.dart`, `core_orchestrator.dart`, `vpn_controller.dart`, `windows_vpn_engine_adapter.dart`, `android_vpn_engine_adapter.dart`, `desktop_servers_screen.dart`, `mobile_servers_screen.dart`, `vpn_routing_ui_helpers.dart`, `desktop_home_screen.dart`, `mobile_home_screen.dart`, `desktop_tray_popover.dart`, `azadi_ui_primitives.dart`, `azadi_formatters.dart`, `app_en.arb`, `app_fa.arb`):**
