@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## **Polished & Visual Parity**
 
+* **Stitch Desktop `About` Parity, Live `Check for Updates` / `Copy Diagnostics` States & Persian BiDi Fix (`desktop_about_screen.dart`, `app_fa.arb`):**
+  * **Live Header Button & Pill States:** Converted `DesktopAboutScreen` to a `ConsumerStatefulWidget` replacing Material capsule buttons with Stitch `40px` / `12px`-radius `AzadiHoverRegion` buttons (`Check for Updates` -> locked `14px` spinner + `Checking...` pill/button -> `2.5s` emerald `Up to date` button check feedback / prominent `Update to vX.Y.Z` launcher / `Offline • Retry` pill & retry button; `Copy Diagnostics` -> `2s` emerald `Copied!` state).
+  * **Stitch Layout, Headings & Light Theme Hover:** Unified page width/spacing (`maxWidth: 1040`, `24px` gaps), `borderStrong` outlines and `0.60`-alpha dividers, uppercase EN / regular FA section headings (`BUILD & ENVIRONMENT`, `PRIVACY & SECURITY`, `COMMUNITY & RESOURCES`, `OPEN-SOURCE ACKNOWLEDGMENTS`), soft `AzadiHoverRegion` link rows with `donateHeart` icon contrast in Light theme, and clean `8px`/`12px` Stitch radii.
+  * **Persian Branding & BiDi Copy Fix:** Replaced `"ارسال پیام به پشتیبانی با لاگ امن (Zero-IP)"` in `app_fa.arb` with `"ارسال پیام به پشتیبانی با لاگ پاک‌سازی‌شده و بدون ثبت IP"`, removed `(Donate)` BiDi jump, and aligned FA hero branding (`آزادی وی‌پی‌ان`), `نسخه ۱.۰.۰`, and `۱.۰.۰` version formatting (`84` passing tests, `0` analyzer issues).
+
 * **Stitch Desktop `Logs` Alignment, Light-Theme Colors, Full-Height Table & `40px` Toolbar (`desktop_logs_screen.dart`):**
   * **1:1 RTL Column Header Alignment:** Wrapped both the column header row and every log row in `Directionality(textDirection: TextDirection.ltr)` with identical column widths (`96 / 68 / 72 / Expanded / 28`) and `12px` gaps so Persian (`زمان | سطح | ماژول | رویداد`) headers align directly above each row value.
   * **Light Theme Surface & Hover Fidelity:** Switched Light-theme table body surface to pure white (`#FFFFFF`) with delicate `#E6DDD0` row hairlines, `#FCF9F4` header/footer bars, `softHover` / `softHoverRest` row hover states (zero `Colors.transparent` flash), and Stitch Light-contrast `OK`/`INFO`/`WARN`/`ERROR`/`DEBUG` badges.

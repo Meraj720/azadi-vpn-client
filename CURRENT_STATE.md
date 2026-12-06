@@ -2,8 +2,8 @@
 
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
-* **Last Updated:** `2026-12-06`  
-* **Current Phase:** **Stitch Desktop `Logs`, Split Tunneling & Settings Visual Parity Complete** — Next: Android Per-App Bridge & M7  
+* **Last Updated:** `2026-12-07`  
+* **Current Phase:** **Stitch Desktop `About`, `Logs`, Split Tunneling & Settings Visual Parity Complete** — Next: Android Per-App Bridge & M7  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 

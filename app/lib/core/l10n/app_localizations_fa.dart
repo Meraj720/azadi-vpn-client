@@ -732,7 +732,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get reportIssueSubtitle =>
-      'ارسال پیام به پشتیبانی با لاگ امن (Zero-IP)';
+      'ارسال پیام به پشتیبانی با لاگ پاک‌سازی‌شده و بدون ثبت IP';
 
   @override
   String get reportIssueCategoryLabel => 'دسته‌بندی مشکل';

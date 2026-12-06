@@ -262,7 +262,7 @@
     }
   },
   "reportIssueTitle": "گزارش مشکل",
-  "reportIssueSubtitle": "ارسال پیام به پشتیبانی با لاگ امن (Zero-IP)",
+  "reportIssueSubtitle": "ارسال پیام به پشتیبانی با لاگ پاک‌سازی‌شده و بدون ثبت IP",
   "reportIssueCategoryLabel": "دسته‌بندی مشکل",
   "reportIssueMessageLabel": "شرح مشکل",
   "reportIssueMessageHint": "توضیح دهید چه اتفاقی افتاد (۱۰ تا ۱۰۰۰ کاراکتر)",

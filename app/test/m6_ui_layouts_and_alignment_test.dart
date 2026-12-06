@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:azadi_vpn/app.dart';
@@ -6,6 +7,8 @@ import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/brand_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_service.dart';
+import 'package:azadi_vpn/core/remote_config/update_service.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
@@ -19,6 +22,7 @@ import 'package:azadi_vpn/platform/windows/windows_apps_scanner.dart';
 import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_about_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_logs_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_tray_popover.dart';
@@ -39,6 +43,7 @@ import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1265,7 +1270,270 @@ void main() {
         expect(find.text('ذخیره تغییرات'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'DesktopAboutScreen live Check for Updates & Copy Diagnostics transitions, locks duplicate clicks, and runs Windows update',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRemote = _FakeAboutRemoteConfigController();
+        final fakeUpdater = _FakeAboutUpdateService();
+        String? clipboardWritten;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboardWritten = (call.arguments as Map?)?['text']?.toString();
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              remoteConfigProvider.overrideWith(() => fakeRemote),
+              updateServiceProvider.overrideWithValue(fakeUpdater),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: DesktopAboutScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        // Verify Stitch uppercase section headings & no capsule 999 / Material buttons
+        expect(find.text('BUILD & ENVIRONMENT'), findsOneWidget);
+        expect(find.text('PRIVACY & SECURITY'), findsOneWidget);
+        expect(find.text('COMMUNITY & RESOURCES'), findsOneWidget);
+        expect(find.text('OPEN-SOURCE ACKNOWLEDGMENTS'), findsOneWidget);
+        expect(find.byType(FilledButton), findsNothing);
+        expect(find.byType(OutlinedButton), findsNothing);
+        expect(find.byType(Icon), findsNothing);
+
+        // Header button geometry: 40px height, 12px radius
+        final checkBtnFinder = find.ancestor(
+          of: find.text('Check for Updates'),
+          matching: find.byType(AnimatedContainer),
+        );
+        expect(tester.getSize(checkBtnFinder.first).height, 40);
+        final checkDeco = tester
+            .widget<AnimatedContainer>(checkBtnFinder.first)
+            .decoration! as BoxDecoration;
+        expect(checkDeco.borderRadius, BorderRadius.circular(12));
+
+        // 1. Tap Copy Diagnostics -> clipboard + 2s Copied! state -> reverts
+        await tester.tap(find.text('Copy Diagnostics'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(clipboardWritten, contains('Azadi VPN v1.0.0'));
+        expect(find.text('Copied!'), findsOneWidget);
+        expect(find.text('Copy Diagnostics'), findsNothing);
+
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Copy Diagnostics'), findsOneWidget);
+        expect(find.text('Copied!'), findsNothing);
+
+        // 2. Tap Check for Updates -> immediately Checking... + 14px spinner & click lock
+        final firstCompleter = Completer<bool>();
+        fakeRemote.nextRefreshCompleter = firstCompleter;
+        await tester.tap(find.text('Check for Updates'));
+        await tester.pump();
+        expect(find.text('Checking...'), findsNWidgets(2));
+        final checkingBtnContainer = find
+            .ancestor(
+              of: find.text('Checking...').last,
+              matching: find.byType(AnimatedContainer),
+            )
+            .first;
+        final checkingSpinnerBox = tester.widget<SizedBox>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: checkingBtnContainer,
+                  matching: find.byType(CircularProgressIndicator),
+                ),
+                matching: find.byType(SizedBox),
+              )
+              .first,
+        );
+        expect(checkingSpinnerBox.width, 14);
+        expect(checkingSpinnerBox.height, 14);
+        expect(fakeRemote.refreshCalls, 1);
+
+        // Clicking again while Checking... must remain locked
+        await tester.tap(find.text('Checking...').last, warnIfMissed: false);
+        await tester.pump();
+        expect(fakeRemote.refreshCalls, 1);
+
+        // Complete as up-to-date -> inline Up to date button + pill feedback, reverts after 2.5s
+        firstCompleter.complete(true);
+        await tester.pump();
+        expect(find.text('Up to date'), findsNWidgets(2));
+        await tester.pump(const Duration(milliseconds: 2600));
+        expect(find.text('Check for Updates'), findsOneWidget);
+        expect(find.text('Up to date'), findsOneWidget);
+
+        // 3. Network error -> Offline • Retry on pill and button
+        final failCompleter = Completer<bool>();
+        fakeRemote.nextRefreshCompleter = failCompleter;
+        await tester.tap(find.text('Check for Updates'));
+        await tester.pump();
+        failCompleter.complete(false);
+        await tester.pump();
+        expect(find.text('Offline • Retry'), findsNWidgets(2));
+
+        // 4. Retry finds new version 1.2.0 -> Update to v1.2.0 + clicking triggers Windows updater
+        final updateCompleter = Completer<bool>();
+        fakeRemote.nextRefreshCompleter = updateCompleter;
+        fakeRemote.payloadOnNextSuccess = const RemoteConfigPayload(
+          appVersion: RemoteAppVersionConfig(
+            windows: RemotePlatformVersionInfo(latestVersion: '1.2.0'),
+          ),
+        );
+        await tester.tap(find.text('Offline • Retry').last);
+        await tester.pump();
+        updateCompleter.complete(true);
+        await tester.pump();
+        expect(find.text('Update to v1.2.0'), findsOneWidget);
+        expect(find.text('Update v1.2.0'), findsOneWidget);
+
+        await tester.tap(find.text('Update to v1.2.0'));
+        await tester.pump();
+        expect(fakeUpdater.launchedVersion, '1.2.0');
+      },
+    );
+
+    testWidgets(
+      'Persian Light DesktopAboutScreen uses Stitch branding/version, clean BiDi subtitle, and localized live states',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRemote = _FakeAboutRemoteConfigController();
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              remoteConfigProvider.overrideWith(() => fakeRemote),
+              updateServiceProvider
+                  .overrideWithValue(_FakeAboutUpdateService()),
+            ],
+            child: MaterialApp(
+              locale: const Locale('fa'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.light,
+                locale: const Locale('fa'),
+              ),
+              home: const Scaffold(body: DesktopAboutScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(find.text('آزادی وی‌پی‌ان'), findsOneWidget);
+        expect(find.text('نسخه ۱.۰.۰'), findsOneWidget);
+        expect(find.text('۱.۰.۰'), findsOneWidget);
+        expect(find.text('به‌روز است'), findsOneWidget);
+        expect(find.text('حمایت از آزادی وی‌پی‌ان'), findsOneWidget);
+        expect(
+          find.text('ارسال پیام به پشتیبانی با لاگ پاک‌سازی‌شده و بدون ثبت IP'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('(Zero-IP)'), findsNothing);
+        expect(find.textContaining('(Donate)'), findsNothing);
+        expect(find.byType(Icon), findsNothing);
+
+        await tester.tap(find.text('کپی اطلاعات عیب‌یابی'));
+        await tester.pump();
+        expect(find.text('کپی شد'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('کپی اطلاعات عیب‌یابی'), findsOneWidget);
+
+        final completer = Completer<bool>();
+        fakeRemote.nextRefreshCompleter = completer;
+        await tester.tap(find.text('بررسی بروزرسانی'));
+        await tester.pump();
+        expect(find.text('در حال بررسی...'), findsNWidgets(2));
+        completer.complete(false);
+        await tester.pump();
+        expect(find.text('خطا • تلاش مجدد'), findsNWidgets(2));
+      },
+    );
   });
+}
+
+class _FakeAboutRemoteConfigController extends RemoteConfigController {
+  Completer<bool>? nextRefreshCompleter;
+  RemoteConfigPayload? payloadOnNextSuccess;
+  int refreshCalls = 0;
+
+  @override
+  RemoteConfigState build() =>
+      RemoteConfigState(config: RemoteConfigPayload.defaults());
+
+  @override
+  Future<bool> refresh() async {
+    refreshCalls++;
+    final completer = nextRefreshCompleter;
+    final ok = completer != null ? await completer.future : true;
+    if (ok && payloadOnNextSuccess != null) {
+      state = state.copyWith(config: payloadOnNextSuccess);
+    }
+    return ok;
+  }
+}
+
+class _FakeAboutUpdateService extends UpdateService {
+  String? launchedVersion;
+
+  @override
+  Future<WindowsUpdateExecutionResult> downloadVerifyAndRunWindowsUpdate({
+    required RemotePlatformVersionInfo windowsInfo,
+    void Function(double progress)? onProgress,
+  }) async {
+    launchedVersion = windowsInfo.latestVersion;
+    return const WindowsUpdateExecutionResult(ok: true);
+  }
 }
 
 class _FakeWindowsAppsScanner extends WindowsAppsScanner {
