@@ -137,24 +137,31 @@ class _AzadiServersSearchFieldState extends State<AzadiServersSearchField> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: TextField(
-                  controller: widget.controller,
-                  focusNode: _focusNode,
-                  onChanged: widget.onChanged,
-                  textAlignVertical: TextAlignVertical.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: palette.textMain,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    hintText: widget.hintText,
-                    hintStyle: TextStyle(
-                      fontSize: 13,
-                      color: palette.textMuted,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    child: TextField(
+                      controller: widget.controller,
+                      focusNode: _focusNode,
+                      onChanged: widget.onChanged,
+                      maxLines: 1,
+                      textAlignVertical: TextAlignVertical.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.25,
+                        color: palette.textMain,
+                      ),
+                      decoration: InputDecoration.collapsed(
+                        hintText: widget.hintText,
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          height: 1.25,
+                          color: palette.textMuted,
+                        ),
+                      ),
                     ),
                   ),
                 ),

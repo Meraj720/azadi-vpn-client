@@ -460,6 +460,24 @@ void main() {
       expect(pingRect.height, 40.0);
       expect(searchRect.top, pingRect.top);
       expect(searchRect.bottom, pingRect.bottom);
+      final searchIconRect = tester.getRect(
+        find.descendant(
+          of: find.byType(AzadiServersSearchField),
+          matching: find.byWidgetPredicate(
+            (w) => w is AzadiIcon && w.iconId == AzadiIconId.search,
+          ),
+        ),
+      );
+      final searchHintRect = tester.getRect(
+        find.descendant(
+          of: find.byType(AzadiServersSearchField),
+          matching: find.text('Search country or city...'),
+        ),
+      );
+      expect(
+        (searchHintRect.center.dy - searchIconRect.center.dy).abs(),
+        lessThanOrEqualTo(1.5),
+      );
       expect(find.text('Smart Connect'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.text('Turbo'), findsOneWidget);
