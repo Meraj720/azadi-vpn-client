@@ -15,11 +15,13 @@ class WindowsInstalledApp {
     required this.exeName,
     required this.displayName,
     this.isRunning = false,
+    this.isBackgroundService = false,
   });
 
   final String exeName;
   final String displayName;
   final bool isRunning;
+  final bool isBackgroundService;
 }
 
 /// Scans live running user processes and common Windows app folders without
@@ -28,7 +30,16 @@ class WindowsInstalledApp {
 class WindowsAppsScanner {
   const WindowsAppsScanner();
 
-  static const Set<String> _ignoredSystemImages = <String>{
+  /// Azadi VPN's own binaries must always stay exempt from user rule toggles.
+  static const Set<String> _protectedCoreImages = <String>{
+    'aether.exe',
+    'azadivpnservice.exe',
+    'sing-box.exe',
+    'azadi_vpn.exe',
+    'azadi-vpn.exe',
+  };
+
+  static const Set<String> _knownBackgroundImages = <String>{
     'svchost.exe',
     'csrss.exe',
     'dwm.exe',
@@ -62,10 +73,16 @@ class WindowsAppsScanner {
     'systemsettings.exe',
     'widgetservice.exe',
     'widgets.exe',
-    'aether.exe',
-    'azadivpnservice.exe',
-    'sing-box.exe',
-    'azadi_vpn.exe',
+    'adskflex.exe',
+    'lmgrd.exe',
+    'wmiprvse.exe',
+    'aggregatorhost.exe',
+    'smartscreen.exe',
+    'msdtc.exe',
+    'msiexec.exe',
+    'trustedinstaller.exe',
+    'tiworker.exe',
+    'wslservice.exe',
   };
 
   static const Map<String, String> _knownFriendlyNames = <String, String>{
@@ -91,7 +108,54 @@ class WindowsAppsScanner {
     'outlook.exe': 'Microsoft Outlook',
     'winscp.exe': 'WinSCP',
     'filezilla.exe': 'FileZilla',
+    'explorer.exe': 'Windows Explorer',
   };
+
+  /// Classifies OS daemons, `*Service*`, `*Updater*`, `*Helper*`, `svchost`,
+  /// `conhost`, `RuntimeBroker`, `dllhost`, `SearchHost`, `adskflex`, and
+  /// windowless system processes as background services.
+  @visibleForTesting
+  static bool classifyBackgroundService(
+    String exeName, {
+    String? sessionName,
+    String? windowTitle,
+  }) {
+    final lower = exeName.trim().toLowerCase();
+    if (lower.isEmpty) return false;
+    if (_knownBackgroundImages.contains(lower)) {
+      return true;
+    }
+
+    final stem = lower.endsWith('.exe')
+        ? lower.substring(0, lower.length - 4)
+        : lower;
+    if (stem.contains('service') ||
+        stem.contains('updater') ||
+        stem.contains('helper') ||
+        stem.contains('broker') ||
+        stem.contains('crashpad') ||
+        stem.contains('daemon') ||
+        stem.contains('telemetry') ||
+        stem.contains('adskflex') ||
+        stem.endsWith('svc') ||
+        stem.endsWith('host')) {
+      return true;
+    }
+
+    if (_knownFriendlyNames.containsKey(lower)) {
+      return false;
+    }
+
+    final session = sessionName?.trim().toLowerCase();
+    if (session == 'services') {
+      return true;
+    }
+    final title = windowTitle?.trim();
+    if (title == 'N/A' || title == 'n/a') {
+      return true;
+    }
+    return false;
+  }
 
   Future<List<WindowsInstalledApp>> scanInstalledAndRunningApps() async {
     if (kIsWeb || !Platform.isWindows) {
@@ -113,24 +177,38 @@ class WindowsAppsScanner {
   }
 
   static List<WindowsInstalledApp> _scanSync() {
-    final running = <String, String>{};
+    final running = <String, ({String clean, bool isService})>{};
     try {
       final res = Process.runSync(
         'tasklist',
-        const <String>['/FO', 'CSV', '/NH'],
+        const <String>['/V', '/FO', 'CSV', '/NH'],
         runInShell: false,
       );
       if (res.exitCode == 0) {
         final lines = (res.stdout as String? ?? '').split(RegExp(r'\r?\n'));
         for (final line in lines) {
-          final match = RegExp(r'^"([^"]+)"').firstMatch(line.trim());
-          if (match == null) continue;
-          final rawName = match.group(1) ?? '';
+          final fields = _parseCsvRow(line.trim());
+          if (fields.isEmpty) continue;
+          final rawName = fields[0];
           final clean = VpnOptionValidators.normalizeProcessName(rawName);
           if (clean == null) continue;
           final lower = clean.toLowerCase();
-          if (_ignoredSystemImages.contains(lower)) continue;
-          running.putIfAbsent(lower, () => clean);
+          if (_protectedCoreImages.contains(lower)) continue;
+
+          final sessionName = fields.length > 2 ? fields[2] : null;
+          final windowTitle = fields.length > 8 ? fields[8] : null;
+          final isService = classifyBackgroundService(
+            clean,
+            sessionName: sessionName,
+            windowTitle: windowTitle,
+          );
+          final existing = running[lower];
+          if (existing == null) {
+            running[lower] = (clean: clean, isService: isService);
+          } else if (existing.isService && !isService) {
+            // Prefer interactive user app classification if any instance owns a window.
+            running[lower] = (clean: clean, isService: false);
+          }
         }
       }
     } on Object {
@@ -156,17 +234,18 @@ class WindowsAppsScanner {
         depth: 0,
         maxDepth: 2,
         outByLower: installed,
-        maxItems: 140,
+        maxItems: 180,
       );
-      if (installed.length >= 140) break;
+      if (installed.length >= 180) break;
     }
 
     final merged = <String, WindowsInstalledApp>{};
     for (final entry in running.entries) {
       merged[entry.key] = WindowsInstalledApp(
-        exeName: entry.value,
-        displayName: _friendlyNameFor(entry.value),
+        exeName: entry.value.clean,
+        displayName: _friendlyNameFor(entry.value.clean),
         isRunning: true,
+        isBackgroundService: entry.value.isService,
       );
     }
     for (final entry in installed.entries) {
@@ -176,18 +255,47 @@ class WindowsAppsScanner {
           exeName: entry.value,
           displayName: _friendlyNameFor(entry.value),
           isRunning: false,
+          isBackgroundService: classifyBackgroundService(entry.value),
         ),
       );
     }
 
     final list = merged.values.toList(growable: false);
     list.sort((a, b) {
+      if (a.isBackgroundService != b.isBackgroundService) {
+        return a.isBackgroundService ? 1 : -1;
+      }
       if (a.isRunning != b.isRunning) {
         return a.isRunning ? -1 : 1;
       }
       return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
     });
     return list;
+  }
+
+  static List<String> _parseCsvRow(String line) {
+    if (line.isEmpty) return const <String>[];
+    final result = <String>[];
+    final current = StringBuffer();
+    var inQuotes = false;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == '"') {
+        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+          current.write('"');
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch == ',' && !inQuotes) {
+        result.add(current.toString());
+        current.clear();
+      } else {
+        current.write(ch);
+      }
+    }
+    result.add(current.toString());
+    return result;
   }
 
   static void _scanDirectoryForExes(
@@ -208,12 +316,9 @@ class WindowsAppsScanner {
               sep >= 0 ? entity.path.substring(sep + 1) : entity.path;
           final lower = fileName.toLowerCase();
           if (!lower.endsWith('.exe')) continue;
-          if (_ignoredSystemImages.contains(lower) ||
+          if (_protectedCoreImages.contains(lower) ||
               lower.contains('unins') ||
-              lower.contains('setup') ||
-              lower.contains('update') ||
-              lower.contains('crashpad') ||
-              lower.contains('helper')) {
+              lower.contains('setup')) {
             continue;
           }
           final clean = VpnOptionValidators.normalizeProcessName(fileName);

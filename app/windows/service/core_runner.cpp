@@ -500,6 +500,7 @@ SplitTunnelingConfig ParseSplitTunnelingConfig(const JsonValue& req) {
   if (!cfg.enabled) return cfg;
 
   cfg.only_mode = (req.GetString("splitTunnelingMode") == "only");
+  cfg.exclude_lan = req.GetBool("splitTunnelingExcludeLan", true);
 
   if (const JsonValue* apps = req.Get("splitTunnelingApps");
       apps != nullptr && apps->type == JsonValue::Type::kArray) {
@@ -1827,11 +1828,13 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
     rules.array_value.push_back(ipv6_rule);
   }
 
-  JsonValue lan_rule;
-  lan_rule.type = JsonValue::Type::kObject;
-  lan_rule.object_value["ip_is_private"] = {JsonValue::Type::kBool, true};
-  lan_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
-  rules.array_value.push_back(lan_rule);
+  if (!split_cfg.enabled || split_cfg.exclude_lan) {
+    JsonValue lan_rule;
+    lan_rule.type = JsonValue::Type::kObject;
+    lan_rule.object_value["ip_is_private"] = {JsonValue::Type::kBool, true};
+    lan_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
+    rules.array_value.push_back(lan_rule);
+  }
 
   if (split_only) {
     if (!split_cfg.apps.empty()) {

@@ -115,6 +115,7 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
       splitTunnelingMode: settings.splitTunnelingMode,
       splitTunnelingDomains: settings.splitTunnelingDomains,
       splitTunnelingIps: settings.splitTunnelingIps,
+      splitTunnelingExcludeLan: settings.splitTunnelingExcludeLan,
       onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
       startTransport: ({
         required engine,

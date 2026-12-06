@@ -279,6 +279,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     required List<String> apps,
     required List<String> domains,
     required List<String> ips,
+    bool excludeLan = true,
   }) async {
     final normalizedMode =
         VpnOptionValidators.normalizeSplitTunnelingMode(mode);
@@ -291,6 +292,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       splitTunnelingApps: sanitizedApps,
       splitTunnelingDomains: sanitizedDomains,
       splitTunnelingIps: sanitizedIps,
+      splitTunnelingExcludeLan: excludeLan,
     );
     final repo = ref.read(settingsRepositoryProvider);
     await repo.saveSplitTunnelingEnabled(enabled);
@@ -298,6 +300,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await repo.saveSplitTunnelingApps(sanitizedApps);
     await repo.saveSplitTunnelingDomains(sanitizedDomains);
     await repo.saveSplitTunnelingIps(sanitizedIps);
+    await repo.saveSplitTunnelingExcludeLan(excludeLan);
   }
 }
 

@@ -1505,7 +1505,7 @@ abstract class AppLocalizations {
   /// No description provided for @splitTunnelingSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Choose which apps, domains, or IPs use or bypass VPN'**
+  /// **'Choose which apps, domains, or IPs bypass or use the VPN'**
   String get splitTunnelingSubtitle;
 
   /// No description provided for @splitTunnelingOff.
@@ -1520,17 +1520,53 @@ abstract class AppLocalizations {
   /// **'Enable Split Tunneling'**
   String get splitTunnelingEnableLabel;
 
+  /// No description provided for @splitTunnelingStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get splitTunnelingStatusActive;
+
+  /// No description provided for @splitTunnelingStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get splitTunnelingStatusPaused;
+
+  /// No description provided for @splitTunnelingHintActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules below apply immediately while connected.'**
+  String get splitTunnelingHintActive;
+
+  /// No description provided for @splitTunnelingHintPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Split Tunneling to activate these rules.'**
+  String get splitTunnelingHintPaused;
+
   /// No description provided for @splitTunnelingModeBypass.
   ///
   /// In en, this message translates to:
   /// **'Bypass Selected'**
   String get splitTunnelingModeBypass;
 
+  /// No description provided for @splitTunnelingModeBypassDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect directly without VPN'**
+  String get splitTunnelingModeBypassDesc;
+
   /// No description provided for @splitTunnelingModeOnly.
   ///
   /// In en, this message translates to:
   /// **'Only Selected'**
   String get splitTunnelingModeOnly;
+
+  /// No description provided for @splitTunnelingModeOnlyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Only selected items use VPN'**
+  String get splitTunnelingModeOnlyDesc;
 
   /// No description provided for @splitTunnelingProxyNote.
   ///
@@ -1550,10 +1586,16 @@ abstract class AppLocalizations {
   /// **'Domains & IPs'**
   String get splitTunnelingTabDomainsIps;
 
+  /// No description provided for @splitTunnelingClearSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selected'**
+  String get splitTunnelingClearSelected;
+
   /// No description provided for @splitTunnelingSearchAppsHint.
   ///
   /// In en, this message translates to:
-  /// **'Search apps or .exe...'**
+  /// **'Search installed or running apps...'**
   String get splitTunnelingSearchAppsHint;
 
   /// No description provided for @splitTunnelingAddExeButton.
@@ -1580,11 +1622,41 @@ abstract class AppLocalizations {
   /// **'Enter a valid executable ending in .exe (without path or quotes).'**
   String get splitTunnelingInvalidExe;
 
+  /// No description provided for @splitTunnelingShowServicesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Show background services ({count})'**
+  String splitTunnelingShowServicesCount(int count);
+
+  /// No description provided for @splitTunnelingPinnedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected apps stay pinned at top'**
+  String get splitTunnelingPinnedNote;
+
+  /// No description provided for @splitTunnelingBadgeCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get splitTunnelingBadgeCustom;
+
+  /// No description provided for @splitTunnelingBadgeService.
+  ///
+  /// In en, this message translates to:
+  /// **'Service'**
+  String get splitTunnelingBadgeService;
+
   /// No description provided for @splitTunnelingRunningBadge.
   ///
   /// In en, this message translates to:
   /// **'Running'**
   String get splitTunnelingRunningBadge;
+
+  /// No description provided for @splitTunnelingInstalledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get splitTunnelingInstalledBadge;
 
   /// No description provided for @splitTunnelingNoAppsFound.
   ///
@@ -1592,16 +1664,22 @@ abstract class AppLocalizations {
   /// **'No matching apps found. Use Add .exe to enter a filename.'**
   String get splitTunnelingNoAppsFound;
 
+  /// No description provided for @splitTunnelingExcludeLanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude Local Network (LAN)'**
+  String get splitTunnelingExcludeLanTitle;
+
   /// No description provided for @splitTunnelingDomainIpHint.
   ///
   /// In en, this message translates to:
-  /// **'Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)'**
+  /// **'e.g. *.local, 192.168.1.0/24, example.com'**
   String get splitTunnelingDomainIpHint;
 
   /// No description provided for @splitTunnelingAddRuleButton.
   ///
   /// In en, this message translates to:
-  /// **'Add'**
+  /// **'Add Rule'**
   String get splitTunnelingAddRuleButton;
 
   /// No description provided for @splitTunnelingInvalidDomainOrIp.
@@ -1613,25 +1691,49 @@ abstract class AppLocalizations {
   /// No description provided for @splitTunnelingNoDomainIpRules.
   ///
   /// In en, this message translates to:
-  /// **'No domains or IP rules added yet.'**
+  /// **'No domain or IP rules added yet.'**
   String get splitTunnelingNoDomainIpRules;
 
   /// No description provided for @splitTunnelingRuleTypeDomain.
   ///
   /// In en, this message translates to:
-  /// **'DOMAIN'**
+  /// **'Domain'**
   String get splitTunnelingRuleTypeDomain;
 
   /// No description provided for @splitTunnelingRuleTypeIp.
   ///
   /// In en, this message translates to:
-  /// **'IP'**
+  /// **'IP / CIDR'**
   String get splitTunnelingRuleTypeIp;
+
+  /// No description provided for @splitTunnelingFooterPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused • Rules will not apply until enabled'**
+  String get splitTunnelingFooterPaused;
+
+  /// No description provided for @splitTunnelingFooterModeBypass.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypass mode'**
+  String get splitTunnelingFooterModeBypass;
+
+  /// No description provided for @splitTunnelingFooterModeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only-selected mode'**
+  String get splitTunnelingFooterModeOnly;
+
+  /// No description provided for @splitTunnelingFooterSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{mode} • {apps} apps, {rules} rules'**
+  String splitTunnelingFooterSummary(String mode, int apps, int rules);
 
   /// No description provided for @splitTunnelingSaveButton.
   ///
   /// In en, this message translates to:
-  /// **'Save'**
+  /// **'Save Changes'**
   String get splitTunnelingSaveButton;
 
   /// No description provided for @splitTunnelingCancelButton.

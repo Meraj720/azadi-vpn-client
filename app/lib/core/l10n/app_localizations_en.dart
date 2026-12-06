@@ -767,7 +767,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get splitTunnelingSubtitle =>
-      'Choose which apps, domains, or IPs use or bypass VPN';
+      'Choose which apps, domains, or IPs bypass or use the VPN';
 
   @override
   String get splitTunnelingOff => 'Off';
@@ -776,10 +776,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get splitTunnelingEnableLabel => 'Enable Split Tunneling';
 
   @override
+  String get splitTunnelingStatusActive => 'Active';
+
+  @override
+  String get splitTunnelingStatusPaused => 'Paused';
+
+  @override
+  String get splitTunnelingHintActive =>
+      'Rules below apply immediately while connected.';
+
+  @override
+  String get splitTunnelingHintPaused =>
+      'Enable Split Tunneling to activate these rules.';
+
+  @override
   String get splitTunnelingModeBypass => 'Bypass Selected';
 
   @override
+  String get splitTunnelingModeBypassDesc => 'Connect directly without VPN';
+
+  @override
   String get splitTunnelingModeOnly => 'Only Selected';
+
+  @override
+  String get splitTunnelingModeOnlyDesc => 'Only selected items use VPN';
 
   @override
   String get splitTunnelingProxyNote =>
@@ -792,7 +812,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get splitTunnelingTabDomainsIps => 'Domains & IPs';
 
   @override
-  String get splitTunnelingSearchAppsHint => 'Search apps or .exe...';
+  String get splitTunnelingClearSelected => 'Clear selected';
+
+  @override
+  String get splitTunnelingSearchAppsHint =>
+      'Search installed or running apps...';
 
   @override
   String get splitTunnelingAddExeButton => 'Add .exe';
@@ -808,18 +832,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter a valid executable ending in .exe (without path or quotes).';
 
   @override
+  String splitTunnelingShowServicesCount(int count) {
+    return 'Show background services ($count)';
+  }
+
+  @override
+  String get splitTunnelingPinnedNote => 'Selected apps stay pinned at top';
+
+  @override
+  String get splitTunnelingBadgeCustom => 'Custom';
+
+  @override
+  String get splitTunnelingBadgeService => 'Service';
+
+  @override
   String get splitTunnelingRunningBadge => 'Running';
+
+  @override
+  String get splitTunnelingInstalledBadge => 'Installed';
 
   @override
   String get splitTunnelingNoAppsFound =>
       'No matching apps found. Use Add .exe to enter a filename.';
 
   @override
-  String get splitTunnelingDomainIpHint =>
-      'Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)';
+  String get splitTunnelingExcludeLanTitle => 'Exclude Local Network (LAN)';
 
   @override
-  String get splitTunnelingAddRuleButton => 'Add';
+  String get splitTunnelingDomainIpHint =>
+      'e.g. *.local, 192.168.1.0/24, example.com';
+
+  @override
+  String get splitTunnelingAddRuleButton => 'Add Rule';
 
   @override
   String get splitTunnelingInvalidDomainOrIp =>
@@ -827,16 +871,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get splitTunnelingNoDomainIpRules =>
-      'No domains or IP rules added yet.';
+      'No domain or IP rules added yet.';
 
   @override
-  String get splitTunnelingRuleTypeDomain => 'DOMAIN';
+  String get splitTunnelingRuleTypeDomain => 'Domain';
 
   @override
-  String get splitTunnelingRuleTypeIp => 'IP';
+  String get splitTunnelingRuleTypeIp => 'IP / CIDR';
 
   @override
-  String get splitTunnelingSaveButton => 'Save';
+  String get splitTunnelingFooterPaused =>
+      'Paused • Rules will not apply until enabled';
+
+  @override
+  String get splitTunnelingFooterModeBypass => 'Bypass mode';
+
+  @override
+  String get splitTunnelingFooterModeOnly => 'Only-selected mode';
+
+  @override
+  String splitTunnelingFooterSummary(String mode, int apps, int rules) {
+    return '$mode • $apps apps, $rules rules';
+  }
+
+  @override
+  String get splitTunnelingSaveButton => 'Save Changes';
 
   @override
   String get splitTunnelingCancelButton => 'Cancel';

@@ -254,6 +254,7 @@ class CoreOrchestrator {
     List<String> splitTunnelingApps = const <String>[],
     List<String> splitTunnelingDomains = const <String>[],
     List<String> splitTunnelingIps = const <String>[],
+    bool splitTunnelingExcludeLan = true,
   }) async {
     _cancelled = false;
 
@@ -337,6 +338,7 @@ class CoreOrchestrator {
               splitTunnelingApps: splitTunnelingApps,
               splitTunnelingDomains: splitTunnelingDomains,
               splitTunnelingIps: splitTunnelingIps,
+              splitTunnelingExcludeLan: splitTunnelingExcludeLan,
             ),
           );
           try {
@@ -388,6 +390,7 @@ class CoreOrchestrator {
           splitTunnelingApps: splitTunnelingApps,
           splitTunnelingDomains: splitTunnelingDomains,
           splitTunnelingIps: splitTunnelingIps,
+          splitTunnelingExcludeLan: splitTunnelingExcludeLan,
         ),
       );
 

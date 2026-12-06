@@ -272,29 +272,66 @@
   "reportIssueSubmitButton": "ارسال گزارش",
   "reportIssueSending": "در حال ارسال...",
   "reportIssueSuccessMessage": "ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد.",
-  "splitTunnelingTitle": "تفکیک ترافیک (Split Tunneling)",
-  "splitTunnelingSubtitle": "انتخاب برنامه‌ها، دامنه‌ها یا IPها برای عبور یا دور زدن VPN",
+  "splitTunnelingTitle": "تونل تقسیم‌شده (Split Tunneling)",
+  "splitTunnelingSubtitle": "انتخاب کنید کدام برنامه‌ها، دامنه‌ها یا آی‌پی‌ها بدون VPN یا با VPN متصل شوند",
   "splitTunnelingOff": "خاموش",
-  "splitTunnelingEnableLabel": "فعال‌سازی تفکیک ترافیک",
-  "splitTunnelingModeBypass": "عبور مستقیم انتخابی‌ها",
-  "splitTunnelingModeOnly": "فقط انتخابی‌ها از VPN",
+  "splitTunnelingEnableLabel": "فعال‌سازی تونل تقسیم‌شده",
+  "splitTunnelingStatusActive": "فعال",
+  "splitTunnelingStatusPaused": "متوقف",
+  "splitTunnelingHintActive": "قوانین زیر بلافاصله هنگام اتصال اعمال می‌شوند.",
+  "splitTunnelingHintPaused": "برای فعال‌سازی این قوانین، تونل تقسیم‌شده را روشن کنید.",
+  "splitTunnelingModeBypass": "دور زدن انتخاب‌شده‌ها",
+  "splitTunnelingModeBypassDesc": "اتصال مستقیم بدون VPN",
+  "splitTunnelingModeOnly": "فقط انتخاب‌شده‌ها",
+  "splitTunnelingModeOnlyDesc": "فقط موارد انتخابی از VPN عبور کنند",
   "splitTunnelingProxyNote": "تفکیک برنامه‌ها (Per-App) مخصوص حالت TUN است. قوانین دامنه و IP در همه حالت‌ها کار می‌کنند.",
   "splitTunnelingTabApps": "برنامه‌ها",
-  "splitTunnelingTabDomainsIps": "دامنه‌ها و IPها",
-  "splitTunnelingSearchAppsHint": "جستجوی برنامه یا فایل .exe...",
-  "splitTunnelingAddExeButton": "افزودن .exe",
+  "splitTunnelingTabDomainsIps": "دامنه‌ها و آی‌پی‌ها",
+  "splitTunnelingClearSelected": "پاک کردن انتخاب‌ها",
+  "splitTunnelingSearchAppsHint": "جستجوی برنامه‌های نصب‌شده یا در حال اجرا...",
+  "splitTunnelingAddExeButton": "افزودن فایل",
   "splitTunnelingBrowseExeButton": "انتخاب فایل...",
   "splitTunnelingEnterExeHint": "مثلاً chrome.exe",
   "splitTunnelingInvalidExe": "یک نام فایل معتبر با پسوند .exe (بدون مسیر و فاصله) وارد کنید.",
+  "splitTunnelingShowServicesCount": "نمایش سرویس‌های پس‌زمینه ({count})",
+  "@splitTunnelingShowServicesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingPinnedNote": "برنامه‌های انتخاب‌شده در بالا ثابت می‌مانند",
+  "splitTunnelingBadgeCustom": "دستی",
+  "splitTunnelingBadgeService": "سرویس",
   "splitTunnelingRunningBadge": "در حال اجرا",
-  "splitTunnelingNoAppsFound": "برنامه‌ای یافت نشد. از افزودن .exe برای وارد کردن دستی استفاده کنید.",
-  "splitTunnelingDomainIpHint": "دامنه (.ir، example.com) یا IPv4 / CIDR (10.0.0.0/8)",
-  "splitTunnelingAddRuleButton": "افزودن",
+  "splitTunnelingInstalledBadge": "نصب‌شده",
+  "splitTunnelingNoAppsFound": "برنامه‌ای مطابق جستجو پیدا نشد. از افزودن فایل برای وارد کردن دستی استفاده کنید.",
+  "splitTunnelingExcludeLanTitle": "استثنا کردن شبکه محلی (LAN)",
+  "splitTunnelingDomainIpHint": "مثلاً *.local، 192.168.1.0/24 یا example.com",
+  "splitTunnelingAddRuleButton": "افزودن قانون",
   "splitTunnelingInvalidDomainOrIp": "یک دامنه معتبر (example.com / .ir) یا IPv4 / CIDR وارد کنید.",
-  "splitTunnelingNoDomainIpRules": "هنوز دامنه یا آدرس IP اضافه نشده است.",
+  "splitTunnelingNoDomainIpRules": "هنوز قانون دامنه یا آی‌پی اضافه نشده است.",
   "splitTunnelingRuleTypeDomain": "دامنه",
-  "splitTunnelingRuleTypeIp": "IP",
-  "splitTunnelingSaveButton": "ذخیره",
+  "splitTunnelingRuleTypeIp": "آی‌پی / CIDR",
+  "splitTunnelingFooterPaused": "متوقف • قوانین تا زمان فعال‌سازی اعمال نمی‌شوند",
+  "splitTunnelingFooterModeBypass": "حالت دور زدن",
+  "splitTunnelingFooterModeOnly": "حالت فقط انتخاب‌شده‌ها",
+  "splitTunnelingFooterSummary": "{mode} • {apps} برنامه، {rules} قانون",
+  "@splitTunnelingFooterSummary": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "apps": {
+        "type": "int"
+      },
+      "rules": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingSaveButton": "ذخیره تغییرات",
   "splitTunnelingCancelButton": "انصراف",
   "splitTunnelingCountApps": "{count} برنامه",
   "@splitTunnelingCountApps": {

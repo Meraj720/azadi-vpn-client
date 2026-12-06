@@ -18,6 +18,7 @@ struct StderrRingBuffer;
 struct SplitTunnelingConfig {
   bool enabled = false;
   bool only_mode = false;
+  bool exclude_lan = true;
   std::vector<std::string> apps;
   std::vector<std::string> domains;
   std::vector<std::string> ips;

@@ -16,6 +16,7 @@ import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/platform/windows/windows_apps_scanner.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
@@ -372,6 +373,110 @@ void main() {
             r['outbound'] == 'proxy' &&
             (r['ip_cidr'] as List?)?.contains('192.168.1.50/32') == true),
         isTrue,
+      );
+    });
+
+    test('toggles ip_is_private rule when splitTunnelingExcludeLan is false',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+      expect(repo.load().splitTunnelingExcludeLan, isTrue);
+
+      await repo.saveSplitTunnelingExcludeLan(false);
+      final loaded = repo.load();
+      expect(loaded.splitTunnelingExcludeLan, isFalse);
+
+      final bypassMap = SingBoxConfigBuilder.buildMap(
+        SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: false,
+          geoipIrRulePath: '',
+          geositeIrRulePath: '',
+          splitTunnelingEnabled: true,
+          splitTunnelingMode: 'bypass',
+          splitTunnelingExcludeLan: loaded.splitTunnelingExcludeLan,
+        ),
+      );
+      final bypassRules =
+          ((bypassMap['route'] as Map<String, Object?>)['rules'] as List)
+              .cast<Map<String, Object?>>();
+      expect(bypassRules.any((r) => r['ip_is_private'] == true), isFalse);
+
+      final onlyMap = SingBoxConfigBuilder.buildMap(
+        SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: false,
+          geoipIrRulePath: '',
+          geositeIrRulePath: '',
+          splitTunnelingEnabled: true,
+          splitTunnelingMode: 'only',
+          splitTunnelingIps: const ['192.168.1.50'],
+          splitTunnelingExcludeLan: false,
+        ),
+      );
+      final onlyRules =
+          ((onlyMap['route'] as Map<String, Object?>)['rules'] as List)
+              .cast<Map<String, Object?>>();
+      expect(onlyRules.any((r) => r['ip_is_private'] == true), isFalse);
+      expect(
+        onlyRules.any((r) =>
+            r['outbound'] == 'proxy' &&
+            (r['ip_cidr'] as List?)?.contains('192.168.1.50/32') == true),
+        isTrue,
+      );
+    });
+
+    test('WindowsAppsScanner identifies background and windowless services accurately',
+        () {
+      expect(WindowsAppsScanner.classifyBackgroundService('svchost.exe'), isTrue);
+      expect(WindowsAppsScanner.classifyBackgroundService('conhost.exe'), isTrue);
+      expect(
+        WindowsAppsScanner.classifyBackgroundService('RuntimeBroker.exe'),
+        isTrue,
+      );
+      expect(WindowsAppsScanner.classifyBackgroundService('dllhost.exe'), isTrue);
+      expect(
+        WindowsAppsScanner.classifyBackgroundService('SearchHost.exe'),
+        isTrue,
+      );
+      expect(WindowsAppsScanner.classifyBackgroundService('adskflex.exe'), isTrue);
+      expect(
+        WindowsAppsScanner.classifyBackgroundService('AdskAccessService.exe'),
+        isTrue,
+      );
+      expect(
+        WindowsAppsScanner.classifyBackgroundService('GoogleUpdater.exe'),
+        isTrue,
+      );
+      expect(
+        WindowsAppsScanner.classifyBackgroundService('ChromeHelper.exe'),
+        isTrue,
+      );
+      expect(
+        WindowsAppsScanner.classifyBackgroundService(
+          'customworker.exe',
+          sessionName: 'Services',
+          windowTitle: 'N/A',
+        ),
+        isTrue,
+      );
+
+      expect(
+        WindowsAppsScanner.classifyBackgroundService(
+          'chrome.exe',
+          sessionName: 'Console',
+          windowTitle: 'New Tab - Google Chrome',
+        ),
+        isFalse,
+      );
+      expect(
+        WindowsAppsScanner.classifyBackgroundService(
+          'Discord.exe',
+          sessionName: 'Console',
+          windowTitle: 'N/A',
+        ),
+        isFalse,
       );
     });
   });

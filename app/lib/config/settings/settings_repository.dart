@@ -54,6 +54,8 @@ class SettingsRepository {
   static const String _keySplitTunnelingApps = 'vpn.splitTunnelingApps';
   static const String _keySplitTunnelingDomains = 'vpn.splitTunnelingDomains';
   static const String _keySplitTunnelingIps = 'vpn.splitTunnelingIps';
+  static const String _keySplitTunnelingExcludeLan =
+      'vpn.splitTunnelingExcludeLan';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -162,6 +164,8 @@ class SettingsRepository {
       splitTunnelingIps: VpnOptionValidators.sanitizeIpCidrRules(
         _prefs.getStringList(_keySplitTunnelingIps) ?? const <String>[],
       ),
+      splitTunnelingExcludeLan:
+          _prefs.getBool(_keySplitTunnelingExcludeLan) ?? true,
     );
   }
 
@@ -345,6 +349,10 @@ class SettingsRepository {
       _keySplitTunnelingIps,
       VpnOptionValidators.sanitizeIpCidrRules(ips),
     );
+  }
+
+  Future<void> saveSplitTunnelingExcludeLan(bool excludeLan) async {
+    await _prefs.setBool(_keySplitTunnelingExcludeLan, excludeLan);
   }
 
   int? loadGeoRulesLastUpdatedMs() => _prefs.getInt(_keyGeoRulesLastUpdatedMs);

@@ -88,9 +88,14 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
   late List<String> _selectedApps;
   late List<String> _domains;
   late List<String> _ips;
+  late bool _excludeLan;
+
+  final Set<String> _customAppLowers = <String>{};
 
   int _activeTab = 0; // 0 = Apps, 1 = Domains & IPs
   bool _loadingApps = false;
+  bool _appsLoaded = false;
+  bool _showBackgroundServices = false;
   bool _showManualExeBar = false;
   bool _saving = false;
   List<WindowsInstalledApp> _discoveredApps = const <WindowsInstalledApp>[];
@@ -114,6 +119,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     _selectedApps = initial.splitTunnelingApps.toList(growable: true);
     _domains = initial.splitTunnelingDomains.toList(growable: true);
     _ips = initial.splitTunnelingIps.toList(growable: true);
+    _excludeLan = initial.splitTunnelingExcludeLan;
     _loadDiscoveredApps();
   }
 
@@ -132,13 +138,25 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
           .read(windowsAppsScannerProvider)
           .scanInstalledAndRunningApps();
       if (!mounted) return;
+      final discoveredLowers =
+          apps.map((a) => a.exeName.toLowerCase()).toSet();
+      for (final sel in _selectedApps) {
+        final lower = sel.toLowerCase();
+        if (!discoveredLowers.contains(lower)) {
+          _customAppLowers.add(lower);
+        }
+      }
       setState(() {
         _discoveredApps = apps;
         _loadingApps = false;
+        _appsLoaded = true;
       });
     } on Object {
       if (!mounted) return;
-      setState(() => _loadingApps = false);
+      setState(() {
+        _loadingApps = false;
+        _appsLoaded = true;
+      });
     }
   }
 
@@ -169,6 +187,20 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     });
   }
 
+  void _addCustomSelection(String cleanExe) {
+    final lower = cleanExe.toLowerCase();
+    final knownInScan = _discoveredApps.any(
+      (a) => a.exeName.toLowerCase() == lower,
+    );
+    if (!knownInScan) {
+      _customAppLowers.add(lower);
+    }
+    if (!_isAppSelected(cleanExe) &&
+        _selectedApps.length < VpnOptionValidators.maxSplitTunnelingApps) {
+      _selectedApps.add(cleanExe);
+    }
+  }
+
   void _addManualExe(AppLocalizations l10n) {
     final clean = VpnOptionValidators.normalizeProcessName(_manualExeCtrl.text);
     if (clean == null) {
@@ -180,9 +212,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
       _exeError = null;
       _manualExeCtrl.clear();
       _showManualExeBar = false;
-      if (!_isAppSelected(clean)) {
-        _selectedApps.add(clean);
-      }
+      _addCustomSelection(clean);
     });
   }
 
@@ -195,8 +225,27 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     setState(() {
       _exeError = null;
       _showManualExeBar = false;
-      if (!_isAppSelected(picked)) {
-        _selectedApps.add(picked);
+      _addCustomSelection(picked);
+    });
+  }
+
+  void _removeCustomApp(String exeName) {
+    _playTap();
+    final lower = exeName.toLowerCase();
+    setState(() {
+      _customAppLowers.remove(lower);
+      _selectedApps.removeWhere((a) => a.toLowerCase() == lower);
+    });
+  }
+
+  void _clearActiveTabSelection() {
+    _playTap();
+    setState(() {
+      if (_activeTab == 0) {
+        _selectedApps.clear();
+      } else {
+        _domains.clear();
+        _ips.clear();
       }
     });
   }
@@ -251,6 +300,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
 
     final changed = prev.splitTunnelingEnabled != _enabled ||
         prev.splitTunnelingMode != _mode ||
+        prev.splitTunnelingExcludeLan != _excludeLan ||
         !listEquals(prev.splitTunnelingApps, sanitizedApps) ||
         !listEquals(prev.splitTunnelingDomains, sanitizedDomains) ||
         !listEquals(prev.splitTunnelingIps, sanitizedIps);
@@ -261,6 +311,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
           apps: sanitizedApps,
           domains: sanitizedDomains,
           ips: sanitizedIps,
+          excludeLan: _excludeLan,
         );
 
     final vpnState = ref.read(vpnControllerProvider);
@@ -274,40 +325,75 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     Navigator.of(context).pop();
   }
 
-  List<WindowsInstalledApp> _mergedAppEntries() {
-    final map = <String, WindowsInstalledApp>{};
+  List<_SplitAppEntry> _allAppEntries() {
+    final map = <String, _SplitAppEntry>{};
     for (final app in _discoveredApps) {
-      map[app.exeName.toLowerCase()] = app;
+      map[app.exeName.toLowerCase()] = _SplitAppEntry(
+        app: app,
+        isCustom: false,
+      );
     }
     for (final sel in _selectedApps) {
       final lower = sel.toLowerCase();
       map.putIfAbsent(
         lower,
-        () => WindowsInstalledApp(
-          exeName: sel,
-          displayName: sel.endsWith('.exe')
-              ? sel.substring(0, sel.length - 4)
-              : sel,
-          isRunning: false,
+        () => _SplitAppEntry(
+          app: WindowsInstalledApp(
+            exeName: sel,
+            displayName: _stemTitle(sel),
+            isRunning: false,
+          ),
+          isCustom: _appsLoaded || _customAppLowers.contains(lower),
         ),
       );
     }
+    for (final customLower in _customAppLowers) {
+      map.putIfAbsent(
+        customLower,
+        () => _SplitAppEntry(
+          app: WindowsInstalledApp(
+            exeName: customLower,
+            displayName: _stemTitle(customLower),
+            isRunning: false,
+          ),
+          isCustom: true,
+        ),
+      );
+    }
+    return map.values.toList(growable: false);
+  }
 
+  List<_SplitAppEntry> _visibleAppEntries(List<_SplitAppEntry> all) {
     final query = _appSearchQuery.trim().toLowerCase();
-    final filtered = map.values.where((app) {
+    final filtered = all.where((entry) {
+      final app = entry.app;
+      final selected = _isAppSelected(app.exeName);
+      if (!_showBackgroundServices && app.isBackgroundService && !selected) {
+        return false;
+      }
       if (query.isEmpty) return true;
       return app.exeName.toLowerCase().contains(query) ||
           app.displayName.toLowerCase().contains(query);
     }).toList(growable: false);
 
+    // Pinned selected apps stay at the top, followed alphabetically by name.
     filtered.sort((a, b) {
-      final aSel = _isAppSelected(a.exeName);
-      final bSel = _isAppSelected(b.exeName);
+      final aSel = _isAppSelected(a.app.exeName);
+      final bSel = _isAppSelected(b.app.exeName);
       if (aSel != bSel) return aSel ? -1 : 1;
-      if (a.isRunning != b.isRunning) return a.isRunning ? -1 : 1;
-      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+      return a.app.displayName
+          .toLowerCase()
+          .compareTo(b.app.displayName.toLowerCase());
     });
     return filtered;
+  }
+
+  static String _stemTitle(String exeName) {
+    final lower = exeName.toLowerCase();
+    final stem =
+        lower.endsWith('.exe') ? exeName.substring(0, exeName.length - 4) : exeName;
+    if (stem.isEmpty) return exeName;
+    return stem[0].toUpperCase() + stem.substring(1);
   }
 
   @override
@@ -316,273 +402,124 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     final palette = context.azadiColors;
     final isFa = Localizations.localeOf(context).languageCode == 'fa';
     final settings = ref.watch(settingsProvider);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final isNarrow = widget.compact || viewportWidth < 600;
+
     final showProxyNotice = !kIsWeb &&
         Platform.isWindows &&
         settings.windowsConnectionMode != WindowsConnectionMode.tun;
 
-    final appsTabLabel = AzadiFormatters.localizeDigits(
-      '${l10n.splitTunnelingTabApps} (${_selectedApps.length})',
-      isFa: isFa,
-    );
-    final domainsTabLabel = AzadiFormatters.localizeDigits(
-      '${l10n.splitTunnelingTabDomainsIps} (${_domains.length + _ips.length})',
-      isFa: isFa,
-    );
+    final domainRulesCount =
+        _domains.length + _ips.length + (_excludeLan ? 1 : 0);
+
+    final footerText = _enabled
+        ? AzadiFormatters.localizeDigits(
+            l10n.splitTunnelingFooterSummary(
+              _mode == 'only'
+                  ? l10n.splitTunnelingFooterModeOnly
+                  : l10n.splitTunnelingFooterModeBypass,
+              _selectedApps.length,
+              domainRulesCount,
+            ),
+            isFa: isFa,
+          )
+        : l10n.splitTunnelingFooterPaused;
 
     return Dialog(
-      backgroundColor: palette.cardSurface,
-      surfaceTintColor: Colors.transparent,
+      backgroundColor: palette.cardSurface.withValues(alpha: 0.0),
+      surfaceTintColor: palette.cardSurface.withValues(alpha: 0.0),
+      elevation: 0,
       insetPadding: EdgeInsets.symmetric(
-        horizontal: widget.compact ? 14 : 24,
-        vertical: 20,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: palette.borderStrong),
+        horizontal: isNarrow ? 12 : 24,
+        vertical: isNarrow ? 16 : 20,
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 560,
-          maxHeight: widget.compact ? 620 : 650,
+          maxWidth: 540,
+          maxHeight: isNarrow
+              ? (MediaQuery.sizeOf(context).height - 32).clamp(440, 740)
+              : 700,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: palette.cardSurface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.borderStrong),
+            boxShadow: [
+              BoxShadow(
+                color: (palette.isDark
+                        ? const Color(0xFF020617)
+                        : AzadiColors.navy900)
+                    .withValues(alpha: palette.isDark ? 0.70 : 0.16),
+                blurRadius: 54,
+                offset: const Offset(0, 24),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Modal Header
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: palette.activeTint,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: palette.activeBorder),
-                    ),
-                    child: Center(
-                      child: AzadiIcon(
-                        AzadiIconId.splitTunnel,
-                        size: 18,
-                        color: palette.accent,
+              _buildHeader(context, l10n, palette),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(isNarrow ? 16 : 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildMasterAndModeCard(
+                        context,
+                        l10n,
+                        palette,
+                        showProxyNotice: showProxyNotice,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.splitTunnelingTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textMain,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          l10n.splitTunnelingSubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: palette.textSub,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  AzadiHoverRegion(
-                    onTap: () => Navigator.of(context).pop(),
-                    borderRadius: BorderRadius.circular(8),
-                    builder: (context, hovered) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      curve: Curves.easeOut,
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color:
-                            hovered ? palette.softHover : palette.softHoverRest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: AzadiIcon(
-                        AzadiIconId.close,
-                        size: 14,
-                        color: hovered ? palette.textMain : palette.textSub,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Master Enable + Mode Toggle Container
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: palette.canvas,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: palette.borderStrong),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.splitTunnelingEnableLabel,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textMain,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        AzadiSwitchPill(
-                          value: _enabled,
-                          semanticLabel: l10n.splitTunnelingEnableLabel,
-                          onChanged: (v) {
-                            _playTap();
-                            setState(() => _enabled = v);
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    AzadiSegmentedControl<String>(
-                      height: 36,
-                      expanded: true,
-                      selectedValue: _mode,
-                      onSelected: (m) {
-                        _playTap();
-                        setState(() => _mode = m);
-                      },
-                      options: [
-                        (value: 'bypass', label: l10n.splitTunnelingModeBypass),
-                        (value: 'only', label: l10n.splitTunnelingModeOnly),
-                      ],
-                    ),
-                    if (showProxyNotice) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              AzadiColors.statusConnecting.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AzadiColors.statusConnecting
-                                .withValues(alpha: 0.30),
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: AzadiIcon(
-                                AzadiIconId.infoCircle,
-                                size: 14,
-                                color: palette.isDark
-                                    ? AzadiColors.statusConnecting
-                                    : const Color(0xFF92400E),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                l10n.splitTunnelingProxyNote,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: palette.textMain,
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 220),
+                          opacity: _enabled ? 1.0 : 0.45,
+                          child: IgnorePointer(
+                            ignoring: !_enabled,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildUnderlineTabsBar(
+                                  l10n,
+                                  palette,
+                                  isFa: isFa,
+                                  isNarrow: isNarrow,
+                                  domainRulesCount: domainRulesCount,
                                 ),
-                              ),
+                                const SizedBox(height: 12),
+                                Expanded(
+                                  child: _activeTab == 0
+                                      ? _buildAppsTab(
+                                          context,
+                                          l10n,
+                                          palette,
+                                          isFa: isFa,
+                                        )
+                                      : _buildDomainsIpsTab(
+                                          context,
+                                          l10n,
+                                          palette,
+                                        ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-
-              // Apps / Domains & IPs Tabs
-              AzadiSegmentedControl<int>(
-                height: 36,
-                expanded: true,
-                selectedValue: _activeTab,
-                onSelected: (idx) {
-                  _playTap();
-                  setState(() => _activeTab = idx);
-                },
-                options: [
-                  (value: 0, label: appsTabLabel),
-                  (value: 1, label: domainsTabLabel),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Active Tab Content
-              Expanded(
-                child: _activeTab == 0
-                    ? _buildAppsTab(context, l10n, palette)
-                    : _buildDomainsIpsTab(context, l10n, palette),
-              ),
-              const SizedBox(height: 14),
-
-              // Footer Actions
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  AzadiSecondaryActionButton(
-                    label: l10n.splitTunnelingCancelButton,
-                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 10),
-                  AzadiHoverRegion(
-                    onTap: _saving ? null : _saveAndClose,
-                    borderRadius: BorderRadius.circular(10),
-                    builder: (context, hovered) {
-                      final hoverBg = Color.lerp(
-                        palette.ctaBackground,
-                        Colors.black,
-                        palette.isDark ? 0.12 : 0.14,
-                      )!;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        curve: Curves.easeOut,
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: hovered ? hoverBg : palette.ctaBackground,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          l10n.splitTunnelingSaveButton,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: palette.onCta,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+              _buildFooter(
+                context,
+                l10n,
+                palette,
+                footerText: footerText,
+                isNarrow: isNarrow,
               ),
             ],
           ),
@@ -591,12 +528,362 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     );
   }
 
-  Widget _buildAppsTab(
+  Widget _buildHeader(
     BuildContext context,
     AppLocalizations l10n,
     AzadiPaletteExtension palette,
   ) {
-    final entries = _mergedAppEntries();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: palette.borderStrong.withValues(alpha: 0.60),
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.isDark
+                  ? palette.accent.withValues(alpha: 0.15)
+                  : palette.ctaBackground.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: palette.activeBorder,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: AzadiIcon(
+              AzadiIconId.splitTunnel,
+              size: 20,
+              color: palette.accent,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.splitTunnelingTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textMain,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.splitTunnelingSubtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: palette.textSub,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          AzadiHoverRegion(
+            onTap: () => Navigator.of(context).pop(),
+            borderRadius: BorderRadius.circular(6),
+            builder: (context, hovered) => AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: hovered ? palette.softHover : palette.softHoverRest,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              alignment: Alignment.center,
+              child: AzadiIcon(
+                AzadiIconId.close,
+                size: 14,
+                color: hovered ? palette.textMain : palette.textSub,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMasterAndModeCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    AzadiPaletteExtension palette, {
+    required bool showProxyNotice,
+  }) {
+    final activeStatusColor = palette.isDark
+        ? AzadiColors.statusConnected
+        : const Color(0xFF047857);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.isDark
+            ? palette.canvasDeep.withValues(alpha: 0.55)
+            : palette.canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: palette.borderStrong.withValues(alpha: 0.80),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            l10n.splitTunnelingEnableLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textMain,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _enabled
+                                ? AzadiColors.statusConnected
+                                    .withValues(alpha: palette.isDark ? 0.15 : 0.12)
+                                : palette.cardHover,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _enabled
+                                  ? AzadiColors.statusConnected
+                                      .withValues(alpha: palette.isDark ? 0.30 : 0.25)
+                                  : palette.borderStrong,
+                            ),
+                          ),
+                          child: Text(
+                            _enabled
+                                ? l10n.splitTunnelingStatusActive
+                                : l10n.splitTunnelingStatusPaused,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              height: 1.0,
+                              color: _enabled
+                                  ? activeStatusColor
+                                  : palette.textSub,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _enabled
+                          ? l10n.splitTunnelingHintActive
+                          : l10n.splitTunnelingHintPaused,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: palette.textSub,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              AzadiSwitchPill(
+                value: _enabled,
+                semanticLabel: l10n.splitTunnelingEnableLabel,
+                onChanged: (v) {
+                  _playTap();
+                  setState(() => _enabled = v);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 220),
+            opacity: _enabled ? 1.0 : 0.45,
+            child: IgnorePointer(
+              ignoring: !_enabled,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _ModeChoiceCard(
+                      title: l10n.splitTunnelingModeBypass,
+                      subtitle: l10n.splitTunnelingModeBypassDesc,
+                      selected: _mode == 'bypass',
+                      onTap: () {
+                        _playTap();
+                        setState(() => _mode = 'bypass');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ModeChoiceCard(
+                      title: l10n.splitTunnelingModeOnly,
+                      subtitle: l10n.splitTunnelingModeOnlyDesc,
+                      selected: _mode == 'only',
+                      onTap: () {
+                        _playTap();
+                        setState(() => _mode = 'only');
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showProxyNotice) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AzadiColors.statusConnecting.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AzadiColors.statusConnecting.withValues(alpha: 0.30),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: AzadiIcon(
+                      AzadiIconId.infoCircle,
+                      size: 14,
+                      color: palette.isDark
+                          ? AzadiColors.statusConnecting
+                          : const Color(0xFF92400E),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.splitTunnelingProxyNote,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.textMain,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUnderlineTabsBar(
+    AppLocalizations l10n,
+    AzadiPaletteExtension palette, {
+    required bool isFa,
+    required bool isNarrow,
+    required int domainRulesCount,
+  }) {
+    final appsCountText =
+        AzadiFormatters.localizeDigits('${_selectedApps.length}', isFa: isFa);
+    final domainsCountText =
+        AzadiFormatters.localizeDigits('$domainRulesCount', isFa: isFa);
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: palette.borderStrong.withValues(alpha: 0.70),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _UnderlineTabButton(
+                    label: l10n.splitTunnelingTabApps,
+                    countLabel: appsCountText,
+                    selected: _activeTab == 0,
+                    onTap: () {
+                      _playTap();
+                      setState(() => _activeTab = 0);
+                    },
+                  ),
+                  SizedBox(width: isNarrow ? 14 : 20),
+                  _UnderlineTabButton(
+                    label: l10n.splitTunnelingTabDomainsIps,
+                    countLabel: domainsCountText,
+                    selected: _activeTab == 1,
+                    onTap: () {
+                      _playTap();
+                      setState(() => _activeTab = 1);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          AzadiHoverRegion(
+            onTap: _clearActiveTabSelection,
+            borderRadius: BorderRadius.circular(6),
+            builder: (context, hovered) => Padding(
+              padding: const EdgeInsets.only(bottom: 10, left: 4, right: 4),
+              child: Text(
+                l10n.splitTunnelingClearSelected,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: hovered ? palette.accent : palette.textSub,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppsTab(
+    BuildContext context,
+    AppLocalizations l10n,
+    AzadiPaletteExtension palette, {
+    required bool isFa,
+  }) {
+    final allEntries = _allAppEntries();
+    final serviceCount =
+        allEntries.where((e) => e.app.isBackgroundService).length;
+    final entries = _visibleAppEntries(allEntries);
     final canBrowseNative = !kIsWeb && Platform.isWindows;
 
     return Column(
@@ -605,45 +892,51 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
         Row(
           children: [
             Expanded(
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _appSearchQuery = v),
-                style: TextStyle(fontSize: 13, color: palette.textMain),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: l10n.splitTunnelingSearchAppsHint,
-                  hintStyle: TextStyle(fontSize: 12.5, color: palette.textMuted),
-                  filled: true,
-                  fillColor: palette.canvas,
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: AzadiIcon(
-                      AzadiIconId.search,
-                      size: 16,
-                      color: palette.textSub,
+              child: SizedBox(
+                height: 36,
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _appSearchQuery = v),
+                  style: TextStyle(fontSize: 13, color: palette.textMain),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l10n.splitTunnelingSearchAppsHint,
+                    hintStyle:
+                        TextStyle(fontSize: 12.5, color: palette.textMuted),
+                    filled: true,
+                    fillColor: palette.isDark
+                        ? palette.canvasDeep.withValues(alpha: 0.70)
+                        : palette.canvas,
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: AzadiIcon(
+                        AzadiIconId.search,
+                        size: 16,
+                        color: palette.textSub,
+                      ),
                     ),
-                  ),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 36),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: palette.borderStrong),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: palette.borderStrong),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: palette.accent),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: palette.borderStrong),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: palette.borderStrong),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: palette.accent),
+                    ),
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            AzadiSecondaryActionButton(
+            _StitchPlusActionButton(
               label: l10n.splitTunnelingAddExeButton,
               onPressed: () {
                 _playTap();
@@ -661,7 +954,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: palette.canvas,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: palette.borderStrong),
             ),
             child: Column(
@@ -695,11 +988,13 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(color: palette.borderStrong),
+                              borderSide:
+                                  BorderSide(color: palette.borderStrong),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(color: palette.borderStrong),
+                              borderSide:
+                                  BorderSide(color: palette.borderStrong),
                             ),
                           ),
                         ),
@@ -738,9 +1033,13 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: palette.canvas,
+              color: palette.isDark
+                  ? palette.canvasDeep.withValues(alpha: 0.45)
+                  : palette.canvas,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.borderStrong),
+              border: Border.all(
+                color: palette.borderStrong.withValues(alpha: 0.80),
+              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: _loadingApps && entries.isEmpty
@@ -777,92 +1076,98 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                           color: palette.borderStrong.withValues(alpha: 0.55),
                         ),
                         itemBuilder: (context, index) {
-                          final app = entries[index];
+                          final entry = entries[index];
+                          final app = entry.app;
                           final selected = _isAppSelected(app.exeName);
-                          return AzadiHoverRegion(
+                          return _SplitAppRow(
+                            app: app,
+                            selected: selected,
+                            isCustom: entry.isCustom,
+                            l10n: l10n,
                             onTap: () => _toggleApp(app.exeName),
-                            builder: (context, hovered) => AnimatedContainer(
-                              duration: const Duration(milliseconds: 150),
-                              curve: Curves.easeOut,
-                              color: hovered
-                                  ? palette.softHover
-                                  : palette.softHoverRest,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                children: [
-                                  _SplitCheckBox(checked: selected),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          app.displayName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: palette.textMain,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 1),
-                                        Directionality(
-                                          textDirection: TextDirection.ltr,
-                                          child: Text(
-                                            app.exeName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: 'JetBrains Mono',
-                                              fontSize: 11.5,
-                                              color: palette.textSub,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (app.isRunning) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AzadiColors.statusConnected
-                                            .withValues(alpha: 0.12),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border: Border.all(
-                                          color: AzadiColors.statusConnected
-                                              .withValues(alpha: 0.34),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        l10n.splitTunnelingRunningBadge,
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.isDark
-                                              ? AzadiColors.statusConnected
-                                              : const Color(0xFF047857),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
+                            onRemoveCustom: entry.isCustom
+                                ? () => _removeCustomApp(app.exeName)
+                                : null,
                           );
                         },
                       ),
           ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: AzadiHoverRegion(
+                onTap: () {
+                  _playTap();
+                  setState(
+                    () => _showBackgroundServices = !_showBackgroundServices,
+                  );
+                },
+                borderRadius: BorderRadius.circular(6),
+                builder: (context, hovered) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: _showBackgroundServices
+                            ? palette.ctaBackground
+                            : (palette.isDark
+                                ? palette.canvasDeep
+                                : palette.cardSurface),
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                          color: _showBackgroundServices
+                              ? palette.ctaBackground
+                              : palette.borderStrong,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: _showBackgroundServices
+                          ? AzadiIcon(
+                              AzadiIconId.check,
+                              size: 10,
+                              color: palette.onCta,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        AzadiFormatters.localizeDigits(
+                          l10n.splitTunnelingShowServicesCount(serviceCount),
+                          isFa: isFa,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: hovered ? palette.textMain : palette.textSub,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                l10n.splitTunnelingPinnedNote,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: palette.textMuted,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -881,55 +1186,118 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Quick LAN Bypass Toggle Card
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: palette.isDark
+                ? palette.canvasDeep.withValues(alpha: 0.55)
+                : palette.canvas,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: palette.borderStrong.withValues(alpha: 0.80),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.splitTunnelingExcludeLanTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          color: palette.textSub,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              AzadiSwitchPill(
+                value: _excludeLan,
+                semanticLabel: l10n.splitTunnelingExcludeLanTitle,
+                onChanged: (v) {
+                  _playTap();
+                  setState(() => _excludeLan = v);
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: TextField(
-                  controller: _domainIpCtrl,
-                  onSubmitted: (_) => _addDomainOrIp(l10n),
-                  onChanged: (_) {
-                    if (_domainIpError != null) {
-                      setState(() => _domainIpError = null);
-                    }
-                  },
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 12.5,
-                    color: palette.textMain,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: l10n.splitTunnelingDomainIpHint,
-                    hintStyle: TextStyle(
+              child: SizedBox(
+                height: 36,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: TextField(
+                    controller: _domainIpCtrl,
+                    onSubmitted: (_) => _addDomainOrIp(l10n),
+                    onChanged: (_) {
+                      if (_domainIpError != null) {
+                        setState(() => _domainIpError = null);
+                      }
+                    },
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
                       fontSize: 12,
-                      color: palette.textMuted,
+                      color: palette.textMain,
                     ),
-                    filled: true,
-                    fillColor: palette.canvas,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: palette.borderStrong),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: palette.borderStrong),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: palette.accent),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: l10n.splitTunnelingDomainIpHint,
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: palette.textMuted,
+                      ),
+                      filled: true,
+                      fillColor: palette.isDark
+                          ? palette.canvasDeep.withValues(alpha: 0.70)
+                          : palette.canvas,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: palette.borderStrong),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: palette.borderStrong),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: palette.accent),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            AzadiSecondaryActionButton(
+            _StitchPlusActionButton(
               label: l10n.splitTunnelingAddRuleButton,
               onPressed: () => _addDomainOrIp(l10n),
             ),
@@ -950,9 +1318,13 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: palette.canvas,
+              color: palette.isDark
+                  ? palette.canvasDeep.withValues(alpha: 0.45)
+                  : palette.canvas,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.borderStrong),
+              border: Border.all(
+                color: palette.borderStrong.withValues(alpha: 0.80),
+              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: combined.isEmpty
@@ -980,55 +1352,55 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                       final entry = combined[index];
                       return Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
+                          horizontal: 14,
+                          vertical: 10,
                         ),
                         child: Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: entry.isIp
-                                    ? palette.cardHover
-                                    : palette.activeTint,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: entry.isIp
-                                      ? palette.borderStrong
-                                      : palette.activeBorder,
-                                ),
-                              ),
-                              child: Text(
-                                entry.isIp
-                                    ? l10n.splitTunnelingRuleTypeIp
-                                    : l10n.splitTunnelingRuleTypeDomain,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: entry.isIp
-                                      ? palette.textSub
-                                      : palette.accent,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
                             Expanded(
-                              child: Directionality(
-                                textDirection: TextDirection.ltr,
-                                child: Text(
-                                  entry.value,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.textMain,
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Text(
+                                        entry.value,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: palette.textMain,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.cardHover,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: palette.borderStrong,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      entry.isIp
+                                          ? l10n.splitTunnelingRuleTypeIp
+                                          : l10n.splitTunnelingRuleTypeDomain,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.textSub,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1043,7 +1415,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                                   }
                                 });
                               },
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(6),
                               builder: (context, hovered) => AnimatedContainer(
                                 duration: const Duration(milliseconds: 150),
                                 curve: Curves.easeOut,
@@ -1055,12 +1427,12 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                                           .withValues(alpha: 0.12)
                                       : AzadiColors.statusError
                                           .withValues(alpha: 0.0),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 alignment: Alignment.center,
                                 child: AzadiIcon(
-                                  AzadiIconId.trash,
-                                  size: 14,
+                                  AzadiIconId.close,
+                                  size: 13,
                                   color: hovered
                                       ? AzadiColors.statusError
                                       : palette.textSub,
@@ -1077,6 +1449,610 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
       ],
     );
   }
+
+  Widget _buildFooter(
+    BuildContext context,
+    AppLocalizations l10n,
+    AzadiPaletteExtension palette, {
+    required String footerText,
+    required bool isNarrow,
+  }) {
+    final actionsRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AzadiSecondaryActionButton(
+          label: l10n.splitTunnelingCancelButton,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        ),
+        const SizedBox(width: 8),
+        AzadiHoverRegion(
+          onTap: _saving ? null : _saveAndClose,
+          borderRadius: BorderRadius.circular(8),
+          builder: (context, hovered) {
+            final hoverBg = Color.lerp(
+              palette.ctaBackground,
+              Colors.black,
+              palette.isDark ? 0.12 : 0.14,
+            )!;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: hovered ? hoverBg : palette.ctaBackground,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                l10n.splitTunnelingSaveButton,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: palette.onCta,
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 16 : 20,
+        vertical: 14,
+      ),
+      decoration: BoxDecoration(
+        color: palette.isDark
+            ? palette.canvasDeep.withValues(alpha: 0.65)
+            : palette.canvas,
+        border: Border(
+          top: BorderSide(
+            color: palette.borderStrong.withValues(alpha: 0.60),
+          ),
+        ),
+      ),
+      child: isNarrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  footerText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: palette.textSub),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: actionsRow,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    footerText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: palette.textSub),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                actionsRow,
+              ],
+            ),
+    );
+  }
+}
+
+class _SplitAppEntry {
+  const _SplitAppEntry({
+    required this.app,
+    required this.isCustom,
+  });
+
+  final WindowsInstalledApp app;
+  final bool isCustom;
+}
+
+class _ModeChoiceCard extends StatelessWidget {
+  const _ModeChoiceCard({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final activeBg = palette.isDark
+        ? palette.accent.withValues(alpha: 0.10)
+        : AzadiColors.primary50;
+    final idleBg = palette.isDark
+        ? palette.cardSurface.withValues(alpha: 0.60)
+        : palette.cardSurface;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: AzadiHoverRegion(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        builder: (context, hovered) {
+          final bg = selected
+              ? activeBg
+              : (hovered ? palette.cardSurfaceHover : idleBg);
+          final borderColor = selected
+              ? palette.accent.withValues(alpha: 0.60)
+              : (hovered
+                  ? palette.accent.withValues(alpha: 0.35)
+                  : palette.borderStrong);
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.3,
+                          color: palette.textSub,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 16,
+                  height: 16,
+                  margin: const EdgeInsets.only(top: 2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      width: 2,
+                      color: selected ? palette.accent : palette.borderStrong,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? palette.accent
+                          : palette.accent.withValues(alpha: 0.0),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _UnderlineTabButton extends StatelessWidget {
+  const _UnderlineTabButton({
+    required this.label,
+    required this.countLabel,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String countLabel;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final badgeBg = selected
+        ? palette.accent.withValues(alpha: palette.isDark ? 0.15 : 0.10)
+        : palette.cardHover;
+
+    return AzadiHoverRegion(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      builder: (context, hovered) {
+        final labelColor = selected
+            ? palette.accent
+            : (hovered ? palette.textMain : palette.textSub);
+        return IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: labelColor,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        countLabel,
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          height: 1.0,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? palette.accent : palette.textSub,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                height: 2,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? palette.accent
+                      : palette.accent.withValues(alpha: 0.0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StitchPlusActionButton extends StatelessWidget {
+  const _StitchPlusActionButton({
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return AzadiHoverRegion(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(8),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: palette.cardHover,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: hovered
+                ? palette.accent.withValues(alpha: 0.50)
+                : palette.borderStrong,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AzadiIcon(
+              AzadiIconId.plus,
+              size: 13,
+              color: palette.accent,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: palette.textMain,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SplitAppRow extends StatelessWidget {
+  const _SplitAppRow({
+    required this.app,
+    required this.selected,
+    required this.isCustom,
+    required this.l10n,
+    required this.onTap,
+    this.onRemoveCustom,
+  });
+
+  final WindowsInstalledApp app;
+  final bool selected;
+  final bool isCustom;
+  final AppLocalizations l10n;
+  final VoidCallback onTap;
+  final VoidCallback? onRemoveCustom;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final selectedRest = palette.accent.withValues(alpha: 0.06);
+    final selectedHover = palette.accent.withValues(alpha: 0.11);
+
+    return AzadiHoverRegion(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        color: selected
+            ? (hovered ? selectedHover : selectedRest)
+            : (hovered ? palette.softHover : palette.softHoverRest),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            _SplitCheckBox(checked: selected),
+            const SizedBox(width: 12),
+            _AppLeadingBadge(
+              displayName: app.displayName,
+              isService: app.isBackgroundService,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          app.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textMain,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      if (isCustom) ...[
+                        const SizedBox(width: 6),
+                        _MiniKindTag(
+                          label: l10n.splitTunnelingBadgeCustom,
+                          muted: false,
+                        ),
+                      ],
+                      if (app.isBackgroundService) ...[
+                        const SizedBox(width: 6),
+                        _MiniKindTag(
+                          label: l10n.splitTunnelingBadgeService,
+                          muted: true,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      app.exeName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11,
+                        color: palette.textSub,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (app.isRunning)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AzadiColors.statusConnected,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    l10n.splitTunnelingRunningBadge,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSub,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                l10n.splitTunnelingInstalledBadge,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textMuted,
+                ),
+              ),
+            if (onRemoveCustom != null) ...[
+              const SizedBox(width: 6),
+              AzadiHoverRegion(
+                onTap: onRemoveCustom,
+                borderRadius: BorderRadius.circular(5),
+                builder: (context, closeHover) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: closeHover
+                        ? AzadiColors.statusError.withValues(alpha: 0.12)
+                        : AzadiColors.statusError.withValues(alpha: 0.0),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  alignment: Alignment.center,
+                  child: AzadiIcon(
+                    AzadiIconId.close,
+                    size: 11,
+                    color: closeHover
+                        ? AzadiColors.statusError
+                        : palette.textSub,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppLeadingBadge extends StatelessWidget {
+  const _AppLeadingBadge({
+    required this.displayName,
+    required this.isService,
+  });
+
+  final String displayName;
+  final bool isService;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    if (isService) {
+      return Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: palette.cardHover,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: palette.borderStrong),
+        ),
+        alignment: Alignment.center,
+        child: AzadiIcon(
+          AzadiIconId.settings,
+          size: 15,
+          color: palette.textSub,
+        ),
+      );
+    }
+    final initial =
+        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: palette.activeTint,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: palette.activeBorder),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: palette.accent,
+          height: 1.0,
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniKindTag extends StatelessWidget {
+  const _MiniKindTag({
+    required this.label,
+    required this.muted,
+  });
+
+  final String label;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: palette.cardHover,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: palette.borderStrong),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          height: 1.0,
+          fontWeight: FontWeight.w600,
+          color: muted ? palette.textMuted : palette.textSub,
+        ),
+      ),
+    );
+  }
 }
 
 class _SplitCheckBox extends StatelessWidget {
@@ -1090,11 +2066,13 @@ class _SplitCheckBox extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       curve: Curves.easeOut,
-      width: 18,
-      height: 18,
+      width: 16,
+      height: 16,
       decoration: BoxDecoration(
-        color: checked ? palette.ctaBackground : palette.cardSurface,
-        borderRadius: BorderRadius.circular(5),
+        color: checked
+            ? palette.ctaBackground
+            : (palette.isDark ? palette.canvasDeep : palette.cardSurface),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: checked ? palette.ctaBackground : palette.borderStrong,
         ),
@@ -1103,7 +2081,7 @@ class _SplitCheckBox extends StatelessWidget {
       child: checked
           ? AzadiIcon(
               AzadiIconId.check,
-              size: 12,
+              size: 11,
               color: palette.onCta,
             )
           : null,

@@ -273,28 +273,65 @@
   "reportIssueSending": "Sending...",
   "reportIssueSuccessMessage": "Thank you! Your Zero-IP report was sent.",
   "splitTunnelingTitle": "Split Tunneling",
-  "splitTunnelingSubtitle": "Choose which apps, domains, or IPs use or bypass VPN",
+  "splitTunnelingSubtitle": "Choose which apps, domains, or IPs bypass or use the VPN",
   "splitTunnelingOff": "Off",
   "splitTunnelingEnableLabel": "Enable Split Tunneling",
+  "splitTunnelingStatusActive": "Active",
+  "splitTunnelingStatusPaused": "Paused",
+  "splitTunnelingHintActive": "Rules below apply immediately while connected.",
+  "splitTunnelingHintPaused": "Enable Split Tunneling to activate these rules.",
   "splitTunnelingModeBypass": "Bypass Selected",
+  "splitTunnelingModeBypassDesc": "Connect directly without VPN",
   "splitTunnelingModeOnly": "Only Selected",
+  "splitTunnelingModeOnlyDesc": "Only selected items use VPN",
   "splitTunnelingProxyNote": "Per-app split tunneling works in TUN mode. Domain & IP rules work in all modes.",
   "splitTunnelingTabApps": "Apps",
   "splitTunnelingTabDomainsIps": "Domains & IPs",
-  "splitTunnelingSearchAppsHint": "Search apps or .exe...",
+  "splitTunnelingClearSelected": "Clear selected",
+  "splitTunnelingSearchAppsHint": "Search installed or running apps...",
   "splitTunnelingAddExeButton": "Add .exe",
   "splitTunnelingBrowseExeButton": "Browse...",
   "splitTunnelingEnterExeHint": "e.g. chrome.exe",
   "splitTunnelingInvalidExe": "Enter a valid executable ending in .exe (without path or quotes).",
+  "splitTunnelingShowServicesCount": "Show background services ({count})",
+  "@splitTunnelingShowServicesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingPinnedNote": "Selected apps stay pinned at top",
+  "splitTunnelingBadgeCustom": "Custom",
+  "splitTunnelingBadgeService": "Service",
   "splitTunnelingRunningBadge": "Running",
+  "splitTunnelingInstalledBadge": "Installed",
   "splitTunnelingNoAppsFound": "No matching apps found. Use Add .exe to enter a filename.",
-  "splitTunnelingDomainIpHint": "Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)",
-  "splitTunnelingAddRuleButton": "Add",
+  "splitTunnelingExcludeLanTitle": "Exclude Local Network (LAN)",
+  "splitTunnelingDomainIpHint": "e.g. *.local, 192.168.1.0/24, example.com",
+  "splitTunnelingAddRuleButton": "Add Rule",
   "splitTunnelingInvalidDomainOrIp": "Enter a valid domain (example.com / .ir) or IPv4 / CIDR (192.168.1.50).",
-  "splitTunnelingNoDomainIpRules": "No domains or IP rules added yet.",
-  "splitTunnelingRuleTypeDomain": "DOMAIN",
-  "splitTunnelingRuleTypeIp": "IP",
-  "splitTunnelingSaveButton": "Save",
+  "splitTunnelingNoDomainIpRules": "No domain or IP rules added yet.",
+  "splitTunnelingRuleTypeDomain": "Domain",
+  "splitTunnelingRuleTypeIp": "IP / CIDR",
+  "splitTunnelingFooterPaused": "Paused • Rules will not apply until enabled",
+  "splitTunnelingFooterModeBypass": "Bypass mode",
+  "splitTunnelingFooterModeOnly": "Only-selected mode",
+  "splitTunnelingFooterSummary": "{mode} • {apps} apps, {rules} rules",
+  "@splitTunnelingFooterSummary": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "apps": {
+        "type": "int"
+      },
+      "rules": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingSaveButton": "Save Changes",
   "splitTunnelingCancelButton": "Cancel",
   "splitTunnelingCountApps": "{count} apps",
   "@splitTunnelingCountApps": {

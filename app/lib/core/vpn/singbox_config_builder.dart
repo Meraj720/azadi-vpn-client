@@ -257,6 +257,7 @@ class SingBoxConfigInput {
     this.splitTunnelingApps = const <String>[],
     this.splitTunnelingDomains = const <String>[],
     this.splitTunnelingIps = const <String>[],
+    this.splitTunnelingExcludeLan = true,
   });
 
   final String socksHost;
@@ -282,6 +283,7 @@ class SingBoxConfigInput {
   final List<String> splitTunnelingApps;
   final List<String> splitTunnelingDomains;
   final List<String> splitTunnelingIps;
+  final bool splitTunnelingExcludeLan;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -407,10 +409,11 @@ abstract final class SingBoxConfigBuilder {
           'ip_version': 6,
           'action': 'reject',
         },
-      <String, Object?>{
-        'ip_is_private': true,
-        'outbound': 'direct',
-      },
+      if (!isSplitEnabled || input.splitTunnelingExcludeLan)
+        <String, Object?>{
+          'ip_is_private': true,
+          'outbound': 'direct',
+        },
       if (isSplitOnly) ...<Map<String, Object?>>[
         if (safeSplitApps.isNotEmpty)
           <String, Object?>{

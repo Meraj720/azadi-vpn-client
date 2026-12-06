@@ -225,6 +225,7 @@ class WindowsVpnEngineAdapter
         splitTunnelingApps: settings.splitTunnelingApps,
         splitTunnelingDomains: settings.splitTunnelingDomains,
         splitTunnelingIps: settings.splitTunnelingIps,
+        splitTunnelingExcludeLan: settings.splitTunnelingExcludeLan,
         onAttemptingEngine: (engine) =>
             onProgress?.call(_describeEngineLabel(engine, settings)),
         startTransport: ({
@@ -529,6 +530,7 @@ class WindowsVpnEngineAdapter
         'splitTunnelingIps': VpnOptionValidators.sanitizeIpCidrRules(
           settings.splitTunnelingIps,
         ),
+        'splitTunnelingExcludeLan': settings.splitTunnelingExcludeLan,
         if (rulesDir.isNotEmpty) 'rulesDir': rulesDir,
         'emergencyOutbound': ?emergencyOutbound,
       });

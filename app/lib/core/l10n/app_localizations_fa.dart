@@ -766,23 +766,43 @@ class AppLocalizationsFa extends AppLocalizations {
       'ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد.';
 
   @override
-  String get splitTunnelingTitle => 'تفکیک ترافیک (Split Tunneling)';
+  String get splitTunnelingTitle => 'تونل تقسیم‌شده (Split Tunneling)';
 
   @override
   String get splitTunnelingSubtitle =>
-      'انتخاب برنامه‌ها، دامنه‌ها یا IPها برای عبور یا دور زدن VPN';
+      'انتخاب کنید کدام برنامه‌ها، دامنه‌ها یا آی‌پی‌ها بدون VPN یا با VPN متصل شوند';
 
   @override
   String get splitTunnelingOff => 'خاموش';
 
   @override
-  String get splitTunnelingEnableLabel => 'فعال‌سازی تفکیک ترافیک';
+  String get splitTunnelingEnableLabel => 'فعال‌سازی تونل تقسیم‌شده';
 
   @override
-  String get splitTunnelingModeBypass => 'عبور مستقیم انتخابی‌ها';
+  String get splitTunnelingStatusActive => 'فعال';
 
   @override
-  String get splitTunnelingModeOnly => 'فقط انتخابی‌ها از VPN';
+  String get splitTunnelingStatusPaused => 'متوقف';
+
+  @override
+  String get splitTunnelingHintActive =>
+      'قوانین زیر بلافاصله هنگام اتصال اعمال می‌شوند.';
+
+  @override
+  String get splitTunnelingHintPaused =>
+      'برای فعال‌سازی این قوانین، تونل تقسیم‌شده را روشن کنید.';
+
+  @override
+  String get splitTunnelingModeBypass => 'دور زدن انتخاب‌شده‌ها';
+
+  @override
+  String get splitTunnelingModeBypassDesc => 'اتصال مستقیم بدون VPN';
+
+  @override
+  String get splitTunnelingModeOnly => 'فقط انتخاب‌شده‌ها';
+
+  @override
+  String get splitTunnelingModeOnlyDesc => 'فقط موارد انتخابی از VPN عبور کنند';
 
   @override
   String get splitTunnelingProxyNote =>
@@ -792,13 +812,17 @@ class AppLocalizationsFa extends AppLocalizations {
   String get splitTunnelingTabApps => 'برنامه‌ها';
 
   @override
-  String get splitTunnelingTabDomainsIps => 'دامنه‌ها و IPها';
+  String get splitTunnelingTabDomainsIps => 'دامنه‌ها و آی‌پی‌ها';
 
   @override
-  String get splitTunnelingSearchAppsHint => 'جستجوی برنامه یا فایل .exe...';
+  String get splitTunnelingClearSelected => 'پاک کردن انتخاب‌ها';
 
   @override
-  String get splitTunnelingAddExeButton => 'افزودن .exe';
+  String get splitTunnelingSearchAppsHint =>
+      'جستجوی برنامه‌های نصب‌شده یا در حال اجرا...';
+
+  @override
+  String get splitTunnelingAddExeButton => 'افزودن فایل';
 
   @override
   String get splitTunnelingBrowseExeButton => 'انتخاب فایل...';
@@ -811,18 +835,39 @@ class AppLocalizationsFa extends AppLocalizations {
       'یک نام فایل معتبر با پسوند .exe (بدون مسیر و فاصله) وارد کنید.';
 
   @override
+  String splitTunnelingShowServicesCount(int count) {
+    return 'نمایش سرویس‌های پس‌زمینه ($count)';
+  }
+
+  @override
+  String get splitTunnelingPinnedNote =>
+      'برنامه‌های انتخاب‌شده در بالا ثابت می‌مانند';
+
+  @override
+  String get splitTunnelingBadgeCustom => 'دستی';
+
+  @override
+  String get splitTunnelingBadgeService => 'سرویس';
+
+  @override
   String get splitTunnelingRunningBadge => 'در حال اجرا';
 
   @override
+  String get splitTunnelingInstalledBadge => 'نصب‌شده';
+
+  @override
   String get splitTunnelingNoAppsFound =>
-      'برنامه‌ای یافت نشد. از افزودن .exe برای وارد کردن دستی استفاده کنید.';
+      'برنامه‌ای مطابق جستجو پیدا نشد. از افزودن فایل برای وارد کردن دستی استفاده کنید.';
+
+  @override
+  String get splitTunnelingExcludeLanTitle => 'استثنا کردن شبکه محلی (LAN)';
 
   @override
   String get splitTunnelingDomainIpHint =>
-      'دامنه (.ir، example.com) یا IPv4 / CIDR (10.0.0.0/8)';
+      'مثلاً *.local، 192.168.1.0/24 یا example.com';
 
   @override
-  String get splitTunnelingAddRuleButton => 'افزودن';
+  String get splitTunnelingAddRuleButton => 'افزودن قانون';
 
   @override
   String get splitTunnelingInvalidDomainOrIp =>
@@ -830,16 +875,31 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get splitTunnelingNoDomainIpRules =>
-      'هنوز دامنه یا آدرس IP اضافه نشده است.';
+      'هنوز قانون دامنه یا آی‌پی اضافه نشده است.';
 
   @override
   String get splitTunnelingRuleTypeDomain => 'دامنه';
 
   @override
-  String get splitTunnelingRuleTypeIp => 'IP';
+  String get splitTunnelingRuleTypeIp => 'آی‌پی / CIDR';
 
   @override
-  String get splitTunnelingSaveButton => 'ذخیره';
+  String get splitTunnelingFooterPaused =>
+      'متوقف • قوانین تا زمان فعال‌سازی اعمال نمی‌شوند';
+
+  @override
+  String get splitTunnelingFooterModeBypass => 'حالت دور زدن';
+
+  @override
+  String get splitTunnelingFooterModeOnly => 'حالت فقط انتخاب‌شده‌ها';
+
+  @override
+  String splitTunnelingFooterSummary(String mode, int apps, int rules) {
+    return '$mode • $apps برنامه، $rules قانون';
+  }
+
+  @override
+  String get splitTunnelingSaveButton => 'ذخیره تغییرات';
 
   @override
   String get splitTunnelingCancelButton => 'انصراف';

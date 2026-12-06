@@ -945,7 +945,10 @@ void main() {
             ],
             child: MaterialApp(
               locale: const Locale('en'),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
               supportedLocales: AppLocalizations.supportedLocales,
               theme: AzadiTheme.build(
                 brightness: Brightness.dark,
@@ -964,8 +967,14 @@ void main() {
         expect(find.text('Google Chrome'), findsOneWidget);
         expect(find.text('chrome.exe'), findsOneWidget);
         expect(find.text('Running'), findsOneWidget);
+        expect(find.text('Paused'), findsOneWidget);
 
-        // Enable Split Tunneling and switch to Only Selected mode
+        // Background services hidden by default while paused; count reads (2).
+        expect(find.text('Show background services (2)'), findsOneWidget);
+        expect(find.text('svchost.exe'), findsNothing);
+        expect(find.text('AdskAccessService.exe'), findsNothing);
+
+        // Enable Split Tunneling first (rules workspace is disabled while paused)
         await tester.tap(
           find.byWidgetPredicate(
             (w) =>
@@ -973,10 +982,41 @@ void main() {
                 w.semanticLabel == 'Enable Split Tunneling',
           ),
         );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('Active'), findsOneWidget);
+
+        // Toggle Show background services (2) -> background services appear.
+        await tester.tap(find.text('Show background services (2)'));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('svchost.exe'), findsOneWidget);
+        expect(find.text('AdskAccessService.exe'), findsOneWidget);
+        expect(find.text('Service'), findsNWidgets(2));
+
+        // Hide background services again.
+        await tester.tap(find.text('Show background services (2)'));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.text('svchost.exe'), findsNothing);
+
         await tester.tap(find.text('Only Selected'));
         await tester.pump(const Duration(milliseconds: 100));
 
-        // Select Chrome from scanned list + manually add custom.exe
+        // Selecting Telegram (T) pins it ABOVE Google Chrome (G) at the top.
+        await tester.tap(find.text('Telegram Desktop'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          tester.getTopLeft(find.text('Telegram Desktop')).dy,
+          lessThan(tester.getTopLeft(find.text('Google Chrome')).dy),
+        );
+
+        // Clear selected unchecks apps.
+        await tester.tap(find.text('Clear selected'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          tester.getTopLeft(find.text('Google Chrome')).dy,
+          lessThan(tester.getTopLeft(find.text('Telegram Desktop')).dy),
+        );
+
+        // Select Chrome from scanned list + manually add spotify.exe
         await tester.tap(find.text('Google Chrome'));
         await tester.tap(find.text('Add .exe'));
         await tester.pump(const Duration(milliseconds: 100));
@@ -986,7 +1026,7 @@ void main() {
           ),
           'badfile.txt',
         );
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
         expect(
           find.textContaining('Enter a valid executable ending in .exe'),
@@ -999,51 +1039,62 @@ void main() {
           ),
           'spotify.exe',
         );
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('spotify.exe'), findsOneWidget);
+        expect(find.text('Custom'), findsOneWidget);
 
-        // Switch to Domains & IPs tab, verify validation, add domain + IP/CIDR, remove one
-        await tester.tap(find.text('Domains & IPs (0)'));
+        // Switch to Domains & IPs tab, verify Exclude LAN toggle, add & delete rules
+        await tester.tap(find.text('Domains & IPs'));
         await tester.pump(const Duration(milliseconds: 150));
+        expect(find.text('Exclude Local Network (LAN)'), findsOneWidget);
+
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AzadiSwitchPill &&
+                w.semanticLabel == 'Exclude Local Network (LAN)',
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
 
         final domainIpField = find.byWidgetPredicate(
           (w) =>
               w is TextField &&
-              (w.decoration?.hintText?.contains('CIDR') ?? false),
+              (w.decoration?.hintText?.contains('192.168.1.0/24') ?? false),
         );
         await tester.enterText(domainIpField, 'not valid');
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.textContaining('Enter a valid domain'), findsOneWidget);
 
         await tester.enterText(domainIpField, 'example.com');
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
         await tester.enterText(domainIpField, '192.168.1.50');
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
         await tester.enterText(domainIpField, '10.0.0.0/8');
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Add Rule'));
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.text('example.com'), findsOneWidget);
         expect(find.text('192.168.1.50'), findsOneWidget);
         expect(find.text('10.0.0.0/8'), findsOneWidget);
 
-        // Delete 192.168.1.50 (find trash icons and delete middle item)
+        // Delete 192.168.1.50 (last close icon belongs to the bottom rule row)
         await tester.tap(
           find
               .byWidgetPredicate(
-                (w) => w is AzadiIcon && w.iconId == AzadiIconId.trash,
+                (w) => w is AzadiIcon && w.iconId == AzadiIconId.close,
               )
               .last,
         );
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('192.168.1.50'), findsNothing);
 
-        // Save -> persists all 5 fields cleanly
-        await tester.tap(find.text('Save'));
+        // Save -> persists all 6 fields cleanly including excludeLan: false
+        await tester.tap(find.text('Save Changes'));
         await tester.pump(const Duration(milliseconds: 150));
 
         final saved = SettingsRepository(prefs).load();
@@ -1052,6 +1103,54 @@ void main() {
         expect(saved.splitTunnelingApps, containsAll(['chrome.exe', 'spotify.exe']));
         expect(saved.splitTunnelingDomains, ['example.com']);
         expect(saved.splitTunnelingIps, ['10.0.0.0/8']);
+        expect(saved.splitTunnelingExcludeLan, isFalse);
+      },
+    );
+
+    testWidgets(
+      'SplitTunnelingDialog compact Light theme renders cleanly at 390x844 mobile viewport',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(
+                SettingsRepository(prefs),
+              ),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              windowsAppsScannerProvider.overrideWithValue(
+                const _FakeWindowsAppsScanner(),
+              ),
+            ],
+            child: MaterialApp(
+              locale: const Locale('fa'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.light,
+                locale: const Locale('fa'),
+              ),
+              home: const Scaffold(
+                body: SplitTunnelingDialog(compact: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Icon), findsNothing);
+        expect(find.text('ذخیره تغییرات'), findsOneWidget);
       },
     );
   });
@@ -1072,6 +1171,18 @@ class _FakeWindowsAppsScanner extends WindowsAppsScanner {
           exeName: 'telegram.exe',
           displayName: 'Telegram Desktop',
           isRunning: false,
+        ),
+        WindowsInstalledApp(
+          exeName: 'svchost.exe',
+          displayName: 'Svchost',
+          isRunning: true,
+          isBackgroundService: true,
+        ),
+        WindowsInstalledApp(
+          exeName: 'AdskAccessService.exe',
+          displayName: 'AdskAccessService',
+          isRunning: true,
+          isBackgroundService: true,
         ),
       ];
 }

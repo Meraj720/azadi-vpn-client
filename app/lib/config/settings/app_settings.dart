@@ -75,6 +75,7 @@ class AppSettings {
     this.splitTunnelingApps = const <String>[],
     this.splitTunnelingDomains = const <String>[],
     this.splitTunnelingIps = const <String>[],
+    this.splitTunnelingExcludeLan = true,
   });
 
   final ThemeMode themeMode;
@@ -188,6 +189,9 @@ class AppSettings {
   /// Validated IPv4 / IPv4 CIDR entries in Split Tunneling rules.
   final List<String> splitTunnelingIps;
 
+  /// Excludes private/RFC1918 LAN ranges from the tunnel during Split Tunneling.
+  final bool splitTunnelingExcludeLan;
+
   /// Resolves `'system'`, `'en'`, or `'fa'` into `'en'` or `'fa'`. When set to
   /// `'system'`, follows OS language `'fa'` -> RTL Persian, otherwise `'en'` LTR.
   static String resolveEffectiveLocaleCode(
@@ -260,6 +264,7 @@ class AppSettings {
     List<String>? splitTunnelingApps,
     List<String>? splitTunnelingDomains,
     List<String>? splitTunnelingIps,
+    bool? splitTunnelingExcludeLan,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -306,6 +311,8 @@ class AppSettings {
       splitTunnelingDomains:
           splitTunnelingDomains ?? this.splitTunnelingDomains,
       splitTunnelingIps: splitTunnelingIps ?? this.splitTunnelingIps,
+      splitTunnelingExcludeLan:
+          splitTunnelingExcludeLan ?? this.splitTunnelingExcludeLan,
     );
   }
 
@@ -349,7 +356,8 @@ class AppSettings {
             other.splitTunnelingMode == splitTunnelingMode &&
             _listEquals(other.splitTunnelingApps, splitTunnelingApps) &&
             _listEquals(other.splitTunnelingDomains, splitTunnelingDomains) &&
-            _listEquals(other.splitTunnelingIps, splitTunnelingIps));
+            _listEquals(other.splitTunnelingIps, splitTunnelingIps) &&
+            other.splitTunnelingExcludeLan == splitTunnelingExcludeLan);
   }
 
   @override
@@ -391,6 +399,7 @@ class AppSettings {
         Object.hashAll(splitTunnelingApps),
         Object.hashAll(splitTunnelingDomains),
         Object.hashAll(splitTunnelingIps),
+        splitTunnelingExcludeLan,
       ]);
 
   static bool _listEquals(List<String> a, List<String> b) {
