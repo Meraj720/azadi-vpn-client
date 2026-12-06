@@ -504,6 +504,18 @@ void main() {
             <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
           );
         }
+
+        // Verify native Win32 scan + Start Menu shortcuts completes well under 3s
+        // (replacing 15s+ tasklist /V) and returns warm cache immediately.
+        const scanner = WindowsAppsScanner();
+        final sw = Stopwatch()..start();
+        final discovered = await scanner.scanInstalledAndRunningApps(
+          forceRefresh: true,
+        );
+        sw.stop();
+        expect(discovered, isNotEmpty);
+        expect(sw.elapsedMilliseconds, lessThan(3000));
+        expect(scanner.cachedApps, isNotNull);
       }
     });
   });

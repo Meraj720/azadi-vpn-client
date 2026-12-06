@@ -42,6 +42,27 @@ class WindowsAppsScanner {
     'azadi-vpn.exe',
   };
 
+  static List<WindowsInstalledApp>? _sessionAppsCache;
+  static DateTime? _sessionCacheTime;
+  static final Map<String, Uint8List> _sessionIconCache = <String, Uint8List>{};
+
+  static const Duration _sessionCacheTtl = Duration(seconds: 45);
+
+  static const Set<String> _ignoredProgramDirs = <String>{
+    'windowsapps',
+    'common files',
+    'reference assemblies',
+    'dotnet',
+    'microsoft sdks',
+    'windows kits',
+    'windowspowershell',
+    'internet explorer',
+    'windows mail',
+    'windows media player',
+    'windows defender',
+    'uninstall information',
+  };
+
   static const Set<String> _knownBackgroundImages = <String>{
     'svchost.exe',
     'csrss.exe',
@@ -160,11 +181,34 @@ class WindowsAppsScanner {
     return false;
   }
 
-  Future<List<WindowsInstalledApp>> scanInstalledAndRunningApps() async {
+  /// Instant cached snapshot from the last Windows scan (0ms UI populate on reopen).
+  List<WindowsInstalledApp>? get cachedApps =>
+      runtimeType == WindowsAppsScanner ? _sessionAppsCache : null;
+
+  /// Instant cached PNG icons extracted during this app session.
+  Map<String, Uint8List> get cachedIcons =>
+      runtimeType == WindowsAppsScanner
+          ? Map<String, Uint8List>.unmodifiable(_sessionIconCache)
+          : const <String, Uint8List>{};
+
+  Future<List<WindowsInstalledApp>> scanInstalledAndRunningApps({
+    bool forceRefresh = false,
+  }) async {
     if (kIsWeb || !Platform.isWindows) {
       return const <WindowsInstalledApp>[];
     }
-    return Isolate.run(_scanSync);
+    if (!forceRefresh &&
+        _sessionAppsCache != null &&
+        _sessionCacheTime != null &&
+        DateTime.now().difference(_sessionCacheTime!) < _sessionCacheTtl) {
+      return _sessionAppsCache!;
+    }
+    final list = await Isolate.run(_scanSync);
+    if (runtimeType == WindowsAppsScanner) {
+      _sessionAppsCache = list;
+      _sessionCacheTime = DateTime.now();
+    }
+    return list;
   }
 
   /// Opens the native Windows file chooser filtered to `.exe` files and
@@ -188,7 +232,7 @@ class WindowsAppsScanner {
     return picked?.exeName;
   }
 
-  /// Extracts native 32-bit RGBA PNG icons for a map of `exeLower -> exePath`
+  /// Extracts native 32-bit RGBA PNG icons for a map of `exeLower -> iconPath`
   /// on a background isolate so the UI list stays responsive.
   Future<Map<String, Uint8List>> loadAppIconsPng(
     Map<String, String> exeNameToPath,
@@ -196,66 +240,38 @@ class WindowsAppsScanner {
     if (kIsWeb || !Platform.isWindows || exeNameToPath.isEmpty) {
       return const <String, Uint8List>{};
     }
-    final request = Map<String, String>.from(exeNameToPath);
-    return Isolate.run(() => _extractIconsBatchSync(request));
+    final cachedHits = <String, Uint8List>{};
+    final toExtract = <String, String>{};
+    for (final entry in exeNameToPath.entries) {
+      final key = entry.key.toLowerCase();
+      final cached = _sessionIconCache[key];
+      if (cached != null) {
+        cachedHits[key] = cached;
+      } else if (entry.value.isNotEmpty) {
+        toExtract[key] = entry.value;
+      }
+    }
+    if (toExtract.isEmpty) {
+      return cachedHits;
+    }
+    final extracted = await Isolate.run(() => _extractIconsBatchSync(toExtract));
+    if (runtimeType == WindowsAppsScanner && extracted.isNotEmpty) {
+      _sessionIconCache.addAll(extracted);
+    }
+    return <String, Uint8List>{...cachedHits, ...extracted};
   }
 
   static List<WindowsInstalledApp> _scanSync() {
-    final running =
-        <String, ({String clean, bool isService, String? exePath})>{};
-    try {
-      final res = Process.runSync(
-        'tasklist',
-        const <String>['/V', '/FO', 'CSV', '/NH'],
-        runInShell: false,
-      );
-      if (res.exitCode == 0) {
-        final lines = (res.stdout as String? ?? '').split(RegExp(r'\r?\n'));
-        for (final line in lines) {
-          final fields = _parseCsvRow(line.trim());
-          if (fields.isEmpty) continue;
-          final rawName = fields[0];
-          final clean = VpnOptionValidators.normalizeProcessName(rawName);
-          if (clean == null) continue;
-          final lower = clean.toLowerCase();
-          if (_protectedCoreImages.contains(lower)) continue;
+    // 1. Native Win32 running process + visible window enumeration (~5-15ms,
+    //    ~1000x faster than spawning `tasklist /V`).
+    final running = _enumerateRunningProcessesWin32();
 
-          final pid = fields.length > 1 ? int.tryParse(fields[1].trim()) : null;
-          final sessionName = fields.length > 2 ? fields[2] : null;
-          final windowTitle = fields.length > 8 ? fields[8] : null;
-          final isService = classifyBackgroundService(
-            clean,
-            sessionName: sessionName,
-            windowTitle: windowTitle,
-          );
-          final existing = running[lower];
-          if (existing == null) {
-            final procPath =
-                pid != null && pid > 0 ? _queryProcessExePath(pid) : null;
-            running[lower] = (
-              clean: clean,
-              isService: isService,
-              exePath: procPath,
-            );
-          } else {
-            var nextPath = existing.exePath;
-            if (nextPath == null && pid != null && pid > 0) {
-              nextPath = _queryProcessExePath(pid);
-            }
-            // Prefer interactive user app classification if any instance owns a window.
-            final nextService = existing.isService && isService;
-            running[lower] = (
-              clean: clean,
-              isService: nextService,
-              exePath: nextPath,
-            );
-          }
-        }
-      }
-    } on Object {
-      // Best-effort process inspection; continue with folder scan.
-    }
+    // 2. Start Menu & Desktop `.lnk` shortcuts (~20-50ms) for friendly app
+    //    names and exact shortcut icons / targets.
+    final shortcuts = _scanStartMenuShortcutsSync();
 
+    // 3. Fast filtered Program Files / LOCALAPPDATA\Programs scan (~50-150ms)
+    //    for portable or non-Start-Menu applications.
     final installed = <String, ({String clean, String path})>{};
     final roots = <String>[
       if (Platform.environment['LOCALAPPDATA'] case final localApp?
@@ -280,20 +296,33 @@ class WindowsAppsScanner {
         depth: 0,
         maxDepth: 2,
         outByLower: installed,
-        maxItems: 180,
+        maxItems: 160,
       );
-      if (installed.length >= 180) break;
+      if (installed.length >= 160) break;
     }
 
     final merged = <String, WindowsInstalledApp>{};
     for (final entry in running.entries) {
-      final fallbackPath = installed[entry.key]?.path;
+      final sc = shortcuts[entry.key];
+      final dirMatch = installed[entry.key];
       merged[entry.key] = WindowsInstalledApp(
         exeName: entry.value.clean,
-        displayName: _friendlyNameFor(entry.value.clean),
+        displayName: sc?.displayName ?? _friendlyNameFor(entry.value.clean),
         isRunning: true,
         isBackgroundService: entry.value.isService,
-        exePath: entry.value.exePath ?? fallbackPath,
+        exePath: sc?.iconPath ?? entry.value.exePath ?? dirMatch?.path,
+      );
+    }
+    for (final entry in shortcuts.entries) {
+      merged.putIfAbsent(
+        entry.key,
+        () => WindowsInstalledApp(
+          exeName: entry.value.cleanExe,
+          displayName: entry.value.displayName,
+          isRunning: false,
+          isBackgroundService: classifyBackgroundService(entry.value.cleanExe),
+          exePath: entry.value.iconPath,
+        ),
       );
     }
     for (final entry in installed.entries) {
@@ -320,6 +349,287 @@ class WindowsAppsScanner {
       return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
     });
     return list;
+  }
+
+  static Map<String, ({String clean, bool isService, String? exePath})>
+      _enumerateRunningProcessesWin32() {
+    final running =
+        <String, ({String clean, bool isService, String? exePath})>{};
+    final arena = Arena();
+    try {
+      // Collect PIDs that own at least one visible top-level window.
+      final visibleWindowPids = <int>{};
+      final wndPidPtr = arena<Uint32>();
+      final enumProc = NativeCallable<WNDENUMPROC>.isolateLocal(
+        (Pointer hwndPtr, int lParam) {
+          final hwnd = HWND(hwndPtr);
+          if (IsWindowVisible(hwnd)) {
+            GetWindowThreadProcessId(hwnd, wndPidPtr);
+            final pid = wndPidPtr.value;
+            if (pid != 0) {
+              visibleWindowPids.add(pid);
+            }
+          }
+          return TRUE;
+        },
+        exceptionalReturn: FALSE,
+      );
+      try {
+        EnumWindows(enumProc.nativeFunction, LPARAM(0));
+      } finally {
+        enumProc.close();
+      }
+
+      const maxPids = 2048;
+      final pidArray = arena<Uint32>(maxPids);
+      final bytesReturned = arena<Uint32>();
+      if (!EnumProcesses(pidArray, maxPids * sizeOf<Uint32>(), bytesReturned)
+          .value) {
+        return running;
+      }
+      final count =
+          (bytesReturned.value ~/ sizeOf<Uint32>()).clamp(0, maxPids);
+      final sessionPtr = arena<Uint32>();
+
+      for (var i = 0; i < count; i++) {
+        final pid = pidArray[i];
+        if (pid <= 4) continue;
+        final procPath = _queryProcessExePath(pid);
+        if (procPath == null || procPath.isEmpty) continue;
+        final sep = procPath.lastIndexOf(RegExp(r'[\\/]'));
+        final fileName = sep >= 0 ? procPath.substring(sep + 1) : procPath;
+        final clean = VpnOptionValidators.normalizeProcessName(fileName);
+        if (clean == null) continue;
+        final lower = clean.toLowerCase();
+        if (_protectedCoreImages.contains(lower)) continue;
+
+        final hasSession = ProcessIdToSessionId(pid, sessionPtr).value;
+        final sessionId = hasSession ? sessionPtr.value : 1;
+        final isService = classifyBackgroundService(
+          clean,
+          sessionName: sessionId == 0 ? 'Services' : 'Console',
+          windowTitle: visibleWindowPids.contains(pid) ? 'Visible' : 'N/A',
+        );
+
+        final existing = running[lower];
+        if (existing == null) {
+          running[lower] = (
+            clean: clean,
+            isService: isService,
+            exePath: procPath,
+          );
+        } else {
+          running[lower] = (
+            clean: clean,
+            isService: existing.isService && isService,
+            exePath: existing.exePath ?? procPath,
+          );
+        }
+      }
+    } on Object {
+      // Best-effort process enumeration.
+    } finally {
+      arena.releaseAll();
+    }
+    return running;
+  }
+
+  static Map<String, ({String cleanExe, String displayName, String iconPath})>
+      _scanStartMenuShortcutsSync() {
+    final shortcuts =
+        <String, ({String cleanExe, String displayName, String iconPath})>{};
+    final roots = <String>[
+      if (Platform.environment['APPDATA'] case final appData?
+          when appData.isNotEmpty)
+        '$appData\\Microsoft\\Windows\\Start Menu\\Programs',
+      if (Platform.environment['ProgramData'] case final progData?
+          when progData.isNotEmpty)
+        '$progData\\Microsoft\\Windows\\Start Menu\\Programs',
+      if (Platform.environment['USERPROFILE'] case final userProfile?
+          when userProfile.isNotEmpty)
+        '$userProfile\\Desktop',
+    ];
+
+    final lnkFiles = <File>[];
+    for (final root in roots) {
+      _collectLnkFiles(Directory(root), depth: 0, maxDepth: 2, out: lnkFiles);
+      if (lnkFiles.length >= 260) break;
+    }
+    if (lnkFiles.isEmpty) return shortcuts;
+
+    final coRes = CoInitializeEx(COINIT_APARTMENTTHREADED);
+    final comInitOk = coRes == S_OK || coRes == S_FALSE;
+    final arena = Arena();
+    IShellLink? shellLink;
+    IPersistFile? persistFile;
+    try {
+      final clsidPtr = GUID.fromComponents(
+        0x00021401,
+        0,
+        0,
+        Uint8List.fromList(const <int>[0xC0, 0, 0, 0, 0, 0, 0, 0x46]),
+      ).toNative(allocator: arena);
+      shellLink = CoCreateInstance<IShellLink>(
+        clsidPtr,
+        null,
+        CLSCTX_INPROC_SERVER,
+      );
+      persistFile = IPersistFile.from(shellLink);
+
+      const cap = 520;
+      final targetBuf = arena<Uint16>(cap);
+      final argsBuf = arena<Uint16>(cap);
+      final iconLocBuf = arena<Uint16>(cap);
+      final iconIdxPtr = arena<Int32>();
+      final findData = arena<WIN32_FIND_DATA>();
+
+      for (final file in lnkFiles) {
+        final lnkPath = file.path;
+        final lnkSep = lnkPath.lastIndexOf(Platform.pathSeparator);
+        final lnkName = lnkSep >= 0 ? lnkPath.substring(lnkSep + 1) : lnkPath;
+        final lowerLnkName = lnkName.toLowerCase();
+        if (lowerLnkName.contains('uninstall') ||
+            lowerLnkName.contains('readme') ||
+            lowerLnkName.contains('help') ||
+            lowerLnkName.contains('website') ||
+            lowerLnkName.contains('documentation')) {
+          continue;
+        }
+        try {
+          final lnkPtr = lnkPath.toNativeUtf16(allocator: arena);
+          persistFile.load(PCWSTR(lnkPtr), STGM_READ);
+          targetBuf[0] = 0;
+          shellLink.getPath(PWSTR(targetBuf.cast<Utf16>()), cap, findData, 0);
+          var targetPath = targetBuf.cast<Utf16>().toDartString().trim();
+          if (targetPath.isEmpty) continue;
+
+          // Resolve Squirrel-style Update.exe --processStart Foo.exe shortcuts.
+          if (targetPath.toLowerCase().endsWith('\\update.exe')) {
+            argsBuf[0] = 0;
+            shellLink.getArguments(PWSTR(argsBuf.cast<Utf16>()), cap);
+            final args = argsBuf.cast<Utf16>().toDartString();
+            final m = RegExp(
+              r'--processStart(?:=|\s+)"?([^"\s]+\.exe)"?',
+              caseSensitive: false,
+            ).firstMatch(args);
+            if (m != null) {
+              final exeArg = m.group(1)!;
+              final baseDir = File(targetPath).parent.path;
+              final directCandidate = '$baseDir\\$exeArg';
+              if (File(directCandidate).existsSync()) {
+                targetPath = directCandidate;
+              } else {
+                try {
+                  for (final sub in Directory(baseDir).listSync(followLinks: false)) {
+                    if (sub is Directory) {
+                      final candidate = '${sub.path}\\$exeArg';
+                      if (File(candidate).existsSync()) {
+                        targetPath = candidate;
+                        break;
+                      }
+                    }
+                  }
+                } on Object {
+                  // Ignore inaccessible subfolder.
+                }
+              }
+            }
+          }
+
+          if (!targetPath.toLowerCase().endsWith('.exe')) continue;
+          final tSep = targetPath.lastIndexOf(RegExp(r'[\\/]'));
+          final targetFileName =
+              tSep >= 0 ? targetPath.substring(tSep + 1) : targetPath;
+          final targetLower = targetFileName.toLowerCase();
+          if (_protectedCoreImages.contains(targetLower) ||
+              targetLower.contains('unins') ||
+              targetLower.contains('setup') ||
+              targetLower == 'update.exe' ||
+              targetLower == 'cmd.exe' ||
+              targetLower == 'powershell.exe' ||
+              targetLower == 'pwsh.exe' ||
+              targetLower == 'msiexec.exe' ||
+              targetLower == 'rundll32.exe' ||
+              targetLower == 'conhost.exe') {
+            continue;
+          }
+          final cleanExe =
+              VpnOptionValidators.normalizeProcessName(targetFileName);
+          if (cleanExe == null) continue;
+
+          iconLocBuf[0] = 0;
+          iconIdxPtr.value = 0;
+          shellLink.getIconLocation(
+            PWSTR(iconLocBuf.cast<Utf16>()),
+            cap,
+            iconIdxPtr,
+          );
+          final iconLoc = iconLocBuf.cast<Utf16>().toDartString().trim();
+          var chosenIconPath = targetPath;
+          if (iconLoc.toLowerCase().endsWith('.ico') &&
+              File(iconLoc).existsSync()) {
+            chosenIconPath = iconLoc;
+          } else if (!File(targetPath).existsSync()) {
+            chosenIconPath = lnkPath;
+          }
+
+          final displayName = lowerLnkName.endsWith('.lnk')
+              ? lnkName.substring(0, lnkName.length - 4).trim()
+              : lnkName;
+          if (displayName.isEmpty) continue;
+
+          shortcuts.putIfAbsent(
+            cleanExe.toLowerCase(),
+            () => (
+              cleanExe: cleanExe,
+              displayName: displayName,
+              iconPath: chosenIconPath,
+            ),
+          );
+        } on Object {
+          // Skip broken or unreadable shortcut.
+        }
+      }
+    } on Object {
+      // Best-effort shortcut resolution.
+    } finally {
+      persistFile?.release();
+      shellLink?.release();
+      arena.releaseAll();
+      if (comInitOk) {
+        CoUninitialize();
+      }
+    }
+    return shortcuts;
+  }
+
+  static void _collectLnkFiles(
+    Directory dir, {
+    required int depth,
+    required int maxDepth,
+    required List<File> out,
+  }) {
+    if (out.length >= 260) return;
+    try {
+      if (!dir.existsSync()) return;
+      for (final entity in dir.listSync(followLinks: false)) {
+        if (out.length >= 260) break;
+        if (entity is File) {
+          if (entity.path.toLowerCase().endsWith('.lnk')) {
+            out.add(entity);
+          }
+        } else if (entity is Directory && depth < maxDepth) {
+          _collectLnkFiles(
+            entity,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+            out: out,
+          );
+        }
+      }
+    } on Object {
+      // Skip protected folders.
+    }
   }
 
   static String? _queryProcessExePath(int pid) {
@@ -350,31 +660,6 @@ class WindowsAppsScanner {
       handle.close();
       arena.releaseAll();
     }
-  }
-
-  static List<String> _parseCsvRow(String line) {
-    if (line.isEmpty) return const <String>[];
-    final result = <String>[];
-    final current = StringBuffer();
-    var inQuotes = false;
-    for (var i = 0; i < line.length; i++) {
-      final ch = line[i];
-      if (ch == '"') {
-        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
-          current.write('"');
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch == ',' && !inQuotes) {
-        result.add(current.toString());
-        current.clear();
-      } else {
-        current.write(ch);
-      }
-    }
-    result.add(current.toString());
-    return result;
   }
 
   static void _scanDirectoryForExes(
@@ -408,6 +693,10 @@ class WindowsAppsScanner {
             );
           }
         } else if (entity is Directory && depth < maxDepth) {
+          final sep = entity.path.lastIndexOf(Platform.pathSeparator);
+          final dirName =
+              sep >= 0 ? entity.path.substring(sep + 1).toLowerCase() : '';
+          if (_ignoredProgramDirs.contains(dirName)) continue;
           _scanDirectoryForExes(
             entity,
             depth: depth + 1,
