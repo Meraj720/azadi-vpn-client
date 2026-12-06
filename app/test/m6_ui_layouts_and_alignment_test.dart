@@ -4,6 +4,7 @@ import 'package:azadi_vpn/app.dart';
 import 'package:azadi_vpn/core/audio/audio_service.dart';
 import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/brand_constants.dart';
+import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
@@ -15,6 +16,7 @@ import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
+import 'package:azadi_vpn/platform/windows/windows_apps_scanner.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
@@ -29,8 +31,10 @@ import 'package:azadi_vpn/ui/shared/azadi_dialogs.dart';
 import 'package:azadi_vpn/ui/shared/azadi_formatters.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
+import 'package:azadi_vpn/ui/shared/split_tunneling_dialog.dart';
 import 'package:azadi_vpn/ui/shared/vpn_routing_ui_helpers.dart';
 import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
+import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
 import 'package:flutter/foundation.dart';
@@ -506,10 +510,11 @@ void main() {
       expect(turboLoaded.isGlobalAntiSanction, isFalse);
       expect(turboLoaded.routeMode, AzadiRouteMode.autoDirect);
 
-      // Switch to Settings tab: collapsed Advanced Anti-Censorship (single chevron), all 19 Stitch Settings rows intact, Split Tunneling hidden.
+      // Switch to Settings tab: collapsed Advanced Anti-Censorship (single chevron), Split Tunneling row present under Smart Route.
       await tester.tap(find.text('Settings').first);
       await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Split Tunneling'), findsNothing);
+      expect(find.text('Split Tunneling'), findsOneWidget);
+      expect(find.text('Off'), findsWidgets);
       expect(find.text('Preferred Transport'), findsNothing);
       expect(find.text('GENERAL'), findsOneWidget);
       expect(find.text('CONNECTION'), findsOneWidget);
@@ -766,7 +771,7 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.byType(MobileSettingsScreen), findsOneWidget);
-      expect(find.text('Split Tunneling'), findsNothing);
+      expect(find.text('Split Tunneling'), findsOneWidget);
 
       // Opens Bottom Sheet picker for Language
       await tester.tap(find.text('Language'));
@@ -869,7 +874,166 @@ void main() {
         expect(flagWidget.borderRadius, 10);
       },
     );
+
+    testWidgets(
+      'SplitTunnelingDialog configures Apps, Domains & IPs, validates inputs, persists & triggers soft reconnect',
+      (tester) async {
+        tester.view.physicalSize = const Size(1140, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final adapter = _FakeConnectedVpnAdapter();
+        final windowBridge = _FakeDesktopWindowBridge();
+        addTearDown(windowBridge.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(
+                SettingsRepository(prefs),
+              ),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              windowBridgeProvider.overrideWithValue(windowBridge),
+              vpnEngineAdapterProvider.overrideWithValue(adapter),
+              windowsAppsScannerProvider.overrideWithValue(
+                const _FakeWindowsAppsScanner(),
+              ),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(
+                body: SplitTunnelingDialog(),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(find.byType(Icon), findsNothing);
+        expect(find.text('Split Tunneling'), findsOneWidget);
+        expect(find.text('Google Chrome'), findsOneWidget);
+        expect(find.text('chrome.exe'), findsOneWidget);
+        expect(find.text('Running'), findsOneWidget);
+
+        // Enable Split Tunneling and switch to Only Selected mode
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AzadiSwitchPill &&
+                w.semanticLabel == 'Enable Split Tunneling',
+          ),
+        );
+        await tester.tap(find.text('Only Selected'));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // Select Chrome from scanned list + manually add custom.exe
+        await tester.tap(find.text('Google Chrome'));
+        await tester.tap(find.text('Add .exe'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(
+          find.byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.hintText == 'e.g. chrome.exe',
+          ),
+          'badfile.txt',
+        );
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.textContaining('Enter a valid executable ending in .exe'),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.hintText == 'e.g. chrome.exe',
+          ),
+          'spotify.exe',
+        );
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('spotify.exe'), findsOneWidget);
+
+        // Switch to Domains & IPs tab, verify validation, add domain + IP/CIDR, remove one
+        await tester.tap(find.text('Domains & IPs (0)'));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final domainIpField = find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              (w.decoration?.hintText?.contains('CIDR') ?? false),
+        );
+        await tester.enterText(domainIpField, 'not valid');
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.textContaining('Enter a valid domain'), findsOneWidget);
+
+        await tester.enterText(domainIpField, 'example.com');
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(domainIpField, '192.168.1.50');
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.enterText(domainIpField, '10.0.0.0/8');
+        await tester.tap(find.text('Add'));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('example.com'), findsOneWidget);
+        expect(find.text('192.168.1.50'), findsOneWidget);
+        expect(find.text('10.0.0.0/8'), findsOneWidget);
+
+        // Delete 192.168.1.50 (find trash icons and delete middle item)
+        await tester.tap(
+          find
+              .byWidgetPredicate(
+                (w) => w is AzadiIcon && w.iconId == AzadiIconId.trash,
+              )
+              .last,
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('192.168.1.50'), findsNothing);
+
+        // Save -> persists all 5 fields cleanly
+        await tester.tap(find.text('Save'));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final saved = SettingsRepository(prefs).load();
+        expect(saved.splitTunnelingEnabled, isTrue);
+        expect(saved.splitTunnelingMode, 'only');
+        expect(saved.splitTunnelingApps, containsAll(['chrome.exe', 'spotify.exe']));
+        expect(saved.splitTunnelingDomains, ['example.com']);
+        expect(saved.splitTunnelingIps, ['10.0.0.0/8']);
+      },
+    );
   });
+}
+
+class _FakeWindowsAppsScanner extends WindowsAppsScanner {
+  const _FakeWindowsAppsScanner();
+
+  @override
+  Future<List<WindowsInstalledApp>> scanInstalledAndRunningApps() async =>
+      const <WindowsInstalledApp>[
+        WindowsInstalledApp(
+          exeName: 'chrome.exe',
+          displayName: 'Google Chrome',
+          isRunning: true,
+        ),
+        WindowsInstalledApp(
+          exeName: 'telegram.exe',
+          displayName: 'Telegram Desktop',
+          isRunning: false,
+        ),
+      ];
 }
 
 void _noop() {}

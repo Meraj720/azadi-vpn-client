@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Added & Updated**
+
+* **Per-App & Domain/IP Split Tunneling (`bypass` / `only`) on `sing-box 1.14.5` (`app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `vpn_routing_options.dart`, `singbox_config_builder.dart`, `core_orchestrator.dart`, `vpn_controller.dart`, `windows_vpn_engine_adapter.dart`, `android_vpn_engine_adapter.dart`, `windows_apps_scanner.dart`, `core_runner.h`, `core_runner.cpp`, `split_tunneling_dialog.dart`, `desktop_settings_screen.dart`, `mobile_settings_screen.dart`, `app_en.arb`, `app_fa.arb`):**
+  * Added persisted Split Tunneling settings (`splitTunnelingEnabled`, `splitTunnelingMode`, `splitTunnelingApps`, `splitTunnelingDomains`, `splitTunnelingIps`) with strict process/domain/IPv4-CIDR sanitization on both Dart and Windows C++ (`AzadiVpnService.exe`) IPC boundaries.
+  * Implemented real `sing-box 1.14.5` `bypass` (selected `process_name`/`domain_suffix`/`ip_cidr` direct, `dns-direct`, `final: proxy`) and `only` (protected service binaries + `ip_is_private` direct, selected items `proxy`, `domain_suffix` `dns-remote`, `dns.final: dns-direct`, `route.final: direct`) rules verified via `sing-box.exe check -c`.
+  * Added `Split Tunneling` row under `Settings -> Network` with live summary (`Off` or selected counts) and branded modal (`Apps` scanner + manual/Win32 `.exe` picker, `Domains & IPs` manager with live validation, Proxy-mode note, EN/FA copy, and automatic soft reconnect on save).
+
 ## **Polished & Visual Parity**
 
 * **Desktop & Mobile `Settings` Inline Segmented Rows, Anti-Censorship Parity, Live `Check for Updates` & Jitter-Free Hover (`azadi_ui_primitives.dart`, `azadi_colors.dart`, `desktop_settings_screen.dart`, `mobile_settings_screen.dart`, `settings_components.dart`, `vpn_routing_ui_helpers.dart`, `mobile_home_screen.dart`, `mobile_shell.dart`):**

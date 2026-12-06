@@ -70,6 +70,11 @@ class AppSettings {
     this.customMtu = 1280,
     this.upstreamProxyUrl = '',
     this.lastSuccessfulMasqueVariant = 'quic',
+    this.splitTunnelingEnabled = false,
+    this.splitTunnelingMode = 'bypass',
+    this.splitTunnelingApps = const <String>[],
+    this.splitTunnelingDomains = const <String>[],
+    this.splitTunnelingIps = const <String>[],
   });
 
   final ThemeMode themeMode;
@@ -167,6 +172,22 @@ class AppSettings {
   /// repeating 30s QUIC timeouts on QUIC-blocked ISPs.
   final String lastSuccessfulMasqueVariant;
 
+  /// Enables per-app (`.exe` on Windows TUN) and domain/IP Split Tunneling.
+  final bool splitTunnelingEnabled;
+
+  /// `'bypass'` = selected items bypass VPN; `'only'` = only selected items
+  /// route through VPN (`route.final = direct`).
+  final String splitTunnelingMode;
+
+  /// Validated `.exe` process names included in Split Tunneling rules.
+  final List<String> splitTunnelingApps;
+
+  /// Validated domain suffixes (`example.com`, `.ir`) in Split Tunneling rules.
+  final List<String> splitTunnelingDomains;
+
+  /// Validated IPv4 / IPv4 CIDR entries in Split Tunneling rules.
+  final List<String> splitTunnelingIps;
+
   /// Resolves `'system'`, `'en'`, or `'fa'` into `'en'` or `'fa'`. When set to
   /// `'system'`, follows OS language `'fa'` -> RTL Persian, otherwise `'en'` LTR.
   static String resolveEffectiveLocaleCode(
@@ -234,6 +255,11 @@ class AppSettings {
     int? customMtu,
     String? upstreamProxyUrl,
     String? lastSuccessfulMasqueVariant,
+    bool? splitTunnelingEnabled,
+    String? splitTunnelingMode,
+    List<String>? splitTunnelingApps,
+    List<String>? splitTunnelingDomains,
+    List<String>? splitTunnelingIps,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -273,6 +299,13 @@ class AppSettings {
       upstreamProxyUrl: upstreamProxyUrl ?? this.upstreamProxyUrl,
       lastSuccessfulMasqueVariant:
           lastSuccessfulMasqueVariant ?? this.lastSuccessfulMasqueVariant,
+      splitTunnelingEnabled:
+          splitTunnelingEnabled ?? this.splitTunnelingEnabled,
+      splitTunnelingMode: splitTunnelingMode ?? this.splitTunnelingMode,
+      splitTunnelingApps: splitTunnelingApps ?? this.splitTunnelingApps,
+      splitTunnelingDomains:
+          splitTunnelingDomains ?? this.splitTunnelingDomains,
+      splitTunnelingIps: splitTunnelingIps ?? this.splitTunnelingIps,
     );
   }
 
@@ -311,7 +344,12 @@ class AppSettings {
             other.ipPreference == ipPreference &&
             other.customMtu == customMtu &&
             other.upstreamProxyUrl == upstreamProxyUrl &&
-            other.lastSuccessfulMasqueVariant == lastSuccessfulMasqueVariant);
+            other.lastSuccessfulMasqueVariant == lastSuccessfulMasqueVariant &&
+            other.splitTunnelingEnabled == splitTunnelingEnabled &&
+            other.splitTunnelingMode == splitTunnelingMode &&
+            _listEquals(other.splitTunnelingApps, splitTunnelingApps) &&
+            _listEquals(other.splitTunnelingDomains, splitTunnelingDomains) &&
+            _listEquals(other.splitTunnelingIps, splitTunnelingIps));
   }
 
   @override
@@ -348,6 +386,11 @@ class AppSettings {
         customMtu,
         upstreamProxyUrl,
         lastSuccessfulMasqueVariant,
+        splitTunnelingEnabled,
+        splitTunnelingMode,
+        Object.hashAll(splitTunnelingApps),
+        Object.hashAll(splitTunnelingDomains),
+        Object.hashAll(splitTunnelingIps),
       ]);
 
   static bool _listEquals(List<String> a, List<String> b) {

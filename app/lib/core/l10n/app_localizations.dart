@@ -1495,6 +1495,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thank you! Your Zero-IP report was sent.'**
   String get reportIssueSuccessMessage;
+
+  /// No description provided for @splitTunnelingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Split Tunneling'**
+  String get splitTunnelingTitle;
+
+  /// No description provided for @splitTunnelingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which apps, domains, or IPs use or bypass VPN'**
+  String get splitTunnelingSubtitle;
+
+  /// No description provided for @splitTunnelingOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get splitTunnelingOff;
+
+  /// No description provided for @splitTunnelingEnableLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Split Tunneling'**
+  String get splitTunnelingEnableLabel;
+
+  /// No description provided for @splitTunnelingModeBypass.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypass Selected'**
+  String get splitTunnelingModeBypass;
+
+  /// No description provided for @splitTunnelingModeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only Selected'**
+  String get splitTunnelingModeOnly;
+
+  /// No description provided for @splitTunnelingProxyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-app split tunneling works in TUN mode. Domain & IP rules work in all modes.'**
+  String get splitTunnelingProxyNote;
+
+  /// No description provided for @splitTunnelingTabApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get splitTunnelingTabApps;
+
+  /// No description provided for @splitTunnelingTabDomainsIps.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains & IPs'**
+  String get splitTunnelingTabDomainsIps;
+
+  /// No description provided for @splitTunnelingSearchAppsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search apps or .exe...'**
+  String get splitTunnelingSearchAppsHint;
+
+  /// No description provided for @splitTunnelingAddExeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add .exe'**
+  String get splitTunnelingAddExeButton;
+
+  /// No description provided for @splitTunnelingBrowseExeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse...'**
+  String get splitTunnelingBrowseExeButton;
+
+  /// No description provided for @splitTunnelingEnterExeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. chrome.exe'**
+  String get splitTunnelingEnterExeHint;
+
+  /// No description provided for @splitTunnelingInvalidExe.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid executable ending in .exe (without path or quotes).'**
+  String get splitTunnelingInvalidExe;
+
+  /// No description provided for @splitTunnelingRunningBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get splitTunnelingRunningBadge;
+
+  /// No description provided for @splitTunnelingNoAppsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching apps found. Use Add .exe to enter a filename.'**
+  String get splitTunnelingNoAppsFound;
+
+  /// No description provided for @splitTunnelingDomainIpHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)'**
+  String get splitTunnelingDomainIpHint;
+
+  /// No description provided for @splitTunnelingAddRuleButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get splitTunnelingAddRuleButton;
+
+  /// No description provided for @splitTunnelingInvalidDomainOrIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid domain (example.com / .ir) or IPv4 / CIDR (192.168.1.50).'**
+  String get splitTunnelingInvalidDomainOrIp;
+
+  /// No description provided for @splitTunnelingNoDomainIpRules.
+  ///
+  /// In en, this message translates to:
+  /// **'No domains or IP rules added yet.'**
+  String get splitTunnelingNoDomainIpRules;
+
+  /// No description provided for @splitTunnelingRuleTypeDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'DOMAIN'**
+  String get splitTunnelingRuleTypeDomain;
+
+  /// No description provided for @splitTunnelingRuleTypeIp.
+  ///
+  /// In en, this message translates to:
+  /// **'IP'**
+  String get splitTunnelingRuleTypeIp;
+
+  /// No description provided for @splitTunnelingSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get splitTunnelingSaveButton;
+
+  /// No description provided for @splitTunnelingCancelButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get splitTunnelingCancelButton;
+
+  /// No description provided for @splitTunnelingCountApps.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} apps'**
+  String splitTunnelingCountApps(int count);
+
+  /// No description provided for @splitTunnelingCountDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} domains'**
+  String splitTunnelingCountDomains(int count);
+
+  /// No description provided for @splitTunnelingCountIps.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} IPs'**
+  String splitTunnelingCountIps(int count);
 }
 
 class _AppLocalizationsDelegate

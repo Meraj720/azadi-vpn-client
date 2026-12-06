@@ -272,6 +272,33 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// from signed `global_nodes` / local override.
   Future<void> selectFreeGlobalPlan() =>
       selectFreePlanMode(AzadiRouteMode.globalReality);
+
+  Future<void> setSplitTunnelingConfig({
+    required bool enabled,
+    required String mode,
+    required List<String> apps,
+    required List<String> domains,
+    required List<String> ips,
+  }) async {
+    final normalizedMode =
+        VpnOptionValidators.normalizeSplitTunnelingMode(mode);
+    final sanitizedApps = VpnOptionValidators.sanitizeProcessNames(apps);
+    final sanitizedDomains = VpnOptionValidators.sanitizeDomainRules(domains);
+    final sanitizedIps = VpnOptionValidators.sanitizeIpCidrRules(ips);
+    state = state.copyWith(
+      splitTunnelingEnabled: enabled,
+      splitTunnelingMode: normalizedMode,
+      splitTunnelingApps: sanitizedApps,
+      splitTunnelingDomains: sanitizedDomains,
+      splitTunnelingIps: sanitizedIps,
+    );
+    final repo = ref.read(settingsRepositoryProvider);
+    await repo.saveSplitTunnelingEnabled(enabled);
+    await repo.saveSplitTunnelingMode(normalizedMode);
+    await repo.saveSplitTunnelingApps(sanitizedApps);
+    await repo.saveSplitTunnelingDomains(sanitizedDomains);
+    await repo.saveSplitTunnelingIps(sanitizedIps);
+  }
 }
 
 final settingsProvider =

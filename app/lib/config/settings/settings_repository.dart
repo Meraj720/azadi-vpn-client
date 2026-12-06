@@ -49,6 +49,11 @@ class SettingsRepository {
   static const String _keyUpstreamProxyUrl = 'vpn.upstreamProxyUrl';
   static const String _keyLastMasqueVariant = 'vpn.lastSuccessfulMasqueVariant';
   static const String _keyGeoRulesLastUpdatedMs = 'vpn.geoRulesLastUpdatedMs';
+  static const String _keySplitTunnelingEnabled = 'vpn.splitTunnelingEnabled';
+  static const String _keySplitTunnelingMode = 'vpn.splitTunnelingMode';
+  static const String _keySplitTunnelingApps = 'vpn.splitTunnelingApps';
+  static const String _keySplitTunnelingDomains = 'vpn.splitTunnelingDomains';
+  static const String _keySplitTunnelingIps = 'vpn.splitTunnelingIps';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -144,6 +149,19 @@ class SettingsRepository {
         'h2_frag' => 'h2_frag',
         _ => 'quic',
       },
+      splitTunnelingEnabled: _prefs.getBool(_keySplitTunnelingEnabled) ?? false,
+      splitTunnelingMode: VpnOptionValidators.normalizeSplitTunnelingMode(
+        _prefs.getString(_keySplitTunnelingMode),
+      ),
+      splitTunnelingApps: VpnOptionValidators.sanitizeProcessNames(
+        _prefs.getStringList(_keySplitTunnelingApps) ?? const <String>[],
+      ),
+      splitTunnelingDomains: VpnOptionValidators.sanitizeDomainRules(
+        _prefs.getStringList(_keySplitTunnelingDomains) ?? const <String>[],
+      ),
+      splitTunnelingIps: VpnOptionValidators.sanitizeIpCidrRules(
+        _prefs.getStringList(_keySplitTunnelingIps) ?? const <String>[],
+      ),
     );
   }
 
@@ -295,6 +313,38 @@ class SettingsRepository {
 
   Future<void> saveLastSuccessfulMasqueVariant(String variant) async {
     await _prefs.setString(_keyLastMasqueVariant, variant);
+  }
+
+  Future<void> saveSplitTunnelingEnabled(bool enabled) async {
+    await _prefs.setBool(_keySplitTunnelingEnabled, enabled);
+  }
+
+  Future<void> saveSplitTunnelingMode(String mode) async {
+    await _prefs.setString(
+      _keySplitTunnelingMode,
+      VpnOptionValidators.normalizeSplitTunnelingMode(mode),
+    );
+  }
+
+  Future<void> saveSplitTunnelingApps(List<String> apps) async {
+    await _prefs.setStringList(
+      _keySplitTunnelingApps,
+      VpnOptionValidators.sanitizeProcessNames(apps),
+    );
+  }
+
+  Future<void> saveSplitTunnelingDomains(List<String> domains) async {
+    await _prefs.setStringList(
+      _keySplitTunnelingDomains,
+      VpnOptionValidators.sanitizeDomainRules(domains),
+    );
+  }
+
+  Future<void> saveSplitTunnelingIps(List<String> ips) async {
+    await _prefs.setStringList(
+      _keySplitTunnelingIps,
+      VpnOptionValidators.sanitizeIpCidrRules(ips),
+    );
   }
 
   int? loadGeoRulesLastUpdatedMs() => _prefs.getInt(_keyGeoRulesLastUpdatedMs);

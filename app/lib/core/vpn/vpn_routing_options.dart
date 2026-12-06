@@ -269,9 +269,27 @@ abstract final class AzadiCountries {
   }
 }
 
-/// Strict validation helpers for user-supplied anti-censorship CLI values.
+/// Strict validation helpers for user-supplied anti-censorship CLI values and
+/// Split Tunneling rules (`sing-box 1.14.5` safe process, domain & IP/CIDR rules).
 abstract final class VpnOptionValidators {
   static final RegExp _fragmentRangeRe = RegExp(r'^\d{1,4}(-\d{1,4})?$');
+  static final RegExp _processNameRe = RegExp(
+    r'^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\.exe$',
+    caseSensitive: false,
+  );
+  static final RegExp _dnsLabelRe = RegExp(
+    r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+  );
+  static final RegExp _digitsOnlyRe = RegExp(r'^\d+$');
+
+  static const Set<String> protectedCoreProcessNames = <String>{
+    'aether.exe',
+    'azadivpnservice.exe',
+    'sing-box.exe',
+  };
+
+  static const int maxSplitTunnelingApps = 128;
+  static const int maxSplitTunnelingRules = 256;
 
   static String sanitizeFragmentSpec(String? raw, {required String fallback}) {
     final trimmed = raw?.trim() ?? '';
@@ -295,5 +313,157 @@ abstract final class VpnOptionValidators {
       return '';
     }
     return trimmed;
+  }
+
+  static String normalizeSplitTunnelingMode(String? raw) {
+    return raw?.trim().toLowerCase() == 'only' ? 'only' : 'bypass';
+  }
+
+  /// Validates a strict `.exe` process name (without path, quotes, or
+  /// protected internal VPN service executables).
+  static String? normalizeProcessName(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty ||
+        trimmed.length > 128 ||
+        trimmed.contains('..') ||
+        trimmed.contains('\\') ||
+        trimmed.contains('/') ||
+        !_processNameRe.hasMatch(trimmed)) {
+      return null;
+    }
+    final normalized = '${trimmed.substring(0, trimmed.length - 4)}.exe';
+    if (protectedCoreProcessNames.contains(normalized.toLowerCase())) {
+      return null;
+    }
+    return normalized;
+  }
+
+  static List<String> sanitizeProcessNames(Iterable<String> rawList) {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final raw in rawList) {
+      final clean = normalizeProcessName(raw);
+      if (clean == null) continue;
+      final key = clean.toLowerCase();
+      if (seen.add(key)) {
+        out.add(clean);
+        if (out.length >= maxSplitTunnelingApps) break;
+      }
+    }
+    return List<String>.unmodifiable(out);
+  }
+
+  /// Validates and normalizes domain suffix rules such as `example.com` or `.ir`.
+  static String? normalizeDomainRule(String? raw) {
+    var s = raw?.trim().toLowerCase() ?? '';
+    if (s.isEmpty) return null;
+    if (s.startsWith('http://')) {
+      s = s.substring(7);
+    } else if (s.startsWith('https://')) {
+      s = s.substring(8);
+    }
+    final slashIdx = s.indexOf('/');
+    if (slashIdx >= 0) {
+      s = s.substring(0, slashIdx);
+    }
+    final colonIdx = s.indexOf(':');
+    if (colonIdx >= 0) {
+      s = s.substring(0, colonIdx);
+    }
+    if (s.startsWith('*.')) {
+      s = s.substring(1); // Convert *.example.com -> .example.com
+    }
+    if (s.isEmpty || s.length > 253 || RegExp(r'[\s\x00-\x1F\x7F"]').hasMatch(s)) {
+      return null;
+    }
+
+    final hasLeadingDot = s.startsWith('.');
+    final body = hasLeadingDot ? s.substring(1) : s;
+    if (body.isEmpty || body.startsWith('.') || body.endsWith('.')) {
+      return null;
+    }
+    final labels = body.split('.');
+    if (!hasLeadingDot && labels.length < 2) {
+      return null;
+    }
+    for (final label in labels) {
+      if (!_dnsLabelRe.hasMatch(label)) {
+        return null;
+      }
+    }
+    // Reject IPv4 strings entered as domain names (e.g., 192.168.1.50).
+    if (!RegExp(r'[a-z]').hasMatch(labels.last)) {
+      return null;
+    }
+    return s;
+  }
+
+  static List<String> sanitizeDomainRules(Iterable<String> rawList) {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final raw in rawList) {
+      final clean = normalizeDomainRule(raw);
+      if (clean != null && seen.add(clean)) {
+        out.add(clean);
+        if (out.length >= maxSplitTunnelingRules) break;
+      }
+    }
+    return List<String>.unmodifiable(out);
+  }
+
+  /// Validates IPv4 addresses or IPv4 CIDRs (e.g. `192.168.1.50`, `10.0.0.0/8`).
+  static String? normalizeIpCidrRule(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty || trimmed.length > 22) return null;
+    final parts = trimmed.split('/');
+    if (parts.length > 2) return null;
+
+    final ipParts = parts[0].split('.');
+    if (ipParts.length != 4) return null;
+    final octets = <int>[];
+    for (final seg in ipParts) {
+      if (seg.isEmpty || seg.length > 3 || !_digitsOnlyRe.hasMatch(seg)) {
+        return null;
+      }
+      if (seg.length > 1 && seg.startsWith('0')) {
+        return null;
+      }
+      final v = int.tryParse(seg);
+      if (v == null || v < 0 || v > 255) return null;
+      octets.add(v);
+    }
+    final cleanIp = octets.join('.');
+    if (parts.length == 1) {
+      return cleanIp;
+    }
+
+    final prefixStr = parts[1];
+    if (prefixStr.isEmpty ||
+        prefixStr.length > 2 ||
+        !_digitsOnlyRe.hasMatch(prefixStr)) {
+      return null;
+    }
+    final prefix = int.tryParse(prefixStr);
+    if (prefix == null || prefix < 0 || prefix > 32) {
+      return null;
+    }
+    return '$cleanIp/$prefix';
+  }
+
+  /// Formats validated IPv4/CIDR into `sing-box` CIDR form (`x.x.x.x` -> `x.x.x.x/32`).
+  static String toSingBoxCidr(String validIpOrCidr) =>
+      validIpOrCidr.contains('/') ? validIpOrCidr : '$validIpOrCidr/32';
+
+  static List<String> sanitizeIpCidrRules(Iterable<String> rawList) {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final raw in rawList) {
+      final clean = normalizeIpCidrRule(raw);
+      if (clean != null && seen.add(clean)) {
+        out.add(clean);
+        if (out.length >= maxSplitTunnelingRules) break;
+      }
+    }
+    return List<String>.unmodifiable(out);
   }
 }

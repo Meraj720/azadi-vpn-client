@@ -764,4 +764,98 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get reportIssueSuccessMessage =>
       'ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد.';
+
+  @override
+  String get splitTunnelingTitle => 'تفکیک ترافیک (Split Tunneling)';
+
+  @override
+  String get splitTunnelingSubtitle =>
+      'انتخاب برنامه‌ها، دامنه‌ها یا IPها برای عبور یا دور زدن VPN';
+
+  @override
+  String get splitTunnelingOff => 'خاموش';
+
+  @override
+  String get splitTunnelingEnableLabel => 'فعال‌سازی تفکیک ترافیک';
+
+  @override
+  String get splitTunnelingModeBypass => 'عبور مستقیم انتخابی‌ها';
+
+  @override
+  String get splitTunnelingModeOnly => 'فقط انتخابی‌ها از VPN';
+
+  @override
+  String get splitTunnelingProxyNote =>
+      'تفکیک برنامه‌ها (Per-App) مخصوص حالت TUN است. قوانین دامنه و IP در همه حالت‌ها کار می‌کنند.';
+
+  @override
+  String get splitTunnelingTabApps => 'برنامه‌ها';
+
+  @override
+  String get splitTunnelingTabDomainsIps => 'دامنه‌ها و IPها';
+
+  @override
+  String get splitTunnelingSearchAppsHint => 'جستجوی برنامه یا فایل .exe...';
+
+  @override
+  String get splitTunnelingAddExeButton => 'افزودن .exe';
+
+  @override
+  String get splitTunnelingBrowseExeButton => 'انتخاب فایل...';
+
+  @override
+  String get splitTunnelingEnterExeHint => 'مثلاً chrome.exe';
+
+  @override
+  String get splitTunnelingInvalidExe =>
+      'یک نام فایل معتبر با پسوند .exe (بدون مسیر و فاصله) وارد کنید.';
+
+  @override
+  String get splitTunnelingRunningBadge => 'در حال اجرا';
+
+  @override
+  String get splitTunnelingNoAppsFound =>
+      'برنامه‌ای یافت نشد. از افزودن .exe برای وارد کردن دستی استفاده کنید.';
+
+  @override
+  String get splitTunnelingDomainIpHint =>
+      'دامنه (.ir، example.com) یا IPv4 / CIDR (10.0.0.0/8)';
+
+  @override
+  String get splitTunnelingAddRuleButton => 'افزودن';
+
+  @override
+  String get splitTunnelingInvalidDomainOrIp =>
+      'یک دامنه معتبر (example.com / .ir) یا IPv4 / CIDR وارد کنید.';
+
+  @override
+  String get splitTunnelingNoDomainIpRules =>
+      'هنوز دامنه یا آدرس IP اضافه نشده است.';
+
+  @override
+  String get splitTunnelingRuleTypeDomain => 'دامنه';
+
+  @override
+  String get splitTunnelingRuleTypeIp => 'IP';
+
+  @override
+  String get splitTunnelingSaveButton => 'ذخیره';
+
+  @override
+  String get splitTunnelingCancelButton => 'انصراف';
+
+  @override
+  String splitTunnelingCountApps(int count) {
+    return '$count برنامه';
+  }
+
+  @override
+  String splitTunnelingCountDomains(int count) {
+    return '$count دامنه';
+  }
+
+  @override
+  String splitTunnelingCountIps(int count) {
+    return '$count IP';
+  }
 }

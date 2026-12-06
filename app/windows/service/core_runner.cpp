@@ -388,6 +388,164 @@ bool IsSafeToken(const std::string& s, size_t max_len) {
   return true;
 }
 
+std::string ToLowerAscii(const std::string& s) {
+  std::string out;
+  out.reserve(s.size());
+  for (const unsigned char c : s) {
+    out.push_back(static_cast<char>(std::tolower(c)));
+  }
+  return out;
+}
+
+bool IsSafeProcessName(const std::string& raw, std::string* normalized_out) {
+  if (raw.size() < 5 || raw.size() > 128) return false;
+  if (!std::isalnum(static_cast<unsigned char>(raw.front()))) return false;
+  if (raw.find("..") != std::string::npos) return false;
+  for (const unsigned char c : raw) {
+    if (!(std::isalnum(c) || c == '_' || c == '-' || c == '.')) {
+      return false;
+    }
+  }
+  const std::string lower = ToLowerAscii(raw);
+  if (lower.size() < 5 || lower.rfind(".exe") != lower.size() - 4) {
+    return false;
+  }
+  if (lower == "aether.exe" || lower == "azadivpnservice.exe" ||
+      lower == "sing-box.exe") {
+    return false;
+  }
+  *normalized_out = raw.substr(0, raw.size() - 4) + ".exe";
+  return true;
+}
+
+bool IsSafeDomainRule(const std::string& raw, std::string* normalized_out) {
+  if (raw.size() < 2 || raw.size() > 253) return false;
+  const std::string lower = ToLowerAscii(raw);
+  const bool has_leading_dot = lower.front() == '.';
+  const std::string body = has_leading_dot ? lower.substr(1) : lower;
+  if (body.empty() || body.front() == '.' || body.back() == '.') {
+    return false;
+  }
+
+  std::vector<std::string> labels;
+  size_t pos = 0;
+  while (pos < body.size()) {
+    const size_t dot = body.find('.', pos);
+    const std::string label =
+        dot == std::string::npos ? body.substr(pos) : body.substr(pos, dot - pos);
+    if (label.empty() || label.size() > 63) return false;
+    if (!std::isalnum(static_cast<unsigned char>(label.front())) ||
+        !std::isalnum(static_cast<unsigned char>(label.back()))) {
+      return false;
+    }
+    for (const unsigned char c : label) {
+      if (!(std::isalnum(c) || c == '-')) {
+        return false;
+      }
+    }
+    labels.push_back(label);
+    if (dot == std::string::npos) break;
+    pos = dot + 1;
+  }
+  if (labels.empty() || (!has_leading_dot && labels.size() < 2)) {
+    return false;
+  }
+  bool last_has_alpha = false;
+  for (const unsigned char c : labels.back()) {
+    if (std::isalpha(c)) {
+      last_has_alpha = true;
+      break;
+    }
+  }
+  if (!last_has_alpha) return false;
+  *normalized_out = lower;
+  return true;
+}
+
+bool IsSafeIpCidrRule(const std::string& raw, std::string* out_cidr) {
+  if (raw.empty() || raw.size() > 22) return false;
+  const size_t slash = raw.find('/');
+  const std::string ip_part =
+      slash == std::string::npos ? raw : raw.substr(0, slash);
+  if (ip_part.empty() || ip_part.size() > 15) return false;
+  for (const unsigned char c : ip_part) {
+    if (!(std::isdigit(c) || c == '.')) return false;
+  }
+
+  in_addr addr{};
+  if (::inet_pton(AF_INET, ip_part.c_str(), &addr) != 1) {
+    return false;
+  }
+
+  if (slash == std::string::npos) {
+    *out_cidr = ip_part + "/32";
+    return true;
+  }
+
+  const std::string prefix_part = raw.substr(slash + 1);
+  if (prefix_part.empty() || prefix_part.size() > 2) return false;
+  int prefix = 0;
+  for (const unsigned char c : prefix_part) {
+    if (!std::isdigit(c)) return false;
+    prefix = prefix * 10 + (c - '0');
+  }
+  if (prefix < 0 || prefix > 32) return false;
+  *out_cidr = ip_part + "/" + std::to_string(prefix);
+  return true;
+}
+
+SplitTunnelingConfig ParseSplitTunnelingConfig(const JsonValue& req) {
+  SplitTunnelingConfig cfg;
+  cfg.enabled = req.GetBool("splitTunnelingEnabled", false);
+  if (!cfg.enabled) return cfg;
+
+  cfg.only_mode = (req.GetString("splitTunnelingMode") == "only");
+
+  if (const JsonValue* apps = req.Get("splitTunnelingApps");
+      apps != nullptr && apps->type == JsonValue::Type::kArray) {
+    for (const auto& item : apps->array_value) {
+      if (item.type != JsonValue::Type::kString) continue;
+      std::string normalized;
+      if (IsSafeProcessName(item.string_value, &normalized)) {
+        cfg.apps.push_back(normalized);
+        if (cfg.apps.size() >= 128) break;
+      }
+    }
+  }
+  if (const JsonValue* domains = req.Get("splitTunnelingDomains");
+      domains != nullptr && domains->type == JsonValue::Type::kArray) {
+    for (const auto& item : domains->array_value) {
+      if (item.type != JsonValue::Type::kString) continue;
+      std::string normalized;
+      if (IsSafeDomainRule(item.string_value, &normalized)) {
+        cfg.domains.push_back(normalized);
+        if (cfg.domains.size() >= 256) break;
+      }
+    }
+  }
+  if (const JsonValue* ips = req.Get("splitTunnelingIps");
+      ips != nullptr && ips->type == JsonValue::Type::kArray) {
+    for (const auto& item : ips->array_value) {
+      if (item.type != JsonValue::Type::kString) continue;
+      std::string normalized;
+      if (IsSafeIpCidrRule(item.string_value, &normalized)) {
+        cfg.ips.push_back(normalized);
+        if (cfg.ips.size() >= 256) break;
+      }
+    }
+  }
+  return cfg;
+}
+
+JsonValue MakeStringArray(const std::vector<std::string>& items) {
+  JsonValue arr;
+  arr.type = JsonValue::Type::kArray;
+  for (const auto& item : items) {
+    arr.array_value.push_back({JsonValue::Type::kString, false, 0, item});
+  }
+  return arr;
+}
+
 bool IsValidCountryCode(const std::string& s) {
   if (s.size() == 2) {
     return std::isupper(static_cast<unsigned char>(s[0])) &&
@@ -1349,6 +1507,7 @@ bool CoreRunner::ActivateTunLocked(
   if (preserve_ks && kill_switch_req) {
     kill_switch_armed_ = true;
   }
+  const SplitTunnelingConfig split_cfg = ParseSplitTunnelingConfig(req);
 
   std::string active_stack;
   bool tun_ready = false;
@@ -1362,7 +1521,7 @@ bool CoreRunner::ActivateTunLocked(
     const std::wstring cfg_wide = BuildSingBoxConfigJson(
         engine_key, socks_port, mtu, smart_route, allow_ipv6, debug_log,
         attempt.stack, dns_server, clash_api_port, attempt.capture_ipv6,
-        custom_rules_dir, emergency_obj);
+        custom_rules_dir, emergency_obj, split_cfg);
     if (!WriteUtf8File(cfg_path, WideToUtf8(cfg_wide))) {
       if (HANDLE wd = StopProcessesLocked()) {
         detached_watchdogs->push_back(wd);
@@ -1442,15 +1601,18 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
     const std::string& tun_stack, const std::string& dns_server,
     int clash_api_port, bool capture_ipv6_in_tun,
     const std::string& custom_rules_dir,
-    const JsonValue* emergency_outbound) const {
+    const JsonValue* emergency_outbound,
+    const SplitTunnelingConfig& split_cfg) const {
   const std::wstring rules_dir = ResolveRulesDir(custom_rules_dir);
   const std::wstring geoip_path = rules_dir + L"\\geoip-ir.srs";
   const std::wstring geosite_path = rules_dir + L"\\geosite-ir.srs";
-  const bool srs_ready =
+  const bool split_only = split_cfg.enabled && split_cfg.only_mode;
+  const bool split_bypass = split_cfg.enabled && !split_only;
+  const bool srs_ready = !split_only &&
       smart_route_enabled && !rules_dir.empty() && FileExists(geoip_path) &&
       FileExists(geosite_path);
-  const bool need_direct_resolver =
-      smart_route_enabled || IsDirectSingBoxEngine(engine_key);
+  const bool need_direct_resolver = smart_route_enabled ||
+      IsDirectSingBoxEngine(engine_key) || split_cfg.enabled;
 
   JsonValue root;
   root.type = JsonValue::Type::kObject;
@@ -1505,34 +1667,52 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
     dns_servers.array_value.push_back(dns_direct);
   }
 
-  if (smart_route_enabled) {
-    JsonValue dns_rules;
-    dns_rules.type = JsonValue::Type::kArray;
-
-    JsonValue rule_ir_tld;
-    rule_ir_tld.type = JsonValue::Type::kObject;
-    JsonValue tld_arr;
-    tld_arr.type = JsonValue::Type::kArray;
-    tld_arr.array_value.push_back({JsonValue::Type::kString, false, 0, ".ir"});
-    rule_ir_tld.object_value["domain_suffix"] = tld_arr;
-    rule_ir_tld.object_value["server"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
-    dns_rules.array_value.push_back(rule_ir_tld);
-
-    if (srs_ready) {
-      JsonValue rule_ir_set;
-      rule_ir_set.type = JsonValue::Type::kObject;
-      JsonValue rs_arr;
-      rs_arr.type = JsonValue::Type::kArray;
-      rs_arr.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
-      rule_ir_set.object_value["rule_set"] = rs_arr;
-      rule_ir_set.object_value["server"] = {JsonValue::Type::kString, false, 0, "dns-direct"};
-      dns_rules.array_value.push_back(rule_ir_set);
+  JsonValue dns_rules;
+  dns_rules.type = JsonValue::Type::kArray;
+  if (split_only) {
+    if (!split_cfg.domains.empty()) {
+      JsonValue split_dns_rule;
+      split_dns_rule.type = JsonValue::Type::kObject;
+      split_dns_rule.object_value["domain_suffix"] =
+          MakeStringArray(split_cfg.domains);
+      split_dns_rule.object_value["server"] = {
+          JsonValue::Type::kString, false, 0, "dns-remote"};
+      dns_rules.array_value.push_back(split_dns_rule);
     }
+  } else {
+    if (smart_route_enabled) {
+      JsonValue rule_ir_tld;
+      rule_ir_tld.type = JsonValue::Type::kObject;
+      rule_ir_tld.object_value["domain_suffix"] = MakeStringArray({".ir"});
+      rule_ir_tld.object_value["server"] = {
+          JsonValue::Type::kString, false, 0, "dns-direct"};
+      dns_rules.array_value.push_back(rule_ir_tld);
 
+      if (srs_ready) {
+        JsonValue rule_ir_set;
+        rule_ir_set.type = JsonValue::Type::kObject;
+        rule_ir_set.object_value["rule_set"] = MakeStringArray({"geosite-ir"});
+        rule_ir_set.object_value["server"] = {
+            JsonValue::Type::kString, false, 0, "dns-direct"};
+        dns_rules.array_value.push_back(rule_ir_set);
+      }
+    }
+    if (split_bypass && !split_cfg.domains.empty()) {
+      JsonValue split_dns_rule;
+      split_dns_rule.type = JsonValue::Type::kObject;
+      split_dns_rule.object_value["domain_suffix"] =
+          MakeStringArray(split_cfg.domains);
+      split_dns_rule.object_value["server"] = {
+          JsonValue::Type::kString, false, 0, "dns-direct"};
+      dns_rules.array_value.push_back(split_dns_rule);
+    }
+  }
+  if (!dns_rules.array_value.empty()) {
     dns_obj.object_value["rules"] = dns_rules;
   }
   dns_obj.object_value["servers"] = dns_servers;
-  dns_obj.object_value["final"] = {JsonValue::Type::kString, false, 0, "dns-remote"};
+  dns_obj.object_value["final"] = {
+      JsonValue::Type::kString, false, 0, split_only ? "dns-direct" : "dns-remote"};
   dns_obj.object_value["strategy"] = {
       JsonValue::Type::kString, false, 0,
       allow_ipv6 ? "prefer_ipv4" : "ipv4_only"};
@@ -1653,31 +1833,85 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
   lan_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
   rules.array_value.push_back(lan_rule);
 
-  if (smart_route_enabled) {
-    JsonValue ir_tld_rule;
-    ir_tld_rule.type = JsonValue::Type::kObject;
-    JsonValue tlds;
-    tlds.type = JsonValue::Type::kArray;
-    tlds.array_value.push_back({JsonValue::Type::kString, false, 0, ".ir"});
-    ir_tld_rule.object_value["domain_suffix"] = tlds;
-    ir_tld_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
-    rules.array_value.push_back(ir_tld_rule);
+  if (split_only) {
+    if (!split_cfg.apps.empty()) {
+      JsonValue split_proc_rule;
+      split_proc_rule.type = JsonValue::Type::kObject;
+      split_proc_rule.object_value["process_name"] =
+          MakeStringArray(split_cfg.apps);
+      split_proc_rule.object_value["outbound"] = {
+          JsonValue::Type::kString, false, 0, "proxy"};
+      rules.array_value.push_back(split_proc_rule);
+    }
+    if (!split_cfg.domains.empty()) {
+      JsonValue split_dom_rule;
+      split_dom_rule.type = JsonValue::Type::kObject;
+      split_dom_rule.object_value["domain_suffix"] =
+          MakeStringArray(split_cfg.domains);
+      split_dom_rule.object_value["outbound"] = {
+          JsonValue::Type::kString, false, 0, "proxy"};
+      rules.array_value.push_back(split_dom_rule);
+    }
+    if (!split_cfg.ips.empty()) {
+      JsonValue split_ip_rule;
+      split_ip_rule.type = JsonValue::Type::kObject;
+      split_ip_rule.object_value["ip_cidr"] = MakeStringArray(split_cfg.ips);
+      split_ip_rule.object_value["outbound"] = {
+          JsonValue::Type::kString, false, 0, "proxy"};
+      rules.array_value.push_back(split_ip_rule);
+    }
+  } else {
+    if (smart_route_enabled) {
+      JsonValue ir_tld_rule;
+      ir_tld_rule.type = JsonValue::Type::kObject;
+      ir_tld_rule.object_value["domain_suffix"] = MakeStringArray({".ir"});
+      ir_tld_rule.object_value["outbound"] = {
+          JsonValue::Type::kString, false, 0, "direct"};
+      rules.array_value.push_back(ir_tld_rule);
 
-    if (srs_ready) {
-      JsonValue smart_rule;
-      smart_rule.type = JsonValue::Type::kObject;
-      JsonValue rs;
-      rs.type = JsonValue::Type::kArray;
-      rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geosite-ir"});
-      rs.array_value.push_back({JsonValue::Type::kString, false, 0, "geoip-ir"});
-      smart_rule.object_value["rule_set"] = rs;
-      smart_rule.object_value["outbound"] = {JsonValue::Type::kString, false, 0, "direct"};
-      rules.array_value.push_back(smart_rule);
+      if (srs_ready) {
+        JsonValue smart_rule;
+        smart_rule.type = JsonValue::Type::kObject;
+        smart_rule.object_value["rule_set"] =
+            MakeStringArray({"geosite-ir", "geoip-ir"});
+        smart_rule.object_value["outbound"] = {
+            JsonValue::Type::kString, false, 0, "direct"};
+        rules.array_value.push_back(smart_rule);
+      }
+    }
+    if (split_bypass) {
+      if (!split_cfg.apps.empty()) {
+        JsonValue split_proc_rule;
+        split_proc_rule.type = JsonValue::Type::kObject;
+        split_proc_rule.object_value["process_name"] =
+            MakeStringArray(split_cfg.apps);
+        split_proc_rule.object_value["outbound"] = {
+            JsonValue::Type::kString, false, 0, "direct"};
+        rules.array_value.push_back(split_proc_rule);
+      }
+      if (!split_cfg.domains.empty()) {
+        JsonValue split_dom_rule;
+        split_dom_rule.type = JsonValue::Type::kObject;
+        split_dom_rule.object_value["domain_suffix"] =
+            MakeStringArray(split_cfg.domains);
+        split_dom_rule.object_value["outbound"] = {
+            JsonValue::Type::kString, false, 0, "direct"};
+        rules.array_value.push_back(split_dom_rule);
+      }
+      if (!split_cfg.ips.empty()) {
+        JsonValue split_ip_rule;
+        split_ip_rule.type = JsonValue::Type::kObject;
+        split_ip_rule.object_value["ip_cidr"] = MakeStringArray(split_cfg.ips);
+        split_ip_rule.object_value["outbound"] = {
+            JsonValue::Type::kString, false, 0, "direct"};
+        rules.array_value.push_back(split_ip_rule);
+      }
     }
   }
 
   route_obj.object_value["rules"] = rules;
-  route_obj.object_value["final"] = {JsonValue::Type::kString, false, 0, "proxy"};
+  route_obj.object_value["final"] = {
+      JsonValue::Type::kString, false, 0, split_only ? "direct" : "proxy"};
   root.object_value["route"] = route_obj;
 
   return Utf8ToWide(SerializeJson(root));

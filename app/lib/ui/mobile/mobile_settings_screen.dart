@@ -15,6 +15,7 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
+import '../shared/split_tunneling_dialog.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 import '../widgets/remote/support_report_dialog.dart';
@@ -266,6 +267,24 @@ class MobileSettingsScreen extends ConsumerWidget {
                     ),
                     _rowDivider(palette),
                     _MobileSettingRow(
+                      icon: AzadiIconId.splitTunnel,
+                      title: l10n.splitTunnelingTitle,
+                      subtitle: l10n.splitTunnelingSubtitle,
+                      onTap: () {
+                        playTap();
+                        showSplitTunnelingDialog(context, asBottomSheet: true);
+                      },
+                      trailing: _ValueChevron(
+                        label: splitTunnelingSummaryLabel(
+                          settings,
+                          l10n,
+                          isFa: isFa,
+                        ),
+                        accentValue: settings.splitTunnelingEnabled,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
                       icon: AzadiIconId.dnsServer,
                       title: isFa ? 'DNS رمزنگاری‌شده' : 'Custom DNS',
                       subtitle: isFa
@@ -287,7 +306,6 @@ class MobileSettingsScreen extends ConsumerWidget {
                         monospace: true,
                       ),
                     ),
-                    // Split Tunneling intentionally omitted in v1.0 per PRD & §11.1
                   ],
                 ),
               ),
@@ -538,13 +556,18 @@ class _ValueChevron extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: monospace ? 'JetBrains Mono' : null,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: accentValue ? palette.accent : palette.textSub,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: monospace ? 'JetBrains Mono' : null,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: accentValue ? palette.accent : palette.textSub,
+            ),
           ),
         ),
         const SizedBox(width: 4),

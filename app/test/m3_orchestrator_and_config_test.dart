@@ -213,6 +213,167 @@ void main() {
       expect(reality['enabled'], isTrue);
       expect(reality['short_id'], 'ab12cd34');
     });
+
+    test('validates Split Tunneling process, domain, and IP/CIDR inputs strictly',
+        () {
+      expect(VpnOptionValidators.normalizeProcessName('chrome.exe'), 'chrome.exe');
+      expect(
+        VpnOptionValidators.normalizeProcessName('Telegram.EXE'),
+        'Telegram.exe',
+      );
+      expect(
+        VpnOptionValidators.normalizeProcessName(r'C:\Temp\Telegram.EXE'),
+        isNull,
+      );
+      expect(VpnOptionValidators.normalizeProcessName('aether.exe'), isNull);
+      expect(VpnOptionValidators.normalizeProcessName('bad;cmd.exe'), isNull);
+      expect(VpnOptionValidators.normalizeProcessName('notexe.txt'), isNull);
+
+      expect(
+        VpnOptionValidators.normalizeDomainRule('https://Example.COM/path'),
+        'example.com',
+      );
+      expect(VpnOptionValidators.normalizeDomainRule('.ir'), '.ir');
+      expect(VpnOptionValidators.normalizeDomainRule('192.168.1.50'), isNull);
+      expect(VpnOptionValidators.normalizeDomainRule('bad domain'), isNull);
+
+      expect(
+        VpnOptionValidators.normalizeIpCidrRule('192.168.1.50'),
+        '192.168.1.50',
+      );
+      expect(VpnOptionValidators.normalizeIpCidrRule('10.0.0.0/8'), '10.0.0.0/8');
+      expect(VpnOptionValidators.normalizeIpCidrRule('256.1.1.1'), isNull);
+      expect(VpnOptionValidators.normalizeIpCidrRule('10.0.0.0/33'), isNull);
+    });
+
+    test('builds Split Tunneling bypass mode sing-box config cleanly', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = SettingsRepository(prefs);
+      await repo.saveSplitTunnelingEnabled(true);
+      await repo.saveSplitTunnelingMode('bypass');
+      await repo.saveSplitTunnelingApps(['chrome.exe', 'bad/path.exe', 'aether.exe']);
+      await repo.saveSplitTunnelingDomains(['example.com', '.ir', '192.168.1.1']);
+      await repo.saveSplitTunnelingIps(['192.168.1.50', '10.0.0.0/8', '999.1.1.1']);
+
+      final loaded = repo.load();
+      expect(loaded.splitTunnelingEnabled, isTrue);
+      expect(loaded.splitTunnelingMode, 'bypass');
+      expect(loaded.splitTunnelingApps, ['chrome.exe']);
+      expect(loaded.splitTunnelingDomains, ['example.com', '.ir']);
+      expect(loaded.splitTunnelingIps, ['192.168.1.50', '10.0.0.0/8']);
+
+      final map = SingBoxConfigBuilder.buildMap(
+        SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/files/rules/geoip-ir.srs',
+          geositeIrRulePath: '/files/rules/geosite-ir.srs',
+          processNamesBypass: const ['aether.exe', 'AzadiVpnService.exe', 'sing-box.exe'],
+          splitTunnelingEnabled: loaded.splitTunnelingEnabled,
+          splitTunnelingMode: loaded.splitTunnelingMode,
+          splitTunnelingApps: loaded.splitTunnelingApps,
+          splitTunnelingDomains: loaded.splitTunnelingDomains,
+          splitTunnelingIps: loaded.splitTunnelingIps,
+        ),
+      );
+
+      final dns = map['dns'] as Map<String, Object?>;
+      expect(dns['final'], 'dns-remote');
+      final dnsRules = (dns['rules'] as List).cast<Map<String, Object?>>();
+      expect(
+        dnsRules.any((r) =>
+            r['server'] == 'dns-direct' &&
+            (r['domain_suffix'] as List?)?.contains('example.com') == true),
+        isTrue,
+      );
+
+      final route = map['route'] as Map<String, Object?>;
+      expect(route['final'], 'proxy');
+      final rules = (route['rules'] as List).cast<Map<String, Object?>>();
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'direct' &&
+            (r['process_name'] as List?)?.contains('chrome.exe') == true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'direct' &&
+            (r['domain_suffix'] as List?)?.contains('example.com') == true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'direct' &&
+            (r['ip_cidr'] as List?)?.contains('192.168.1.50/32') == true &&
+            (r['ip_cidr'] as List?)?.contains('10.0.0.0/8') == true),
+        isTrue,
+      );
+    });
+
+    test('builds Split Tunneling only mode sing-box config with direct final',
+        () {
+      final map = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/files/rules/geoip-ir.srs',
+          geositeIrRulePath: '/files/rules/geosite-ir.srs',
+          processNamesBypass: ['aether.exe', 'AzadiVpnService.exe', 'sing-box.exe'],
+          splitTunnelingEnabled: true,
+          splitTunnelingMode: 'only',
+          splitTunnelingApps: ['telegram.exe'],
+          splitTunnelingDomains: ['example.org'],
+          splitTunnelingIps: ['192.168.1.50', '10.0.0.0/8'],
+        ),
+      );
+
+      final dns = map['dns'] as Map<String, Object?>;
+      expect(dns['final'], 'dns-direct');
+      final dnsRules = (dns['rules'] as List).cast<Map<String, Object?>>();
+      expect(
+        dnsRules.any((r) =>
+            r['server'] == 'dns-remote' &&
+            (r['domain_suffix'] as List?)?.contains('example.org') == true),
+        isTrue,
+      );
+
+      final route = map['route'] as Map<String, Object?>;
+      expect(route['final'], 'direct');
+      final rules = (route['rules'] as List).cast<Map<String, Object?>>();
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'direct' &&
+            r['ip_is_private'] == true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'direct' &&
+            (r['process_name'] as List?)?.contains('AzadiVpnService.exe') ==
+                true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'proxy' &&
+            (r['process_name'] as List?)?.contains('telegram.exe') == true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'proxy' &&
+            (r['domain_suffix'] as List?)?.contains('example.org') == true),
+        isTrue,
+      );
+      expect(
+        rules.any((r) =>
+            r['outbound'] == 'proxy' &&
+            (r['ip_cidr'] as List?)?.contains('192.168.1.50/32') == true),
+        isTrue,
+      );
+    });
   });
 
   group('CoreOrchestrator Fallback Chain', () {

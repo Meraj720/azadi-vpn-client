@@ -271,5 +271,53 @@
   "reportIssueAttachLogsTitle": "Attach scrubbed diagnostics log (No IP / No domains)",
   "reportIssueSubmitButton": "Send Report",
   "reportIssueSending": "Sending...",
-  "reportIssueSuccessMessage": "Thank you! Your Zero-IP report was sent."
+  "reportIssueSuccessMessage": "Thank you! Your Zero-IP report was sent.",
+  "splitTunnelingTitle": "Split Tunneling",
+  "splitTunnelingSubtitle": "Choose which apps, domains, or IPs use or bypass VPN",
+  "splitTunnelingOff": "Off",
+  "splitTunnelingEnableLabel": "Enable Split Tunneling",
+  "splitTunnelingModeBypass": "Bypass Selected",
+  "splitTunnelingModeOnly": "Only Selected",
+  "splitTunnelingProxyNote": "Per-app split tunneling works in TUN mode. Domain & IP rules work in all modes.",
+  "splitTunnelingTabApps": "Apps",
+  "splitTunnelingTabDomainsIps": "Domains & IPs",
+  "splitTunnelingSearchAppsHint": "Search apps or .exe...",
+  "splitTunnelingAddExeButton": "Add .exe",
+  "splitTunnelingBrowseExeButton": "Browse...",
+  "splitTunnelingEnterExeHint": "e.g. chrome.exe",
+  "splitTunnelingInvalidExe": "Enter a valid executable ending in .exe (without path or quotes).",
+  "splitTunnelingRunningBadge": "Running",
+  "splitTunnelingNoAppsFound": "No matching apps found. Use Add .exe to enter a filename.",
+  "splitTunnelingDomainIpHint": "Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)",
+  "splitTunnelingAddRuleButton": "Add",
+  "splitTunnelingInvalidDomainOrIp": "Enter a valid domain (example.com / .ir) or IPv4 / CIDR (192.168.1.50).",
+  "splitTunnelingNoDomainIpRules": "No domains or IP rules added yet.",
+  "splitTunnelingRuleTypeDomain": "DOMAIN",
+  "splitTunnelingRuleTypeIp": "IP",
+  "splitTunnelingSaveButton": "Save",
+  "splitTunnelingCancelButton": "Cancel",
+  "splitTunnelingCountApps": "{count} apps",
+  "@splitTunnelingCountApps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingCountDomains": "{count} domains",
+  "@splitTunnelingCountDomains": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingCountIps": "{count} IPs",
+  "@splitTunnelingCountIps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

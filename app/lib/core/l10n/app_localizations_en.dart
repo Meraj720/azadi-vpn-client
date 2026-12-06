@@ -761,4 +761,98 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reportIssueSuccessMessage =>
       'Thank you! Your Zero-IP report was sent.';
+
+  @override
+  String get splitTunnelingTitle => 'Split Tunneling';
+
+  @override
+  String get splitTunnelingSubtitle =>
+      'Choose which apps, domains, or IPs use or bypass VPN';
+
+  @override
+  String get splitTunnelingOff => 'Off';
+
+  @override
+  String get splitTunnelingEnableLabel => 'Enable Split Tunneling';
+
+  @override
+  String get splitTunnelingModeBypass => 'Bypass Selected';
+
+  @override
+  String get splitTunnelingModeOnly => 'Only Selected';
+
+  @override
+  String get splitTunnelingProxyNote =>
+      'Per-app split tunneling works in TUN mode. Domain & IP rules work in all modes.';
+
+  @override
+  String get splitTunnelingTabApps => 'Apps';
+
+  @override
+  String get splitTunnelingTabDomainsIps => 'Domains & IPs';
+
+  @override
+  String get splitTunnelingSearchAppsHint => 'Search apps or .exe...';
+
+  @override
+  String get splitTunnelingAddExeButton => 'Add .exe';
+
+  @override
+  String get splitTunnelingBrowseExeButton => 'Browse...';
+
+  @override
+  String get splitTunnelingEnterExeHint => 'e.g. chrome.exe';
+
+  @override
+  String get splitTunnelingInvalidExe =>
+      'Enter a valid executable ending in .exe (without path or quotes).';
+
+  @override
+  String get splitTunnelingRunningBadge => 'Running';
+
+  @override
+  String get splitTunnelingNoAppsFound =>
+      'No matching apps found. Use Add .exe to enter a filename.';
+
+  @override
+  String get splitTunnelingDomainIpHint =>
+      'Domain (.ir, example.com) or IPv4 / CIDR (10.0.0.0/8)';
+
+  @override
+  String get splitTunnelingAddRuleButton => 'Add';
+
+  @override
+  String get splitTunnelingInvalidDomainOrIp =>
+      'Enter a valid domain (example.com / .ir) or IPv4 / CIDR (192.168.1.50).';
+
+  @override
+  String get splitTunnelingNoDomainIpRules =>
+      'No domains or IP rules added yet.';
+
+  @override
+  String get splitTunnelingRuleTypeDomain => 'DOMAIN';
+
+  @override
+  String get splitTunnelingRuleTypeIp => 'IP';
+
+  @override
+  String get splitTunnelingSaveButton => 'Save';
+
+  @override
+  String get splitTunnelingCancelButton => 'Cancel';
+
+  @override
+  String splitTunnelingCountApps(int count) {
+    return '$count apps';
+  }
+
+  @override
+  String splitTunnelingCountDomains(int count) {
+    return '$count domains';
+  }
+
+  @override
+  String splitTunnelingCountIps(int count) {
+    return '$count IPs';
+  }
 }

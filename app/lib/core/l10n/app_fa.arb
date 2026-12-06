@@ -271,5 +271,53 @@
   "reportIssueAttachLogsTitle": "ضمیمه لاگ پاک‌سازی‌شده (بدون IP و دامنه)",
   "reportIssueSubmitButton": "ارسال گزارش",
   "reportIssueSending": "در حال ارسال...",
-  "reportIssueSuccessMessage": "ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد."
+  "reportIssueSuccessMessage": "ممنون! گزارش شما با حفظ کامل حریم خصوصی ارسال شد.",
+  "splitTunnelingTitle": "تفکیک ترافیک (Split Tunneling)",
+  "splitTunnelingSubtitle": "انتخاب برنامه‌ها، دامنه‌ها یا IPها برای عبور یا دور زدن VPN",
+  "splitTunnelingOff": "خاموش",
+  "splitTunnelingEnableLabel": "فعال‌سازی تفکیک ترافیک",
+  "splitTunnelingModeBypass": "عبور مستقیم انتخابی‌ها",
+  "splitTunnelingModeOnly": "فقط انتخابی‌ها از VPN",
+  "splitTunnelingProxyNote": "تفکیک برنامه‌ها (Per-App) مخصوص حالت TUN است. قوانین دامنه و IP در همه حالت‌ها کار می‌کنند.",
+  "splitTunnelingTabApps": "برنامه‌ها",
+  "splitTunnelingTabDomainsIps": "دامنه‌ها و IPها",
+  "splitTunnelingSearchAppsHint": "جستجوی برنامه یا فایل .exe...",
+  "splitTunnelingAddExeButton": "افزودن .exe",
+  "splitTunnelingBrowseExeButton": "انتخاب فایل...",
+  "splitTunnelingEnterExeHint": "مثلاً chrome.exe",
+  "splitTunnelingInvalidExe": "یک نام فایل معتبر با پسوند .exe (بدون مسیر و فاصله) وارد کنید.",
+  "splitTunnelingRunningBadge": "در حال اجرا",
+  "splitTunnelingNoAppsFound": "برنامه‌ای یافت نشد. از افزودن .exe برای وارد کردن دستی استفاده کنید.",
+  "splitTunnelingDomainIpHint": "دامنه (.ir، example.com) یا IPv4 / CIDR (10.0.0.0/8)",
+  "splitTunnelingAddRuleButton": "افزودن",
+  "splitTunnelingInvalidDomainOrIp": "یک دامنه معتبر (example.com / .ir) یا IPv4 / CIDR وارد کنید.",
+  "splitTunnelingNoDomainIpRules": "هنوز دامنه یا آدرس IP اضافه نشده است.",
+  "splitTunnelingRuleTypeDomain": "دامنه",
+  "splitTunnelingRuleTypeIp": "IP",
+  "splitTunnelingSaveButton": "ذخیره",
+  "splitTunnelingCancelButton": "انصراف",
+  "splitTunnelingCountApps": "{count} برنامه",
+  "@splitTunnelingCountApps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingCountDomains": "{count} دامنه",
+  "@splitTunnelingCountDomains": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "splitTunnelingCountIps": "{count} IP",
+  "@splitTunnelingCountIps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

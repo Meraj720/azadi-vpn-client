@@ -340,6 +340,20 @@ class VpnController extends Notifier<VpnSessionState> {
     );
   }
 
+  /// Soft-reconnects an active or connecting tunnel so updated Split Tunneling
+  /// rules take effect immediately without altering idle state.
+  Future<void> reconnectForSplitTunnelingChange() async {
+    final settings = ref.read(settingsProvider);
+    final keepKillSwitch = settings.killSwitchEnabled &&
+        settings.windowsConnectionMode == WindowsConnectionMode.tun;
+    await _reconnectAfterSettingChange(
+      connectingStage: 'Applying Split Tunneling...',
+      logCategory: 'route',
+      logMessage: 'Applying updated Split Tunneling rules — reconnecting...',
+      keepKillSwitch: keepKillSwitch,
+    );
+  }
+
   Future<void> _reconnectAfterSettingChange({
     required String connectingStage,
     required String logCategory,

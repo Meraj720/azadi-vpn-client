@@ -14,6 +14,7 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/settings_components.dart';
+import '../shared/split_tunneling_dialog.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 import '../widgets/remote/support_report_dialog.dart';
@@ -381,6 +382,48 @@ class DesktopSettingsScreen extends ConsumerWidget {
               ),
               _rowDivider(palette),
 
+              // Split Tunneling (Per-App + Domains & IPs)
+              _DesktopSettingRow(
+                icon: AzadiIconId.splitTunnel,
+                title: l10n.splitTunnelingTitle,
+                subtitle: l10n.splitTunnelingSubtitle,
+                onTap: () {
+                  playTap();
+                  showSplitTunnelingDialog(context);
+                },
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 165),
+                      child: Text(
+                        splitTunnelingSummaryLabel(
+                          settings,
+                          l10n,
+                          isFa: isFa,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: settings.splitTunnelingEnabled
+                              ? palette.accent
+                              : palette.textSub,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 16,
+                      color: palette.textSub,
+                    ),
+                  ],
+                ),
+              ),
+              _rowDivider(palette),
+
               // Custom DNS (DoH / DoT)
               _DesktopSettingRow(
                 icon: AzadiIconId.dnsServer,
@@ -422,7 +465,6 @@ class DesktopSettingsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              // Split Tunneling intentionally omitted in v1.0 per PRD & §12.1
             ],
           ),
         ),

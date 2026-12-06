@@ -111,6 +111,10 @@ class AndroidVpnEngineAdapter implements VpnEngineAdapter {
       customPriorityKeys: resolvedPriority,
       dnsServer: routing.dnsServer,
       clashApiPort: EndpointConstants.clashApiPort,
+      splitTunnelingEnabled: settings.splitTunnelingEnabled,
+      splitTunnelingMode: settings.splitTunnelingMode,
+      splitTunnelingDomains: settings.splitTunnelingDomains,
+      splitTunnelingIps: settings.splitTunnelingIps,
       onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
       startTransport: ({
         required engine,

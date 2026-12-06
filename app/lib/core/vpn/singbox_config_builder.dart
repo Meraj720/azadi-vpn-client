@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'vpn_routing_options.dart';
+
 /// Stage 1 automatic engines in priority order (`docs/04` §2).
 enum VpnCoreEngine {
   aetherMasque(
@@ -250,6 +252,11 @@ class SingBoxConfigInput {
     this.clashApiPort = 18290,
     this.tunStack = 'gvisor',
     this.manageSystemProxyInSingBox = true,
+    this.splitTunnelingEnabled = false,
+    this.splitTunnelingMode = 'bypass',
+    this.splitTunnelingApps = const <String>[],
+    this.splitTunnelingDomains = const <String>[],
+    this.splitTunnelingIps = const <String>[],
   });
 
   final String socksHost;
@@ -270,6 +277,11 @@ class SingBoxConfigInput {
   final int? clashApiPort;
   final String tunStack;
   final bool manageSystemProxyInSingBox;
+  final bool splitTunnelingEnabled;
+  final String splitTunnelingMode;
+  final List<String> splitTunnelingApps;
+  final List<String> splitTunnelingDomains;
+  final List<String> splitTunnelingIps;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -284,7 +296,27 @@ abstract final class SingBoxConfigBuilder {
     }
 
     final safeMtu = input.mtu.clamp(1200, 1500);
-    final srsReady = input.smartRouteEnabled &&
+    final isSplitEnabled = input.splitTunnelingEnabled;
+    final splitMode = VpnOptionValidators.normalizeSplitTunnelingMode(
+      input.splitTunnelingMode,
+    );
+    final isSplitOnly = isSplitEnabled && splitMode == 'only';
+    final isSplitBypass = isSplitEnabled && !isSplitOnly;
+
+    final safeSplitApps = isSplitEnabled
+        ? VpnOptionValidators.sanitizeProcessNames(input.splitTunnelingApps)
+        : const <String>[];
+    final safeSplitDomains = isSplitEnabled
+        ? VpnOptionValidators.sanitizeDomainRules(input.splitTunnelingDomains)
+        : const <String>[];
+    final safeSplitIps = isSplitEnabled
+        ? VpnOptionValidators.sanitizeIpCidrRules(input.splitTunnelingIps)
+            .map(VpnOptionValidators.toSingBoxCidr)
+            .toList(growable: false)
+        : const <String>[];
+
+    final srsReady = !isSplitOnly &&
+        input.smartRouteEnabled &&
         input.geoipIrRulePath.isNotEmpty &&
         input.geositeIrRulePath.isNotEmpty;
 
@@ -304,7 +336,8 @@ abstract final class SingBoxConfigBuilder {
       _ => '1.1.1.1',
     };
 
-    final needDirectDns = input.smartRouteEnabled || input.emergencyNode != null;
+    final needDirectDns =
+        input.smartRouteEnabled || input.emergencyNode != null || isSplitEnabled;
     final dnsServers = <Map<String, Object?>>[
       if (normalizedDns == '9.9.9.9')
         <String, Object?>{
@@ -330,14 +363,27 @@ abstract final class SingBoxConfigBuilder {
     ];
 
     final dnsRules = <Map<String, Object?>>[
-      if (input.smartRouteEnabled) ...<Map<String, Object?>>[
-        <String, Object?>{
-          'domain_suffix': <String>['.ir'],
-          'server': 'dns-direct',
-        },
-        if (srsReady)
+      if (isSplitOnly) ...<Map<String, Object?>>[
+        if (safeSplitDomains.isNotEmpty)
           <String, Object?>{
-            'rule_set': <String>['geosite-ir'],
+            'domain_suffix': safeSplitDomains,
+            'server': 'dns-remote',
+          },
+      ] else ...<Map<String, Object?>>[
+        if (input.smartRouteEnabled) ...<Map<String, Object?>>[
+          <String, Object?>{
+            'domain_suffix': <String>['.ir'],
+            'server': 'dns-direct',
+          },
+          if (srsReady)
+            <String, Object?>{
+              'rule_set': <String>['geosite-ir'],
+              'server': 'dns-direct',
+            },
+        ],
+        if (isSplitBypass && safeSplitDomains.isNotEmpty)
+          <String, Object?>{
+            'domain_suffix': safeSplitDomains,
             'server': 'dns-direct',
           },
       ],
@@ -365,16 +411,51 @@ abstract final class SingBoxConfigBuilder {
         'ip_is_private': true,
         'outbound': 'direct',
       },
-      if (input.smartRouteEnabled) ...<Map<String, Object?>>[
-        <String, Object?>{
-          'domain_suffix': <String>['.ir'],
-          'outbound': 'direct',
-        },
-        if (srsReady)
+      if (isSplitOnly) ...<Map<String, Object?>>[
+        if (safeSplitApps.isNotEmpty)
           <String, Object?>{
-            'rule_set': <String>['geosite-ir', 'geoip-ir'],
+            'process_name': safeSplitApps,
+            'outbound': 'proxy',
+          },
+        if (safeSplitDomains.isNotEmpty)
+          <String, Object?>{
+            'domain_suffix': safeSplitDomains,
+            'outbound': 'proxy',
+          },
+        if (safeSplitIps.isNotEmpty)
+          <String, Object?>{
+            'ip_cidr': safeSplitIps,
+            'outbound': 'proxy',
+          },
+      ] else ...<Map<String, Object?>>[
+        if (input.smartRouteEnabled) ...<Map<String, Object?>>[
+          <String, Object?>{
+            'domain_suffix': <String>['.ir'],
             'outbound': 'direct',
           },
+          if (srsReady)
+            <String, Object?>{
+              'rule_set': <String>['geosite-ir', 'geoip-ir'],
+              'outbound': 'direct',
+            },
+        ],
+        if (isSplitBypass) ...<Map<String, Object?>>[
+          if (safeSplitApps.isNotEmpty)
+            <String, Object?>{
+              'process_name': safeSplitApps,
+              'outbound': 'direct',
+            },
+          if (safeSplitDomains.isNotEmpty)
+            <String, Object?>{
+              'domain_suffix': safeSplitDomains,
+              'outbound': 'direct',
+            },
+          if (safeSplitIps.isNotEmpty)
+            <String, Object?>{
+              'ip_cidr': safeSplitIps,
+              'outbound': 'direct',
+            },
+        ],
       ],
     ];
 
@@ -427,7 +508,7 @@ abstract final class SingBoxConfigBuilder {
           },
         ],
       'rules': routeRules,
-      'final': 'proxy',
+      'final': isSplitOnly ? 'direct' : 'proxy',
     };
 
     return <String, Object?>{
@@ -446,7 +527,7 @@ abstract final class SingBoxConfigBuilder {
       'dns': <String, Object?>{
         'servers': dnsServers,
         if (dnsRules.isNotEmpty) 'rules': dnsRules,
-        'final': 'dns-remote',
+        'final': isSplitOnly ? 'dns-direct' : 'dns-remote',
         'strategy': input.allowIpv6 ? 'prefer_ipv4' : 'ipv4_only',
       },
       'inbounds': <Map<String, Object?>>[

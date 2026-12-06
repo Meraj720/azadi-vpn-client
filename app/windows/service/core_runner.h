@@ -15,6 +15,14 @@ namespace azadi::service {
 
 struct StderrRingBuffer;
 
+struct SplitTunnelingConfig {
+  bool enabled = false;
+  bool only_mode = false;
+  std::vector<std::string> apps;
+  std::vector<std::string> domains;
+  std::vector<std::string> ips;
+};
+
 struct ServiceStatusSnapshot {
   std::string status = "idle";
   std::string engine_key;
@@ -75,7 +83,8 @@ class CoreRunner {
                                       int clash_api_port,
                                       bool capture_ipv6_in_tun,
                                       const std::string& custom_rules_dir,
-                                      const JsonValue* emergency_outbound) const;
+                                      const JsonValue* emergency_outbound,
+                                      const SplitTunnelingConfig& split_cfg) const;
   bool ValidateCoreBinariesExist(std::string* missing_name) const;
   std::wstring ResolveRulesDir(const std::string& custom_rules_dir = "") const;
   int ResolveAvailableLoopbackPort(int preferred_port, int exclude_port = 0) const;

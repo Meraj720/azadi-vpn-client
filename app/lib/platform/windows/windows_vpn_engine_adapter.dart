@@ -220,6 +220,11 @@ class WindowsVpnEngineAdapter
           'AzadiVpnService.exe',
           'sing-box.exe',
         ],
+        splitTunnelingEnabled: settings.splitTunnelingEnabled,
+        splitTunnelingMode: settings.splitTunnelingMode,
+        splitTunnelingApps: settings.splitTunnelingApps,
+        splitTunnelingDomains: settings.splitTunnelingDomains,
+        splitTunnelingIps: settings.splitTunnelingIps,
         onAttemptingEngine: (engine) =>
             onProgress?.call(_describeEngineLabel(engine, settings)),
         startTransport: ({
@@ -511,6 +516,19 @@ class WindowsVpnEngineAdapter
         'tunStack': stack,
         'killSwitchEnabled': settings.killSwitchEnabled,
         'preserveKillSwitch': _killSwitchEngaged,
+        'splitTunnelingEnabled': settings.splitTunnelingEnabled,
+        'splitTunnelingMode': VpnOptionValidators.normalizeSplitTunnelingMode(
+          settings.splitTunnelingMode,
+        ),
+        'splitTunnelingApps': VpnOptionValidators.sanitizeProcessNames(
+          settings.splitTunnelingApps,
+        ),
+        'splitTunnelingDomains': VpnOptionValidators.sanitizeDomainRules(
+          settings.splitTunnelingDomains,
+        ),
+        'splitTunnelingIps': VpnOptionValidators.sanitizeIpCidrRules(
+          settings.splitTunnelingIps,
+        ),
         if (rulesDir.isNotEmpty) 'rulesDir': rulesDir,
         'emergencyOutbound': ?emergencyOutbound,
       });

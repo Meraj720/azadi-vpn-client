@@ -249,6 +249,11 @@ class CoreOrchestrator {
     String dnsServer = EndpointConstants.tunnelDohHost,
     int? clashApiPort = EndpointConstants.clashApiPort,
     int? customMtu,
+    bool splitTunnelingEnabled = false,
+    String splitTunnelingMode = 'bypass',
+    List<String> splitTunnelingApps = const <String>[],
+    List<String> splitTunnelingDomains = const <String>[],
+    List<String> splitTunnelingIps = const <String>[],
   }) async {
     _cancelled = false;
 
@@ -327,6 +332,11 @@ class CoreOrchestrator {
               processNamesBypass: processNamesBypass,
               dnsServer: dnsServer,
               clashApiPort: clashApiPort,
+              splitTunnelingEnabled: splitTunnelingEnabled,
+              splitTunnelingMode: splitTunnelingMode,
+              splitTunnelingApps: splitTunnelingApps,
+              splitTunnelingDomains: splitTunnelingDomains,
+              splitTunnelingIps: splitTunnelingIps,
             ),
           );
           try {
@@ -373,6 +383,11 @@ class CoreOrchestrator {
           processNamesBypass: processNamesBypass,
           dnsServer: dnsServer,
           clashApiPort: clashApiPort,
+          splitTunnelingEnabled: splitTunnelingEnabled,
+          splitTunnelingMode: splitTunnelingMode,
+          splitTunnelingApps: splitTunnelingApps,
+          splitTunnelingDomains: splitTunnelingDomains,
+          splitTunnelingIps: splitTunnelingIps,
         ),
       );
 
