@@ -10,13 +10,13 @@ import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
-import 'package:azadi_vpn/core/vpn/vpn_routing_options.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/platform/windows/windows_apps_scanner.dart';
+import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
@@ -583,8 +583,22 @@ void main() {
       final languageSeg = tester.widget<AzadiSegmentedControl<String>>(
         find.byType(AzadiSegmentedControl<String>),
       );
+      final winModeSeg =
+          tester.widget<AzadiSegmentedControl<WindowsConnectionMode>>(
+        find.byType(AzadiSegmentedControl<WindowsConnectionMode>),
+      );
+      expect(appearanceSeg.height, 38);
+      expect(languageSeg.height, 38);
+      expect(winModeSeg.height, 38);
       expect(appearanceSeg.options.last.value, ThemeMode.system);
       expect(languageSeg.options.last.value, 'system');
+      expect(find.text('Smart Route'), findsOneWidget);
+      expect(
+        find.text(
+          'Keep local network (LAN) and regional domestic traffic direct outside the tunnel',
+        ),
+        findsOneWidget,
+      );
 
       // Click desktop Close (`×`) with default `askEveryTime`: opens Close Confirmation modal.
       await tester.tap(find.byTooltip('Close'));

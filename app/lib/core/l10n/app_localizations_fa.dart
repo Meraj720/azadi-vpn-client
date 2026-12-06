@@ -111,11 +111,11 @@ class AppLocalizationsFa extends AppLocalizations {
   String get vpnRoutingSectionTitle => 'مسیریابی هوشمند و حفاظت سیستمی';
 
   @override
-  String get smartRouteTitle => 'مسیریابی هوشمند (عبور مستقیم ایران)';
+  String get smartRouteTitle => 'مسیریابی هوشمند';
 
   @override
   String get smartRouteSubtitle =>
-      'باز شدن مستقیم سایت‌ها و سرویس‌های داخلی (.ir) و شبکه محلی بدون عبور از تونل';
+      'عبور مستقیم ترافیک شبکه محلی (LAN) و سرویس‌های داخلی بدون عبور از تونل';
 
   @override
   String get androidKillSwitchTitle => 'اتصال همیشگی و Kill Switch سیستم';

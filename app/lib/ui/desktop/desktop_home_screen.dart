@@ -624,7 +624,7 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                             ? 'مسیریابی هوشمند'
                                             : 'Smart Route',
                                         subtitle: isFa
-                                            ? 'باز شدن مستقیم .ir'
+                                            ? 'عبور مستقیم ترافیک محلی'
                                             : 'Bypass local sites',
                                         value: settings.smartRouteEnabled,
                                         onChanged: settingsNotifier

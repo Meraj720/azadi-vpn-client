@@ -287,13 +287,13 @@ abstract class AppLocalizations {
   /// No description provided for @smartRouteTitle.
   ///
   /// In en, this message translates to:
-  /// **'Smart Route (Direct Domestic)'**
+  /// **'Smart Route'**
   String get smartRouteTitle;
 
   /// No description provided for @smartRouteSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel'**
+  /// **'Keep local network (LAN) and regional domestic traffic direct outside the tunnel'**
   String get smartRouteSubtitle;
 
   /// No description provided for @androidKillSwitchTitle.

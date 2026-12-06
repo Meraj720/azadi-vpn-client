@@ -112,11 +112,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnRoutingSectionTitle => 'Routing & System Protection';
 
   @override
-  String get smartRouteTitle => 'Smart Route (Direct Domestic)';
+  String get smartRouteTitle => 'Smart Route';
 
   @override
   String get smartRouteSubtitle =>
-      'Keep Iranian sites (.ir) and local LAN traffic direct outside the tunnel';
+      'Keep local network (LAN) and regional domestic traffic direct outside the tunnel';
 
   @override
   String get androidKillSwitchTitle => 'Always-on VPN & Kill Switch';

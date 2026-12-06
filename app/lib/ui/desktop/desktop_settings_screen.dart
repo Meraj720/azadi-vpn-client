@@ -163,7 +163,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 ),
                 bottomControl: settings.launchOnStartup
                     ? AzadiSegmentedControl<WindowsStartupMode>(
-                        height: 36,
+                        height: 38,
                         expanded: true,
                         selectedValue: settings.windowsStartupMode,
                         onSelected: (mode) {
@@ -306,7 +306,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 title: l10n.windowsConnectionModeTitle,
                 subtitle: l10n.windowsConnectionModeSubtitle,
                 bottomControl: AzadiSegmentedControl<WindowsConnectionMode>(
-                  height: 36,
+                  height: 38,
                   expanded: true,
                   selectedValue: settings.windowsConnectionMode,
                   onSelected: (m) {

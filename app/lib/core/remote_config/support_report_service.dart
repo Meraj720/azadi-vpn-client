@@ -27,8 +27,7 @@ enum SupportIssueCategory {
     return switch (this) {
       SupportIssueCategory.connection => isFa ? 'مشکل اتصال' : 'Connection',
       SupportIssueCategory.speed => isFa ? 'سرعت و قطعی' : 'Speed',
-      SupportIssueCategory.smartRoute =>
-        isFa ? 'مسیر هوشمند (.ir)' : 'Smart Route',
+      SupportIssueCategory.smartRoute => isFa ? 'مسیر هوشمند' : 'Smart Route',
       SupportIssueCategory.uiBug => isFa ? 'رابط کاربری / باگ' : 'UI / Bug',
       SupportIssueCategory.other => isFa ? 'سایر موارد' : 'Other',
     };
