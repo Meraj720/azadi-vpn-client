@@ -10,6 +10,7 @@ import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_service.dart';
 import 'package:azadi_vpn/core/remote_config/update_service.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
+import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
@@ -41,6 +42,7 @@ import 'package:azadi_vpn/ui/shared/vpn_routing_ui_helpers.dart';
 import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
+import 'package:azadi_vpn/ui/widgets/connect_button/azadi_connect_button.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -1499,7 +1501,207 @@ void main() {
         expect(find.text('خطا • تلاش مجدد'), findsNWidgets(2));
       },
     );
+
+    testWidgets(
+      'Persian Light DesktopTrayPopoverWindow (372x480) uses borderStrong dividers, right-aligned IP+label with left Copy button, zero Smart Route/Connect truncation, Connected green shield, 1:1 DE flag, red Quit, and zero dead footer void',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(372, 480));
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.localeCode': 'fa',
+          'appearance.themeMode': 'light',
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRemote = _FakeAboutRemoteConfigController();
+        final windowBridge = _FakeDesktopWindowBridge();
+        addTearDown(windowBridge.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+              windowBridgeProvider.overrideWithValue(windowBridge),
+              remoteConfigProvider.overrideWith(() => fakeRemote),
+              vpnEngineAdapterProvider.overrideWithValue(
+                _FakeConnectedVpnAdapter(),
+              ),
+              liveTrafficMonitorProvider.overrideWith(
+                () => _FakeTrayTrafficMonitor(
+                  const LiveTelemetryState(
+                    downBytesPerSec: 4200000,
+                    upBytesPerSec: 1800000,
+                    exitIp: '185.214.248.194',
+                    exitCountryCode: 'DE',
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              locale: const Locale('fa'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.light,
+                locale: const Locale('fa'),
+              ),
+              home: DesktopTrayPopoverWindow(
+                onOpenSettingsInMainWindow: _noop,
+                onQuitRequested: () async {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        // 1. Short complete Persian Smart Connect subtitle & full Smart Route text (FittedBox, zero ellipsis)
+        expect(find.text('خودکار: Turbo به Global'), findsOneWidget);
+        expect(find.text('مسیریابی هوشمند'), findsOneWidget);
+        final smartRouteText = tester.widget<Text>(find.text('مسیریابی هوشمند'));
+        expect(smartRouteText.overflow, isNot(TextOverflow.ellipsis));
+
+        // 2. Connect via AzadiConnectButton -> Connected green shield + palette.textMain + 1:1 DE flag
+        await tester.tap(find.byType(AzadiConnectButton));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.text('متصل و امن'), findsOneWidget);
+        final connectedHeadline = tester.widget<Text>(find.text('متصل و امن'));
+        expect(
+          connectedHeadline.style?.color,
+          AzadiPaletteExtension.light.textMain,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AzadiIcon &&
+                w.iconId == AzadiIconId.shieldProtected &&
+                w.color ==
+                    AzadiFormatters.statusAccent(
+                      VpnConnectionStatus.connected,
+                      AzadiPaletteExtension.light,
+                    ),
+          ),
+          findsOneWidget,
+        );
+        final flagFinder = find.byType(CountryFlagIcon);
+        expect(flagFinder, findsOneWidget);
+        expect(tester.widget<CountryFlagIcon>(flagFinder).countryCode, 'DE');
+        expect(tester.getSize(flagFinder), const Size(32, 32));
+
+        // 3. RTL IP row alignment: label (`آی‌پی`) & localized IP sit adjacent on right; Copy icon on far left
+        final ipLabelRect = tester.getRect(find.text('آی‌پی'));
+        final ipValueRect = tester.getRect(find.text('۱۸۵.۲۱۴.۲۴۸.۱۹۴'));
+        final copyBtnRect = tester.getRect(find.byTooltip('کپی آی‌پی'));
+        expect(ipValueRect.right, lessThan(ipLabelRect.left));
+        expect(ipLabelRect.left - ipValueRect.right, lessThanOrEqualTo(10.0));
+        expect(copyBtnRect.right, lessThan(ipValueRect.left));
+
+        // 4. Light theme soft dividers (`borderStrong` @ 0.60, not dark black `borderSubtle`)
+        final footerContainer = tester.widget<Container>(
+          find.byKey(const Key('tray_popover_footer')),
+        );
+        final footerDeco = footerContainer.decoration! as BoxDecoration;
+        expect(
+          footerDeco.border!.top.color.toARGB32(),
+          AzadiPaletteExtension.light.borderStrong
+              .withValues(alpha: 0.60)
+              .toARGB32(),
+        );
+
+        // 5. Tight vertical balance at 372x480 (no ~80px empty gap above footer) & red Quit preserved
+        final smartRouteRect = tester.getRect(find.text('مسیریابی هوشمند'));
+        final quitRect = tester.getRect(find.text('خروج از آزادی وی‌پی‌ان'));
+        expect(quitRect.top - smartRouteRect.bottom, lessThan(48.0));
+
+        final quitText =
+            tester.widget<Text>(find.text('خروج از آزادی وی‌پی‌ان'));
+        expect(quitText.style?.color, AzadiColors.statusError);
+
+        // 6. Zero Material Icons or InkWell ink splashes
+        expect(find.byType(Icon), findsNothing);
+        expect(find.byType(InkWell), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'English Dark DesktopTrayPopoverWindow (372x480) shows short Auto: Turbo -> Global subtitle and red Quit without overflow',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(372, 480));
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.localeCode': 'en',
+          'appearance.themeMode': 'dark',
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRemote = _FakeAboutRemoteConfigController();
+        final windowBridge = _FakeDesktopWindowBridge();
+        addTearDown(windowBridge.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+              windowBridgeProvider.overrideWithValue(windowBridge),
+              remoteConfigProvider.overrideWith(() => fakeRemote),
+              liveTrafficMonitorProvider.overrideWith(
+                () => _FakeTrayTrafficMonitor(const LiveTelemetryState()),
+              ),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: DesktopTrayPopoverWindow(
+                onOpenSettingsInMainWindow: _noop,
+                onQuitRequested: () async {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Auto: Turbo → Global'), findsOneWidget);
+        expect(find.text('Smart Route'), findsOneWidget);
+        expect(find.text('Kill Switch'), findsOneWidget);
+        final quitText = tester.widget<Text>(find.text('Quit Azadi VPN'));
+        expect(quitText.style?.color, AzadiColors.statusError);
+        expect(find.byType(Icon), findsNothing);
+        expect(find.byType(InkWell), findsNothing);
+      },
+    );
   });
+}
+
+class _FakeTrayTrafficMonitor extends LiveTrafficMonitorNotifier {
+  _FakeTrayTrafficMonitor(this.fixedState);
+
+  final LiveTelemetryState fixedState;
+
+  @override
+  LiveTelemetryState build() => fixedState;
 }
 
 class _FakeAboutRemoteConfigController extends RemoteConfigController {

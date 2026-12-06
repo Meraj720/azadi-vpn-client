@@ -723,6 +723,7 @@ class AzadiRelaySelectorCard extends StatelessWidget {
     required this.onTap,
     this.compact = false,
     this.expandedArrow,
+    this.borderColor,
   });
 
   final String title;
@@ -733,12 +734,14 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool compact;
   final bool? expandedArrow;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     return AzadiSurfaceCard(
       onTap: onTap,
+      borderColor: borderColor,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 12 : 14,
         vertical: compact ? 9 : 11,

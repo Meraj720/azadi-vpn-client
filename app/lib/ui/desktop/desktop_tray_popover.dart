@@ -20,15 +20,17 @@ import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_ui_primitives.dart';
+import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
 import '../widgets/connect_button/azadi_connect_button.dart';
 
-/// Compact 372px Windows 11 System Tray Popover matching
+/// Compact 372x480 Windows 11 System Tray Popover matching
 /// `assets/ui-layouts/windows/*/azadi_vpn_system_tray_popover_*`
 /// with miniature live Squircle button, exit IP, speed strip, Stage 1 drawer,
-/// Local Proxy / System Proxy / TUN switcher, Smart Route, and Kill Switch.
+/// Local Proxy / System Proxy / TUN switcher, Smart Route, Kill Switch,
+/// and red Quit footer action.
 class DesktopTrayPopoverWindow extends ConsumerStatefulWidget {
   const DesktopTrayPopoverWindow({
     super.key,
@@ -47,6 +49,7 @@ class DesktopTrayPopoverWindow extends ConsumerStatefulWidget {
 class _DesktopTrayPopoverWindowState
     extends ConsumerState<DesktopTrayPopoverWindow> {
   Timer? _clockTimer;
+  Timer? _ipCopyTimer;
   int _elapsedSeconds = 0;
   bool _drawerExpanded = false;
   bool _ipCopied = false;
@@ -60,6 +63,7 @@ class _DesktopTrayPopoverWindowState
   @override
   void dispose() {
     _clockTimer?.cancel();
+    _ipCopyTimer?.cancel();
     super.dispose();
   }
 
@@ -77,6 +81,19 @@ class _DesktopTrayPopoverWindowState
     } else {
       _elapsedSeconds = 0;
     }
+  }
+
+  Future<void> _copyExitIp(String? exitIp, bool connected) async {
+    if (!connected || exitIp == null) return;
+    await Clipboard.setData(ClipboardData(text: exitIp));
+    if (!mounted) return;
+    _ipCopyTimer?.cancel();
+    setState(() => _ipCopied = true);
+    _ipCopyTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() => _ipCopied = false);
+      }
+    });
   }
 
   @override
@@ -108,6 +125,22 @@ class _DesktopTrayPopoverWindowState
       activeTransport: vpn.activeTransport,
     );
 
+    final isDefaultSmartSubtitle =
+        settings.routeMode == AzadiRouteMode.smartConnect &&
+            !settings.preferredRelayId.startsWith('emergency:') &&
+            (vpn.activeTransport == null ||
+                vpn.activeTransport!.trim().isEmpty);
+    final relaySubtitle = isDefaultSmartSubtitle
+        ? (isFa ? 'خودکار: Turbo به Global' : 'Auto: Turbo → Global')
+        : activeRelay.subtitle;
+
+    final displayCountryCode = (vpn.isConnected &&
+            telemetry.exitCountryCode != null &&
+            CountryFlagIcon.isSupportedCountry(telemetry.exitCountryCode!))
+        ? telemetry.exitCountryCode!
+        : activeRelay.countryCode;
+
+    final statusAccent = AzadiFormatters.statusAccent(vpn.status, palette);
     final statusTitle = switch (vpn.status) {
       VpnConnectionStatus.connected => isFa ? 'متصل و امن' : 'Protected',
       VpnConnectionStatus.connecting =>
@@ -126,12 +159,18 @@ class _DesktopTrayPopoverWindowState
         .take(3)
         .toList(growable: false);
 
+    final downAccent = palette.isDark
+        ? AzadiColors.statusConnected
+        : const Color(0xFF047857);
+    final upAccent =
+        palette.isDark ? AzadiColors.statusInfo : const Color(0xFF0369A1);
+
     return Scaffold(
       backgroundColor: palette.canvas,
       body: Container(
         decoration: BoxDecoration(
           color: palette.canvas,
-          border: Border.all(color: palette.borderSubtle),
+          border: Border.all(color: palette.borderStrong),
         ),
         child: Column(
           children: [
@@ -143,7 +182,7 @@ class _DesktopTrayPopoverWindowState
                 color: palette.canvasDeep,
                 border: Border(
                   bottom: BorderSide(
-                    color: palette.borderSubtle.withValues(alpha: 0.7),
+                    color: palette.borderStrong.withValues(alpha: 0.60),
                   ),
                 ),
               ),
@@ -196,6 +235,7 @@ class _DesktopTrayPopoverWindowState
                     // Hero Row (Miniature Squircle Connect + Status + IP)
                     AzadiSurfaceCard(
                       padding: const EdgeInsets.all(12),
+                      borderColor: palette.borderStrong,
                       child: Row(
                         children: [
                           AzadiConnectButton(
@@ -211,20 +251,39 @@ class _DesktopTrayPopoverWindowState
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  statusTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: palette.textMain,
-                                  ),
+                                Row(
+                                  children: [
+                                    if (vpn.isConnected) ...[
+                                      AzadiIcon(
+                                        AzadiIconId.shieldProtected,
+                                        size: 18,
+                                        color: statusAccent,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        statusTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 16.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: (vpn.isIdle || vpn.isConnected)
+                                              ? palette.textMain
+                                              : statusAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 3),
                                 Directionality(
                                   textDirection: TextDirection.ltr,
                                   child: Row(
+                                    mainAxisAlignment: isFa
+                                        ? MainAxisAlignment.end
+                                        : MainAxisAlignment.start,
                                     children: [
                                       Text(
                                         AzadiFormatters.formatDurationHms(
@@ -235,10 +294,7 @@ class _DesktopTrayPopoverWindowState
                                             .sessionTimerStyle(
                                           isFa: isFa,
                                           fontSize: 12.5,
-                                          color: AzadiFormatters.statusAccent(
-                                            vpn.status,
-                                            palette,
-                                          ),
+                                          color: statusAccent,
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -268,7 +324,9 @@ class _DesktopTrayPopoverWindowState
                                             style: AzadiTypography
                                                 .tabularMetricsStyle(
                                               fontSize: 10.5,
-                                              color: palette.accent,
+                                              color: palette.isDark
+                                                  ? palette.accent
+                                                  : const Color(0xFF134E4A),
                                             ),
                                           ),
                                         ),
@@ -282,8 +340,8 @@ class _DesktopTrayPopoverWindowState
                                   decoration: BoxDecoration(
                                     border: Border(
                                       top: BorderSide(
-                                        color: palette.borderSubtle
-                                            .withValues(alpha: 0.55),
+                                        color: palette.borderStrong
+                                            .withValues(alpha: 0.50),
                                       ),
                                     ),
                                   ),
@@ -297,7 +355,7 @@ class _DesktopTrayPopoverWindowState
                                         ),
                                       ),
                                       const SizedBox(width: 6),
-                                      Expanded(
+                                      Flexible(
                                         child: Directionality(
                                           textDirection: (vpn.isConnected &&
                                                   telemetry.exitIp == null)
@@ -327,39 +385,16 @@ class _DesktopTrayPopoverWindowState
                                           ),
                                         ),
                                       ),
-                                      InkWell(
-                                        hoverColor: Colors.transparent,
-                                        highlightColor: Colors.transparent,
-                                        splashColor: Colors.transparent,
-                                        onTap: () async {
-                                          final ip = telemetry.exitIp;
-                                          if (!vpn.isConnected || ip == null) {
-                                            return;
-                                          }
-                                          await Clipboard.setData(
-                                            ClipboardData(text: ip),
-                                          );
-                                          if (!mounted) return;
-                                          setState(() => _ipCopied = true);
-                                          Timer(
-                                            const Duration(milliseconds: 1200),
-                                            () {
-                                              if (mounted) {
-                                                setState(
-                                                  () => _ipCopied = false,
-                                                );
-                                              }
-                                            },
-                                          );
-                                        },
-                                        child: AzadiIcon(
-                                          _ipCopied
-                                              ? AzadiIconId.check
-                                              : AzadiIconId.copy,
-                                          size: 14,
-                                          color: _ipCopied
-                                              ? AzadiColors.statusConnected
-                                              : palette.iconDefault,
+                                      const Spacer(),
+                                      const SizedBox(width: 6),
+                                      _TrayCopyIpButton(
+                                        copied: _ipCopied,
+                                        tooltip:
+                                            isFa ? 'کپی آی‌پی' : 'Copy IP',
+                                        connectedColor: downAccent,
+                                        onTap: () => _copyExitIp(
+                                          telemetry.exitIp,
+                                          vpn.isConnected,
                                         ),
                                       ),
                                     ],
@@ -371,7 +406,7 @@ class _DesktopTrayPopoverWindowState
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     // Live Speed Strip
                     AzadiSurfaceCard(
@@ -379,6 +414,7 @@ class _DesktopTrayPopoverWindowState
                         horizontal: 12,
                         vertical: 8,
                       ),
+                      borderColor: palette.borderStrong,
                       child: Row(
                         children: [
                           Expanded(
@@ -389,7 +425,7 @@ class _DesktopTrayPopoverWindowState
                                 isFa: isFa,
                                 connected: vpn.isConnected,
                               ),
-                              color: AzadiColors.statusConnected,
+                              color: downAccent,
                               icon: AzadiIconId.download,
                             ),
                           ),
@@ -397,7 +433,9 @@ class _DesktopTrayPopoverWindowState
                             width: 1,
                             height: 28,
                             margin: const EdgeInsets.symmetric(horizontal: 10),
-                            color: palette.borderSubtle,
+                            color: palette.borderStrong.withValues(
+                              alpha: palette.isDark ? 0.70 : 0.80,
+                            ),
                           ),
                           Expanded(
                             child: _TraySpeedCell(
@@ -407,22 +445,23 @@ class _DesktopTrayPopoverWindowState
                                 isFa: isFa,
                                 connected: vpn.isConnected,
                               ),
-                              color: AzadiColors.statusInfo,
+                              color: upAccent,
                               icon: AzadiIconId.upload,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     // Active Relay + Inline Quick Drawer
                     AzadiRelaySelectorCard(
                       compact: true,
                       expandedArrow: _drawerExpanded,
+                      borderColor: palette.borderStrong,
                       title: activeRelay.title,
-                      subtitle: activeRelay.subtitle,
-                      countryCode: activeRelay.countryCode,
+                      subtitle: relaySubtitle,
+                      countryCode: displayCountryCode,
                       pingMs: activeRelay.pingMs,
                       isFa: isFa,
                       onTap: () =>
@@ -432,6 +471,7 @@ class _DesktopTrayPopoverWindowState
                       const SizedBox(height: 6),
                       AzadiSurfaceCard(
                         padding: const EdgeInsets.all(6),
+                        borderColor: palette.borderStrong,
                         child: Column(
                           children: [
                             _TrayQuickRelayOption(
@@ -498,7 +538,7 @@ class _DesktopTrayPopoverWindowState
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     // Mode Switcher
                     AzadiSegmentedControl<WindowsConnectionMode>(
@@ -524,7 +564,7 @@ class _DesktopTrayPopoverWindowState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     // 2 Compact Quick Toggles: Smart Route & Kill Switch
                     Row(
@@ -553,66 +593,79 @@ class _DesktopTrayPopoverWindowState
               ),
             ),
 
-            // Footer (38px)
+            // Footer (40px, matching Stitch h-10 with red Quit preserved)
             Container(
-              height: 38,
+              key: const Key('tray_popover_footer'),
+              height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: palette.canvasDeep,
                 border: Border(
                   top: BorderSide(
-                    color: palette.borderSubtle.withValues(alpha: 0.7),
+                    color: palette.borderStrong.withValues(alpha: 0.60),
                   ),
                 ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    AzadiFormatters.localizeDigits(
-                      isFa
-                          ? 'نسخه ${BrandConstants.appVersion}'
-                          : 'v${BrandConstants.appVersion}',
-                      isFa: isFa,
+                  Flexible(
+                    child: Text(
+                      AzadiFormatters.localizeDigits(
+                        isFa
+                            ? 'نسخه ${BrandConstants.appVersion}'
+                            : 'v${BrandConstants.appVersion}',
+                        isFa: isFa,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: palette.textSub),
                     ),
-                    style: TextStyle(fontSize: 11.5, color: palette.textSub),
                   ),
-                  AzadiHoverRegion(
-                    onTap: widget.onQuitRequested,
-                    borderRadius: BorderRadius.circular(6),
-                    builder: (context, hovered) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      curve: Curves.easeOut,
-                      decoration: BoxDecoration(
-                        color: hovered
-                            ? AzadiColors.statusError.withValues(alpha: 0.12)
-                            : AzadiColors.statusError.withValues(alpha: 0.0),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const AzadiIcon(
-                            AzadiIconId.logout,
-                            size: 13,
-                            color: AzadiColors.statusError,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: AzadiHoverRegion(
+                      onTap: widget.onQuitRequested,
+                      borderRadius: BorderRadius.circular(8),
+                      builder: (context, hovered) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        curve: Curves.easeOut,
+                        decoration: BoxDecoration(
+                          color: hovered
+                              ? AzadiColors.statusError.withValues(alpha: 0.12)
+                              : AzadiColors.statusError.withValues(alpha: 0.0),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const AzadiIcon(
+                                AzadiIconId.logout,
+                                size: 13,
+                                color: AzadiColors.statusError,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                isFa
+                                    ? 'خروج از آزادی وی‌پی‌ان'
+                                    : 'Quit Azadi VPN',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AzadiColors.statusError,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            isFa
-                                ? 'خروج از آزادی وی‌پی‌ان'
-                                : 'Quit Azadi VPN',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AzadiColors.statusError,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -620,6 +673,57 @@ class _DesktopTrayPopoverWindowState
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrayCopyIpButton extends StatelessWidget {
+  const _TrayCopyIpButton({
+    required this.copied,
+    required this.tooltip,
+    required this.connectedColor,
+    required this.onTap,
+  });
+
+  final bool copied;
+  final String tooltip;
+  final Color connectedColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Tooltip(
+      message: tooltip,
+      child: AzadiHoverRegion(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: hovered
+                ? palette.cardSurfaceHover
+                : palette.canvas.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: hovered
+                  ? palette.accent.withValues(alpha: 0.50)
+                  : palette.borderStrong,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: AzadiIcon(
+            copied ? AzadiIconId.check : AzadiIconId.copy,
+            size: 13,
+            color: copied
+                ? connectedColor
+                : (hovered ? palette.textMain : palette.iconDefault),
+          ),
         ),
       ),
     );
@@ -647,15 +751,16 @@ class _TrayHeaderIconBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: palette.cardSurface,
+            color: hovered ? palette.cardSurfaceHover : palette.cardSurface,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: hovered
                   ? palette.accent.withValues(alpha: 0.50)
-                  : palette.borderSubtle,
+                  : palette.borderStrong,
             ),
           ),
           alignment: Alignment.center,
@@ -814,24 +919,31 @@ class _TrayCompactSwitch extends StatelessWidget {
     final palette = context.azadiColors;
     return AzadiSurfaceCard(
       onTap: () => onChanged(!value),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      borderColor: palette.borderStrong,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
       child: Row(
         children: [
           AzadiIcon(
             icon,
-            size: 16,
+            size: 15,
             state: value ? AzadiIconState.active : AzadiIconState.inactive,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: palette.textMain,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textMain,
+                  ),
+                ),
               ),
             ),
           ),

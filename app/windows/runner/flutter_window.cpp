@@ -408,7 +408,7 @@ void FlutterWindow::ApplyWindowMode(AzadiWindowMode mode) {
     logical_h = 312;
   } else if (mode == AzadiWindowMode::kTrayPopover) {
     logical_w = 372;
-    logical_h = 560;
+    logical_h = 480;
   }
 
   const int target_w = static_cast<int>(std::lround(logical_w * scale));
