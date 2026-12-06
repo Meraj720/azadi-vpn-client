@@ -610,7 +610,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
     required this.selectedValue,
     required this.onSelected,
     this.filledActive = true,
-    this.height = 36,
+    this.height = 38,
     this.expanded = false,
   });
 
@@ -624,7 +624,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    return Container(
+    final control = Container(
       height: height,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -645,6 +645,16 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+
+    if (expanded) return control;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerEnd,
+        child: control,
       ),
     );
   }
@@ -669,7 +679,8 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 8),
+        constraints: BoxConstraints(minWidth: expanded ? 0 : 62),
+        padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: !isSelected && hovered ? palette.softHover : bgColor,
@@ -680,7 +691,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: expanded ? 11.5 : 12,
             fontWeight: FontWeight.w700,
             color: !isSelected && hovered ? palette.textMain : textColor,
           ),

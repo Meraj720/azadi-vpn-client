@@ -140,13 +140,6 @@ class MobileSettingsScreen extends ConsumerWidget {
                           asBottomSheet: true,
                           options: [
                             (
-                              value: 'system',
-                              label: l10n.languageSystem,
-                              description: isFa
-                                  ? 'تشخیص خودکار بر اساس زبان دستگاه (فارسی/انگلیسی)'
-                                  : 'Follow OS language (Persian RTL or English LTR)',
-                            ),
-                            (
                               value: 'en',
                               label: l10n.languageEnglish,
                               description: 'Left-to-right English interface',
@@ -155,6 +148,13 @@ class MobileSettingsScreen extends ConsumerWidget {
                               value: 'fa',
                               label: l10n.languagePersian,
                               description: 'رابط کاربری فارسی راست‌به‌چپ',
+                            ),
+                            (
+                              value: 'system',
+                              label: l10n.languageSystem,
+                              description: isFa
+                                  ? 'تشخیص خودکار بر اساس زبان دستگاه (فارسی/انگلیسی)'
+                                  : 'Follow OS language (Persian RTL or English LTR)',
                             ),
                           ],
                         );
@@ -429,8 +429,11 @@ class MobileSettingsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _rowDivider(AzadiPaletteExtension p) =>
-      Divider(height: 1, color: p.borderSubtle.withValues(alpha: 0.65));
+  Widget _rowDivider(AzadiPaletteExtension p) => Divider(
+        height: 1,
+        thickness: 1,
+        color: p.borderStrong.withValues(alpha: 0.60),
+      );
 }
 
 class _MobileSectionHeader extends StatelessWidget {

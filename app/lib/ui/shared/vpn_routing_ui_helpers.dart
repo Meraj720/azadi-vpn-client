@@ -1229,8 +1229,11 @@ class _AzadiAntiCensorshipSettingsCardState
     extends ConsumerState<AzadiAntiCensorshipSettingsCard> {
   bool _expanded = false;
 
-  Widget _divider(AzadiPaletteExtension p) =>
-      Divider(height: 1, color: p.borderSubtle.withValues(alpha: 0.65));
+  Widget _divider(AzadiPaletteExtension p) => Divider(
+        height: 1,
+        thickness: 1,
+        color: p.borderStrong.withValues(alpha: 0.60),
+      );
 
   Future<void> _showTextEditModal({
     required BuildContext context,
@@ -1677,7 +1680,7 @@ class _AzadiAntiCensorshipSettingsCardState
               trailing: widget.asBottomSheet
                   ? null
                   : AzadiSegmentedControl<AetherIpPreference>(
-                      height: 34,
+                      height: 38,
                       expanded: false,
                       selectedValue: settings.ipPreference,
                       onSelected: (v) {

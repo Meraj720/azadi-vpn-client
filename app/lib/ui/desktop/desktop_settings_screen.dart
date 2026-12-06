@@ -61,7 +61,7 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 title: isFa ? 'ظاهر برنامه' : 'Appearance',
                 subtitle: isFa ? 'تم و حالت نمایش' : 'Theme & color mode',
                 trailing: AzadiSegmentedControl<ThemeMode>(
-                  height: 36,
+                  height: 38,
                   expanded: false,
                   selectedValue: settings.themeMode,
                   onSelected: (m) {
@@ -77,24 +77,30 @@ class DesktopSettingsScreen extends ConsumerWidget {
               ),
               _rowDivider(palette),
 
-              // Language (System / English / فارسی)
+              // Language (English / فارسی / System — System consistently last)
               _DesktopSettingRow(
                 icon: AzadiIconId.language,
                 title: isFa ? 'زبان برنامه' : 'Language',
                 subtitle: isFa ? 'جهت و زبان رابط' : 'Interface direction & locale',
                 trailing: AzadiSegmentedControl<String>(
-                  height: 36,
+                  height: 38,
                   expanded: false,
                   selectedValue: settings.localeCode,
                   onSelected: (code) {
                     playTap();
                     notifier.setLocaleCode(code);
                   },
-                  options: [
-                    (value: 'system', label: l10n.languageSystem),
-                    const (value: 'en', label: 'English'),
-                    const (value: 'fa', label: 'فارسی'),
-                  ],
+                  options: isFa
+                      ? [
+                          const (value: 'fa', label: 'فارسی'),
+                          const (value: 'en', label: 'English'),
+                          (value: 'system', label: l10n.languageSystem),
+                        ]
+                      : [
+                          const (value: 'en', label: 'English'),
+                          const (value: 'fa', label: 'فارسی'),
+                          (value: 'system', label: l10n.languageSystem),
+                        ],
                 ),
               ),
               _rowDivider(palette),

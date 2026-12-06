@@ -551,6 +551,27 @@ void main() {
       expect(find.text('IPv4'), findsOneWidget);
       expect(find.text('Dual'), findsOneWidget);
       expect(find.text('IPv6'), findsOneWidget);
+      final antiCensorDivider = tester.widget<Divider>(
+        find
+            .descendant(
+              of: find.byType(AzadiAntiCensorshipSettingsCard),
+              matching: find.byType(Divider),
+            )
+            .first,
+      );
+      expect(antiCensorDivider.thickness, 1);
+      expect(
+        antiCensorDivider.color?.toARGB32(),
+        AzadiPaletteExtension.dark.borderStrong.withValues(alpha: 0.60).toARGB32(),
+      );
+      final appearanceSeg = tester.widget<AzadiSegmentedControl<ThemeMode>>(
+        find.byType(AzadiSegmentedControl<ThemeMode>),
+      );
+      final languageSeg = tester.widget<AzadiSegmentedControl<String>>(
+        find.byType(AzadiSegmentedControl<String>),
+      );
+      expect(appearanceSeg.options.last.value, ThemeMode.system);
+      expect(languageSeg.options.last.value, 'system');
 
       // Click desktop Close (`×`) with default `askEveryTime`: opens Close Confirmation modal.
       await tester.tap(find.byTooltip('Close'));
