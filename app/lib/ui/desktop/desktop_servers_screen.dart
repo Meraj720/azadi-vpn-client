@@ -73,7 +73,7 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
             children: [
               // Stitch Controls & Actions Bar: Search + 4 Filter Tabs + Test Ping
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Wrap(

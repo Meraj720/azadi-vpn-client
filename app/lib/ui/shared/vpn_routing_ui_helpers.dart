@@ -47,7 +47,9 @@ enum AzadiServersFilterTab {
 }
 
 /// Stitch v2 Search input field shared across Desktop & Mobile Servers screens.
-class AzadiServersSearchField extends StatelessWidget {
+/// Uses the same outer `40px` `BoxDecoration` box as [AzadiServersFilterTabBar]
+/// and [AzadiServersTestPingButton] so all 3 toolbar controls align to the pixel.
+class AzadiServersSearchField extends StatefulWidget {
   const AzadiServersSearchField({
     super.key,
     required this.controller,
@@ -62,73 +64,140 @@ class AzadiServersSearchField extends StatelessWidget {
   final double? width;
 
   @override
+  State<AzadiServersSearchField> createState() =>
+      _AzadiServersSearchFieldState();
+}
+
+class _AzadiServersSearchFieldState extends State<AzadiServersSearchField> {
+  final FocusNode _focusNode = FocusNode();
+  bool _focused = false;
+  bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (mounted && _focused != _focusNode.hasFocus) {
+      setState(() => _focused = _focusNode.hasFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    return SizedBox(
-      width: width,
-      height: 40,
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        style: TextStyle(
-          fontSize: 13,
-          color: palette.textMain,
-        ),
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: TextStyle(
-            fontSize: 13,
-            color: palette.textMuted,
-          ),
-          filled: true,
-          fillColor: palette.cardSurface,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 10,
-          ),
-          prefixIcon: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            child: AzadiIcon(
-              AzadiIconId.search,
-              size: 16,
-              color: palette.textSub,
+    final borderColor = _focused
+        ? palette.accent
+        : (_hovered
+            ? palette.ctaBackground.withValues(alpha: 0.50)
+            : palette.borderStrong);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.text,
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => _focusNode.requestFocus(),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          width: widget.width,
+          height: 40,
+          decoration: BoxDecoration(
+            color: palette.cardSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: borderColor,
+              width: _focused ? 1.4 : 1.0,
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 38,
-            minHeight: 38,
-          ),
-          suffixIcon: controller.text.isEmpty
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: AzadiHoverRegion(
-                    onTap: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    builder: (context, hovered) => Center(
-                      child: AzadiIcon(
-                        AzadiIconId.close,
-                        size: 14,
-                        color: hovered ? palette.textMain : palette.textSub,
-                      ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const SizedBox(width: 12),
+              AzadiIcon(
+                AzadiIconId.search,
+                size: 16,
+                color: _focused ? palette.accent : palette.textSub,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _focusNode,
+                  onChanged: widget.onChanged,
+                  textAlignVertical: TextAlignVertical.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: palette.textMain,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: widget.hintText,
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: palette.textMuted,
                     ),
                   ),
                 ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 32,
-            minHeight: 32,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: palette.borderStrong),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: palette.accent, width: 1.4),
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: widget.controller,
+                builder: (context, value, _) {
+                  if (value.text.isEmpty) {
+                    return const SizedBox(width: 12);
+                  }
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+                    child: AzadiHoverRegion(
+                      onTap: () {
+                        widget.controller.clear();
+                        widget.onChanged('');
+                        _focusNode.requestFocus();
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      builder: (context, closeHovered) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        curve: Curves.easeOut,
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: closeHovered
+                              ? palette.softHover
+                              : palette.softHoverRest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: AzadiIcon(
+                          AzadiIconId.close,
+                          size: 13,
+                          color:
+                              closeHovered ? palette.textMain : palette.textSub,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),

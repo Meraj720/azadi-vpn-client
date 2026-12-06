@@ -452,6 +452,14 @@ void main() {
         pingText.style?.color?.toARGB32(),
         AzadiPaletteExtension.dark.textSub.toARGB32(),
       );
+      final searchRect = tester.getRect(find.byType(AzadiServersSearchField));
+      final tabsRect = tester.getRect(find.byType(AzadiServersFilterTabBar));
+      final pingRect = tester.getRect(find.byType(AzadiServersTestPingButton));
+      expect(searchRect.height, 40.0);
+      expect(tabsRect.height, 40.0);
+      expect(pingRect.height, 40.0);
+      expect(searchRect.top, pingRect.top);
+      expect(searchRect.bottom, pingRect.bottom);
       expect(find.text('Smart Connect'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.text('Turbo'), findsOneWidget);
