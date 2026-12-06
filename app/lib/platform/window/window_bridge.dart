@@ -30,21 +30,34 @@ class PlatformWindowBridge {
       StreamController<DesktopWindowSurfaceMode>.broadcast();
   final StreamController<bool> _maximizedController =
       StreamController<bool>.broadcast();
+  final StreamController<bool> _visibilityController =
+      StreamController<bool>.broadcast();
 
   DesktopWindowSurfaceMode _currentSurfaceMode =
       DesktopWindowSurfaceMode.mainWindow;
   bool _isMaximized = false;
+  bool _isWindowVisible = true;
 
   bool get _isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   DesktopWindowSurfaceMode get currentSurfaceMode => _currentSurfaceMode;
   bool get isMaximized => _isMaximized;
+  bool get isWindowVisible => _isWindowVisible;
 
   Stream<bool> get taskbarLightChanges => _taskbarLightController.stream;
   Stream<DesktopWindowSurfaceMode> get windowModeChanges =>
       _windowModeController.stream;
   Stream<bool> get maximizedChanges => _maximizedController.stream;
+  Stream<bool> get windowVisibilityChanges => _visibilityController.stream;
+
+  void setWindowVisible(bool visible) {
+    if (_isWindowVisible == visible) return;
+    _isWindowVisible = visible;
+    if (!_visibilityController.isClosed) {
+      _visibilityController.add(visible);
+    }
+  }
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
     if (call.method == 'onTaskbarThemeChanged') {
@@ -68,6 +81,8 @@ class PlatformWindowBridge {
       if (!_maximizedController.isClosed) {
         _maximizedController.add(maximized);
       }
+    } else if (call.method == 'onWindowVisibilityChanged') {
+      setWindowVisible(call.arguments == true);
     }
     return null;
   }
@@ -83,6 +98,7 @@ class PlatformWindowBridge {
   }
 
   Future<bool> revealSplashWindow() async {
+    setWindowVisible(true);
     if (!_isWindows) return true;
     try {
       return await _channel.invokeMethod<bool>('revealSplashWindow') ?? true;
@@ -122,6 +138,7 @@ class PlatformWindowBridge {
     if (!_windowModeController.isClosed) {
       _windowModeController.add(_currentSurfaceMode);
     }
+    setWindowVisible(true);
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('enterTrayPopover');
@@ -144,6 +161,7 @@ class PlatformWindowBridge {
     if (!_windowModeController.isClosed) {
       _windowModeController.add(_currentSurfaceMode);
     }
+    setWindowVisible(true);
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('showWindow');
@@ -162,6 +180,7 @@ class PlatformWindowBridge {
   }
 
   Future<void> minimizeWindow() async {
+    setWindowVisible(false);
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('minimizeWindow');
@@ -198,6 +217,7 @@ class PlatformWindowBridge {
   }
 
   Future<void> hideToTray() async {
+    setWindowVisible(false);
     if (!_isWindows) return;
     try {
       await _channel.invokeMethod<void>('hideToTray');
@@ -265,6 +285,21 @@ class PlatformWindowBridge {
     _taskbarLightController.close();
     _windowModeController.close();
     _maximizedController.close();
+    _visibilityController.close();
+  }
+}
+
+class WindowVisibilityNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    final bridge = ref.watch(windowBridgeProvider);
+    final sub = bridge.windowVisibilityChanges.listen((visible) {
+      if (state != visible) {
+        state = visible;
+      }
+    });
+    ref.onDispose(sub.cancel);
+    return bridge.isWindowVisible;
   }
 }
 
@@ -273,3 +308,8 @@ final windowBridgeProvider = Provider<PlatformWindowBridge>((ref) {
   ref.onDispose(bridge.dispose);
   return bridge;
 });
+
+final windowVisibilityProvider =
+    NotifierProvider<WindowVisibilityNotifier, bool>(
+  WindowVisibilityNotifier.new,
+);

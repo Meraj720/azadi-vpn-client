@@ -54,6 +54,7 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
   bool _isHovered = false;
   bool _isFocused = false;
   bool _reduceMotion = false;
+  bool _tickersEnabled = true;
 
   @override
   void initState() {
@@ -81,12 +82,13 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations != _reduceMotion) {
+    final tickersEnabled = TickerMode.valuesOf(context).enabled;
+    if (disableAnimations != _reduceMotion ||
+        tickersEnabled != _tickersEnabled) {
       _reduceMotion = disableAnimations;
-      _syncLoopClock();
-    } else if (!_reduceMotion && !_loopClock.isAnimating) {
-      _loopClock.repeat();
+      _tickersEnabled = tickersEnabled;
     }
+    _syncLoopClock();
   }
 
   @override
@@ -116,12 +118,23 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
   }
 
   void _syncLoopClock() {
-    if (_reduceMotion) {
-      _loopClock.stop();
-      _loopClock.value = 0.0;
-      _burstCtrl.value = 1.0;
-    } else if (!_loopClock.isAnimating) {
-      _loopClock.repeat();
+    final shouldLoop = !_reduceMotion &&
+        _tickersEnabled &&
+        widget.status == VpnConnectionStatus.connecting;
+    if (shouldLoop) {
+      if (!_loopClock.isAnimating) {
+        _loopClock.repeat();
+      }
+    } else {
+      if (_loopClock.isAnimating) {
+        _loopClock.stop();
+      }
+      if (widget.status != VpnConnectionStatus.connecting) {
+        _loopClock.value = 0.0;
+      }
+      if (_reduceMotion) {
+        _burstCtrl.value = 1.0;
+      }
     }
   }
 
@@ -242,7 +255,9 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
                       builder: (context, staticLayer) {
                         final isSteadyStatic = _colorCtrl.isCompleted &&
                             (_reduceMotion ||
-                                widget.status == VpnConnectionStatus.idle);
+                                (widget.status !=
+                                        VpnConnectionStatus.connecting &&
+                                    _burstCtrl.isCompleted));
                         if (isSteadyStatic) {
                           return staticLayer!;
                         }
@@ -516,7 +531,14 @@ class _ExteriorRingsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ExteriorRingsPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _ExteriorRingsPainter oldDelegate) {
+    return oldDelegate.status != status ||
+        oldDelegate.isLight != isLight ||
+        oldDelegate.isHovered != isHovered ||
+        oldDelegate.reduceMotion != reduceMotion ||
+        oldDelegate.elapsedSec != elapsedSec ||
+        oldDelegate.burstMs != burstMs;
+  }
 }
 
 class _ConnectButtonBodyPainter extends CustomPainter {
@@ -1036,6 +1058,31 @@ class _CircularBreathingAura extends StatelessWidget {
       ),
     );
 
+    final Widget staticAura = SizedBox.square(
+      dimension: auraDiameter,
+      child: Transform.scale(
+        scale: status == VpnConnectionStatus.connected ? 1.01 : 1.005,
+        filterQuality: FilterQuality.medium,
+        child: Opacity(
+          opacity: switch (status) {
+            VpnConnectionStatus.idle => isLight ? 0.225 : 0.27,
+            VpnConnectionStatus.connected => isLight ? 0.25 : 0.29,
+            VpnConnectionStatus.error => isLight ? 0.25 : 0.29,
+            VpnConnectionStatus.connecting => isLight ? 0.26 : 0.295,
+          },
+          child: staticAuraDisc,
+        ),
+      ),
+    );
+
+    if (reduceMotion || status != VpnConnectionStatus.connecting) {
+      return OverflowBox(
+        maxWidth: auraDiameter * 1.15,
+        maxHeight: auraDiameter * 1.15,
+        child: staticAura,
+      );
+    }
+
     return OverflowBox(
       maxWidth: auraDiameter * 1.15,
       maxHeight: auraDiameter * 1.15,
@@ -1047,47 +1094,17 @@ class _CircularBreathingAura extends StatelessWidget {
             final elapsedSec =
                 (loopClock.lastElapsedDuration?.inMicroseconds ?? 0) /
                     1000000.0;
-            final double scale;
-            final double opacity;
-
-            switch (status) {
-              case VpnConnectionStatus.idle:
-                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 5.5);
-                scale = lerpDouble(0.96, 1.05, wave)!;
-                opacity = lerpDouble(
-                  isLight ? 0.19 : 0.24,
-                  isLight ? 0.26 : 0.30,
-                  wave,
-                )!;
-              case VpnConnectionStatus.connecting:
-                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 1.8);
-                scale = lerpDouble(0.95, 1.09, wave)!;
-                opacity = lerpDouble(
-                  isLight ? 0.22 : 0.25,
-                  isLight ? 0.30 : 0.34,
-                  wave,
-                )!;
-              case VpnConnectionStatus.connected:
-                final wave = reduceMotion ? 0.5 : _sine01(elapsedSec, 4.2);
-                scale = lerpDouble(0.96, 1.06, wave)!;
-                opacity = lerpDouble(
-                  isLight ? 0.21 : 0.25,
-                  isLight ? 0.29 : 0.33,
-                  wave,
-                )!;
-              case VpnConnectionStatus.error:
-                final wave = reduceMotion ? 0.45 : _sine01(elapsedSec, 1.8);
-                scale = lerpDouble(0.96, 1.08, wave)!;
-                opacity = lerpDouble(
-                  isLight ? 0.21 : 0.25,
-                  isLight ? 0.30 : 0.34,
-                  wave,
-                )!;
-            }
+            final wave = _sine01(elapsedSec, 1.8);
+            final scale = lerpDouble(0.95, 1.09, wave)!;
+            final opacity = lerpDouble(
+              isLight ? 0.22 : 0.25,
+              isLight ? 0.30 : 0.34,
+              wave,
+            )!;
 
             return Transform.scale(
               scale: scale,
-              filterQuality: FilterQuality.high,
+              filterQuality: FilterQuality.medium,
               child: Opacity(
                 opacity: opacity,
                 child: child,

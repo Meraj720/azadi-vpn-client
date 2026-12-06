@@ -86,6 +86,9 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     _mountMainSurface = !_showSplash;
 
     final windowBridge = ref.read(windowBridgeProvider);
+    if (widget.startedMinimized) {
+      windowBridge.setWindowVisible(false);
+    }
     _surfaceMode = windowBridge.currentSurfaceMode;
     _windowModeSub = windowBridge.windowModeChanges.listen((mode) {
       if (!mounted) return;
@@ -372,6 +375,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
+    final isWindowVisible = ref.watch(windowVisibilityProvider);
     final locale = settings.locale;
 
     if (!_showSplash) {
@@ -439,50 +443,53 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
       );
     }
 
-    return MaterialApp(
-      navigatorKey: _navKey,
-      title: BrandConstants.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AzadiTheme.build(brightness: Brightness.light, locale: locale),
-      darkTheme: AzadiTheme.build(brightness: Brightness.dark, locale: locale),
-      themeMode: settings.themeMode,
-      locale: locale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      home: Stack(
-        fit: StackFit.expand,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (_showSplash &&
-                  (!_mountMainSurface ||
-                      (constraints.maxWidth < 720 &&
-                          constraints.maxHeight < 480))) {
-                return const ColoredBox(color: Color(0xFF090E1C));
-              }
-              return buildMainSurface();
-            },
-          ),
-          if (_showSplash)
-            Positioned.fill(
-              child: AzadiSplashOverlay(
-                key: ValueKey<int>(_splashRunKey),
-                onBeforeHandoff: _handleBeforeSplashHandoff,
-                onCompleted: () {
-                  if (!mounted) return;
-                  setState(() {
-                    _mountMainSurface = true;
-                    _showSplash = false;
-                  });
-                  _startDeferredStartupServices();
-                  _triggerAutoConnectIfEnabled();
-                },
-              ),
-            ),
+    return TickerMode(
+      enabled: isWindowVisible,
+      child: MaterialApp(
+        navigatorKey: _navKey,
+        title: BrandConstants.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AzadiTheme.build(brightness: Brightness.light, locale: locale),
+        darkTheme: AzadiTheme.build(brightness: Brightness.dark, locale: locale),
+        themeMode: settings.themeMode,
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
         ],
+        home: Stack(
+          fit: StackFit.expand,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (_showSplash &&
+                    (!_mountMainSurface ||
+                        (constraints.maxWidth < 720 &&
+                            constraints.maxHeight < 480))) {
+                  return const ColoredBox(color: Color(0xFF090E1C));
+                }
+                return buildMainSurface();
+              },
+            ),
+            if (_showSplash)
+              Positioned.fill(
+                child: AzadiSplashOverlay(
+                  key: ValueKey<int>(_splashRunKey),
+                  onBeforeHandoff: _handleBeforeSplashHandoff,
+                  onCompleted: () {
+                    if (!mounted) return;
+                    setState(() {
+                      _mountMainSurface = true;
+                      _showSplash = false;
+                    });
+                    _startDeferredStartupServices();
+                    _triggerAutoConnectIfEnabled();
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

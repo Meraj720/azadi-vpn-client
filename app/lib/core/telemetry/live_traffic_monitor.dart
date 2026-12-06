@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../platform/window/window_bridge.dart';
 import '../constants/endpoint_constants.dart';
 import '../vpn/vpn_controller.dart';
 import '../vpn/vpn_state.dart';
@@ -83,9 +84,15 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
   StreamSubscription<String>? _trafficSub;
   Timer? _retryTimer;
   bool _activeConnected = false;
+  bool _isWindowVisible = true;
+
+  @visibleForTesting
+  bool get isTelemetryPollingActive => _activeConnected && _isWindowVisible;
 
   @override
   LiveTelemetryState build() {
+    _isWindowVisible = ref.read(windowVisibilityProvider);
+
     ref.listen<VpnConnectionStatus>(
       vpnControllerProvider.select((s) => s.status),
       (prev, next) {
@@ -95,6 +102,19 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
           }
         } else {
           _stopMonitoring();
+        }
+      },
+    );
+
+    ref.listen<bool>(
+      windowVisibilityProvider,
+      (_, visible) {
+        _isWindowVisible = visible;
+        if (!_activeConnected) return;
+        if (visible) {
+          _resumeMonitoringOnVisible();
+        } else {
+          _pauseMonitoringWhenHidden();
         }
       },
     );
@@ -110,11 +130,34 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
   void _startMonitoring() {
     _activeConnected = true;
     state = LiveTelemetryState(ipMasked: state.ipMasked);
-    if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isWindowVisible ||
+        kIsWeb ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
       return;
     }
     _connectClashTrafficStream();
     unawaited(_lookupTunnelExitIpOnce());
+  }
+
+  void _pauseMonitoringWhenHidden() {
+    _disposeNetwork();
+    state = state.copyWith(
+      downBytesPerSec: 0,
+      upBytesPerSec: 0,
+    );
+  }
+
+  void _resumeMonitoringOnVisible() {
+    if (!_activeConnected ||
+        !_isWindowVisible ||
+        kIsWeb ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
+    _connectClashTrafficStream();
+    if (state.exitIp == null) {
+      unawaited(_lookupTunnelExitIpOnce());
+    }
   }
 
   void _stopMonitoring() {
@@ -133,7 +176,7 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
   }
 
   void _connectClashTrafficStream() {
-    if (!_activeConnected) return;
+    if (!_activeConnected || !_isWindowVisible) return;
     _trafficSub?.cancel();
     _trafficClient?.close(force: true);
 
@@ -176,10 +219,10 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
   }
 
   void _scheduleReconnect() {
-    if (!_activeConnected) return;
+    if (!_activeConnected || !_isWindowVisible) return;
     _retryTimer?.cancel();
     _retryTimer = Timer(const Duration(seconds: 2), () {
-      if (_activeConnected) {
+      if (_activeConnected && _isWindowVisible) {
         _connectClashTrafficStream();
       }
     });

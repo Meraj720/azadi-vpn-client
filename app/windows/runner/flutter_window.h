@@ -39,6 +39,7 @@ class FlutterWindow : public Win32Window {
   void NotifyTaskbarThemeIfChanged(bool force_emit);
   void NotifyWindowModeChanged();
   void NotifyWindowMaximizedChanged();
+  void NotifyWindowVisibilityChanged(bool visible, bool force_emit = false);
   bool GetLaunchOnStartup() const;
   bool SetLaunchOnStartup(bool enabled, bool silent_in_tray = true) const;
 
@@ -52,6 +53,7 @@ class FlutterWindow : public Win32Window {
   bool allow_quit_ = false;
   bool window_shown_ = false;
   bool hidden_warmup_active_ = false;
+  bool last_notified_visible_ = true;
   bool last_taskbar_light_ = false;
   ULONGLONG last_popover_shown_tick_ = 0;
   ULONGLONG last_popover_hidden_tick_ = 0;

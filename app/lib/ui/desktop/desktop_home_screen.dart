@@ -16,6 +16,7 @@ import '../../core/telemetry/live_traffic_monitor.dart';
 import '../../core/vpn/stage1_relays.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
+import '../../platform/window/window_bridge.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
@@ -56,7 +57,10 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _syncSessionClock(ref.read(vpnControllerProvider));
+    _syncSessionClock(
+      ref.read(vpnControllerProvider),
+      isWindowVisible: ref.read(windowVisibilityProvider),
+    );
   }
 
   @override
@@ -66,10 +70,15 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
     super.dispose();
   }
 
-  void _syncSessionClock(VpnSessionState state) {
+  void _syncSessionClock(
+    VpnSessionState state, {
+    required bool isWindowVisible,
+  }) {
     _tickTimer?.cancel();
+    _tickTimer = null;
     if (state.isConnected && state.connectedAt != null) {
       _elapsedSeconds = DateTime.now().difference(state.connectedAt!).inSeconds;
+      if (!isWindowVisible) return;
       _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted || state.connectedAt == null) return;
         setState(() {
@@ -117,7 +126,16 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen<VpnSessionState>(vpnControllerProvider, (_, next) {
-      _syncSessionClock(next);
+      _syncSessionClock(
+        next,
+        isWindowVisible: ref.read(windowVisibilityProvider),
+      );
+    });
+    ref.listen<bool>(windowVisibilityProvider, (_, visible) {
+      _syncSessionClock(
+        ref.read(vpnControllerProvider),
+        isWindowVisible: visible,
+      );
     });
 
     final l10n = AppLocalizations.of(context);

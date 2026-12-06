@@ -58,7 +58,10 @@ class _DesktopTrayPopoverWindowState
   @override
   void initState() {
     super.initState();
-    _syncClock(ref.read(vpnControllerProvider));
+    _syncClock(
+      ref.read(vpnControllerProvider),
+      isWindowVisible: ref.read(windowVisibilityProvider),
+    );
   }
 
   @override
@@ -68,10 +71,15 @@ class _DesktopTrayPopoverWindowState
     super.dispose();
   }
 
-  void _syncClock(VpnSessionState vpn) {
+  void _syncClock(
+    VpnSessionState vpn, {
+    required bool isWindowVisible,
+  }) {
     _clockTimer?.cancel();
+    _clockTimer = null;
     if (vpn.isConnected && vpn.connectedAt != null) {
       _elapsedSeconds = DateTime.now().difference(vpn.connectedAt!).inSeconds;
+      if (!isWindowVisible) return;
       _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted || vpn.connectedAt == null) return;
         setState(() {
@@ -100,7 +108,16 @@ class _DesktopTrayPopoverWindowState
   @override
   Widget build(BuildContext context) {
     ref.listen<VpnSessionState>(vpnControllerProvider, (_, next) {
-      _syncClock(next);
+      _syncClock(
+        next,
+        isWindowVisible: ref.read(windowVisibilityProvider),
+      );
+    });
+    ref.listen<bool>(windowVisibilityProvider, (_, visible) {
+      _syncClock(
+        ref.read(vpnControllerProvider),
+        isWindowVisible: visible,
+      );
     });
 
     final palette = context.azadiColors;

@@ -231,6 +231,70 @@ void main() {
     });
 
     testWidgets(
+        'AzadiConnectButton loops ONLY in connecting and stops in idle/connected/error or TickerMode false',
+        (tester) async {
+      Widget buildButton(
+        VpnConnectionStatus status, {
+        bool tickersEnabled = true,
+        int seq = 1,
+      }) {
+        return TickerMode(
+          enabled: tickersEnabled,
+          child: MaterialApp(
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('en'),
+            ),
+            home: Scaffold(
+              body: Center(
+                child: AzadiConnectButton(
+                  status: status,
+                  transitionSeq: seq,
+                  semanticLabel: 'Connect',
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      // Idle settles with zero repeating frames.
+      await tester.pumpWidget(buildButton(VpnConnectionStatus.idle, seq: 1));
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Connected plays one-shot transition bursts then settles with zero frames.
+      await tester
+          .pumpWidget(buildButton(VpnConnectionStatus.connected, seq: 2));
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Error plays one-shot shake then settles with zero frames.
+      await tester.pumpWidget(buildButton(VpnConnectionStatus.error, seq: 3));
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Connecting actively schedules continuous frames while visible.
+      await tester
+          .pumpWidget(buildButton(VpnConnectionStatus.connecting, seq: 4));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+
+      // Hiding in tray (TickerMode false) freezes connecting loop immediately.
+      await tester.pumpWidget(
+        buildButton(
+          VpnConnectionStatus.connecting,
+          tickersEnabled: false,
+          seq: 4,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets(
         'Splash plays 1.7s Portal Awakening, handles floating-card window bridge, and hands off',
         (tester) async {
       tester.view.physicalSize = const Size(960, 1100);

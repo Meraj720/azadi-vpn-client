@@ -118,7 +118,8 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project,
                              bool start_minimized, UINT restore_message_id)
     : project_(project),
       start_minimized_(start_minimized),
-      restore_message_id_(restore_message_id) {}
+      restore_message_id_(restore_message_id),
+      last_notified_visible_(!start_minimized) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -144,6 +145,9 @@ bool FlutterWindow::OnCreate() {
   SetupAudioChannel();
   SetupWindowChannel();
   ApplyWindowMode(AzadiWindowMode::kMainWindow);
+  if (start_minimized_) {
+    NotifyWindowVisibilityChanged(false, true);
+  }
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
@@ -227,6 +231,7 @@ void FlutterWindow::SetupWindowChannel() {
             ::ShowWindow(hwnd, SW_SHOW);
             ::SetForegroundWindow(hwnd);
             ::SetActiveWindow(hwnd);
+            NotifyWindowVisibilityChanged(true);
           }
           result->Success();
           return;
@@ -250,6 +255,7 @@ void FlutterWindow::SetupWindowChannel() {
               ::ShowWindow(hwnd, SW_SHOW);
               ::SetForegroundWindow(hwnd);
               ::SetActiveWindow(hwnd);
+              NotifyWindowVisibilityChanged(true);
             }
           }
           result->Success();
@@ -296,6 +302,15 @@ void FlutterWindow::SetupWindowChannel() {
           HWND hwnd = GetHandle();
           const bool is_max = hwnd != nullptr && ::IsZoomed(hwnd) == TRUE;
           result->Success(flutter::EncodableValue(is_max));
+          return;
+        }
+        if (method == "isWindowVisible") {
+          HWND hwnd = GetHandle();
+          const bool is_vis = hwnd != nullptr &&
+                              (hidden_warmup_active_ ||
+                               (::IsWindowVisible(hwnd) == TRUE &&
+                                ::IsIconic(hwnd) == FALSE));
+          result->Success(flutter::EncodableValue(is_vis));
           return;
         }
         if (method == "quitApp") {
@@ -546,6 +561,7 @@ void FlutterWindow::RevealSplashWindow() {
   if (::IsWindowVisible(hwnd) == FALSE) {
     ::ShowWindow(hwnd, SW_SHOW);
   }
+  NotifyWindowVisibilityChanged(true);
   UpdateWindowRegion();
   ::SetForegroundWindow(hwnd);
   ::SetActiveWindow(hwnd);
@@ -567,6 +583,7 @@ void FlutterWindow::RestoreAndFocusWindow() {
   if (::IsIconic(hwnd)) {
     ::ShowWindow(hwnd, SW_RESTORE);
   }
+  NotifyWindowVisibilityChanged(true);
   ::SetForegroundWindow(hwnd);
   ::SetActiveWindow(hwnd);
   if (flutter_controller_) {
@@ -596,6 +613,18 @@ void FlutterWindow::NotifyWindowMaximizedChanged() {
       std::make_unique<flutter::EncodableValue>(maximized));
 }
 
+void FlutterWindow::NotifyWindowVisibilityChanged(bool visible,
+                                                  bool force_emit) {
+  if (!force_emit && visible == last_notified_visible_) {
+    return;
+  }
+  last_notified_visible_ = visible;
+  if (!window_channel_) return;
+  window_channel_->InvokeMethod(
+      "onWindowVisibilityChanged",
+      std::make_unique<flutter::EncodableValue>(visible));
+}
+
 void FlutterWindow::HideWindowToTray() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
@@ -604,6 +633,7 @@ void FlutterWindow::HideWindowToTray() {
       last_popover_hidden_tick_ = ::GetTickCount64();
     }
     ::ShowWindow(hwnd, SW_HIDE);
+    NotifyWindowVisibilityChanged(false);
   }
 }
 
@@ -794,8 +824,24 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
+    case WM_SHOWWINDOW:
+      if (lparam == 0) {
+        if (wparam == FALSE) {
+          NotifyWindowVisibilityChanged(false);
+        } else if (!hidden_warmup_active_) {
+          NotifyWindowVisibilityChanged(true);
+        }
+      }
+      break;
+
     case WM_SIZE:
       UpdateWindowRegion();
+      if (wparam == SIZE_MINIMIZED) {
+        NotifyWindowVisibilityChanged(false);
+      } else if ((wparam == SIZE_RESTORED || wparam == SIZE_MAXIMIZED) &&
+                 ::IsWindowVisible(hwnd) == TRUE && !hidden_warmup_active_) {
+        NotifyWindowVisibilityChanged(true);
+      }
       if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) {
         NotifyWindowMaximizedChanged();
       }

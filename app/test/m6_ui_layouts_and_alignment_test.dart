@@ -1805,6 +1805,92 @@ void main() {
         expect(find.byType(InkWell), findsNothing);
       },
     );
+
+    testWidgets(
+      'AzadiApp TickerMode and LiveTrafficMonitor / Popover clock pause when hidden in System Tray',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(1140, 740));
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.skipSplashScreen': true,
+          'appearance.localeCode': 'en',
+          'appearance.themeMode': 'dark',
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRemote = _FakeAboutRemoteConfigController();
+        final windowBridge = _FakeDesktopWindowBridge();
+        addTearDown(windowBridge.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+              windowBridgeProvider.overrideWithValue(windowBridge),
+              remoteConfigProvider.overrideWith(() => fakeRemote),
+              vpnEngineAdapterProvider.overrideWithValue(
+                _FakeConnectedVpnAdapter(),
+              ),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // 1. AzadiApp wraps MaterialApp in TickerMode driven by windowVisibilityProvider.
+        TickerMode readAppTickerMode() {
+          return tester
+              .widgetList<TickerMode>(
+                find.descendant(
+                  of: find.byType(AzadiApp),
+                  matching: find.byType(TickerMode),
+                ),
+              )
+              .firstWhere(
+                (tm) => tm.child is MaterialApp,
+              );
+        }
+
+        expect(readAppTickerMode().enabled, isTrue);
+
+        // Connect VPN and verify LiveTrafficMonitor is actively polling while visible.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MaterialApp)),
+        );
+        container
+            .read(vpnControllerProvider.notifier)
+            .debugSetState(VpnConnectionStatus.connected);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          container.read(liveTrafficMonitorProvider.notifier).isTelemetryPollingActive,
+          isTrue,
+        );
+
+        // Hide to tray -> TickerMode disables and telemetry polling pauses immediately.
+        unawaited(windowBridge.hideToTray());
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(readAppTickerMode().enabled, isFalse);
+        expect(
+          container.read(liveTrafficMonitorProvider.notifier).isTelemetryPollingActive,
+          isFalse,
+        );
+
+        // Show window again -> TickerMode and telemetry polling resume cleanly.
+        unawaited(windowBridge.showWindow());
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(readAppTickerMode().enabled, isTrue);
+        expect(
+          container.read(liveTrafficMonitorProvider.notifier).isTelemetryPollingActive,
+          isTrue,
+        );
+      },
+    );
   });
 }
 
