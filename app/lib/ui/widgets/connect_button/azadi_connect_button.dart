@@ -227,48 +227,50 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
                     },
                   ),
                   AnimatedScale(
-                    scale: _isPressed ? 0.965 : (_isHovered ? 1.03 : 1.0),
+                    scale: _isPressed ? 0.965 : (_isHovered ? 1.04 : 1.0),
                     duration: Duration(
-                      milliseconds: _reduceMotion ? 0 : (_isPressed ? 90 : 220),
+                      milliseconds: _reduceMotion ? 0 : (_isPressed ? 90 : 180),
                     ),
-                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                    filterQuality: FilterQuality.high,
-                    child: AnimatedBuilder(
-                      animation: Listenable.merge(<Listenable>[
-                        _loopClock,
-                        _colorCtrl,
-                        _burstCtrl,
-                      ]),
-                      builder: (context, _) {
-                        final elapsedSec =
-                            (_loopClock.lastElapsedDuration?.inMicroseconds ??
-                                    0) /
-                                1000000.0;
-                        final colorT =
-                            Curves.easeInOut.transform(_colorCtrl.value);
-                        final palette = AzadiTowerPalette.lerp(
-                          _fromPalette,
-                          _toPalette,
-                          colorT,
-                        );
-                        final burstMs =
-                            _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
+                    curve: Curves.easeOutCubic,
+                    filterQuality: FilterQuality.medium,
+                    child: RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge(<Listenable>[
+                          _loopClock,
+                          _colorCtrl,
+                          _burstCtrl,
+                        ]),
+                        builder: (context, _) {
+                          final elapsedSec =
+                              (_loopClock.lastElapsedDuration?.inMicroseconds ??
+                                      0) /
+                                  1000000.0;
+                          final colorT =
+                              Curves.easeInOut.transform(_colorCtrl.value);
+                          final palette = AzadiTowerPalette.lerp(
+                            _fromPalette,
+                            _toPalette,
+                            colorT,
+                          );
+                          final burstMs =
+                              _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
 
-                        return CustomPaint(
-                          size: Size.square(stageRadius),
-                          painter: _ConnectButtonBodyPainter(
-                            status: widget.status,
-                            isLight: isLight,
-                            isHovered: _isHovered,
-                            isFocused: _isFocused,
-                            reduceMotion: _reduceMotion,
-                            elapsedSec: elapsedSec,
-                            burstMs: burstMs,
-                            buttonSize: buttonSize,
-                            palette: palette,
-                          ),
-                        );
-                      },
+                          return CustomPaint(
+                            size: Size.square(stageRadius),
+                            painter: _ConnectButtonBodyPainter(
+                              status: widget.status,
+                              isLight: isLight,
+                              isHovered: _isHovered,
+                              isFocused: _isFocused,
+                              reduceMotion: _reduceMotion,
+                              elapsedSec: elapsedSec,
+                              burstMs: burstMs,
+                              buttonSize: buttonSize,
+                              palette: palette,
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ],

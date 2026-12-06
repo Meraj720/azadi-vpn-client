@@ -1643,6 +1643,45 @@ void main() {
         expect(copyBtnRect.right, lessThan(ipValueRect.left));
 
         // 4. Light theme soft dividers (`borderStrong` @ 0.60, not dark black `borderSubtle`)
+        //    and continuous 16px rounded inside stroke outer shell
+        final shellClip = tester.widget<ClipRRect>(
+          find.ancestor(
+            of: find.byKey(const Key('tray_popover_shell')),
+            matching: find.byType(ClipRRect),
+          ),
+        );
+        expect(
+          shellClip.borderRadius,
+          const BorderRadius.all(Radius.circular(16)),
+        );
+        final shellContainer = tester.widget<Container>(
+          find.byKey(const Key('tray_popover_shell')),
+        );
+        final shellFg = shellContainer.foregroundDecoration! as BoxDecoration;
+        expect(shellFg.borderRadius, const BorderRadius.all(Radius.circular(16)));
+        final shellBorder = shellFg.border! as Border;
+        expect(shellBorder.top.width, 1.0);
+        expect(shellBorder.top.strokeAlign, BorderSide.strokeAlignInside);
+        expect(
+          shellBorder.top.color.toARGB32(),
+          AzadiPaletteExtension.light.borderStrong.toARGB32(),
+        );
+
+        final connectScaleFinder = find.descendant(
+          of: find.byType(AzadiConnectButton),
+          matching: find.byType(AnimatedScale),
+        );
+        final connectScale = tester.widget<AnimatedScale>(connectScaleFinder);
+        expect(connectScale.filterQuality, FilterQuality.medium);
+        expect(connectScale.curve, Curves.easeOutCubic);
+        expect(
+          find.descendant(
+            of: connectScaleFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsOneWidget,
+        );
+
         final footerContainer = tester.widget<Container>(
           find.byKey(const Key('tray_popover_footer')),
         );

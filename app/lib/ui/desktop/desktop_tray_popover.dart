@@ -166,14 +166,24 @@ class _DesktopTrayPopoverWindowState
     final upAccent =
         palette.isDark ? AzadiColors.statusInfo : const Color(0xFF0369A1);
 
+    const outerBorderRadius = BorderRadius.all(Radius.circular(16));
+
     return Scaffold(
       backgroundColor: palette.canvas,
-      body: Container(
-        decoration: BoxDecoration(
+      body: ClipRRect(
+        borderRadius: outerBorderRadius,
+        child: Container(
+          key: const Key('tray_popover_shell'),
           color: palette.canvas,
-          border: Border.all(color: palette.borderStrong),
-        ),
-        child: Column(
+          foregroundDecoration: BoxDecoration(
+            borderRadius: outerBorderRadius,
+            border: Border.all(
+              color: palette.borderStrong,
+              width: 1.0,
+              strokeAlign: BorderSide.strokeAlignInside,
+            ),
+          ),
+          child: Column(
           children: [
             // Compact Top Bar (48px)
             Container(
@@ -708,6 +718,7 @@ class _DesktopTrayPopoverWindowState
             ),
           ],
         ),
+      ),
       ),
     );
   }

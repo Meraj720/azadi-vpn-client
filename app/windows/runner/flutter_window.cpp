@@ -461,7 +461,7 @@ void FlutterWindow::UpdateWindowRegion() {
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) return;
 
-  if (IsWindows11OrLater()) {
+  if (IsWindows11OrLater() && window_mode_ != AzadiWindowMode::kTrayPopover) {
     const LONG corner_pref = DWMWCP_ROUND;
     ::DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
                             sizeof(corner_pref));
@@ -469,8 +469,9 @@ void FlutterWindow::UpdateWindowRegion() {
     return;
   }
 
-  // Windows 10 (build < 22000): edge-to-edge when maximized, rounded GDI
-  // region otherwise so 14-16px corners render cleanly without sharp edges.
+  // Windows 10 (or Windows 11 Tray Popover): edge-to-edge when maximized,
+  // rounded GDI region otherwise so corners match Flutter's BorderRadius
+  // (16px for kTrayPopover with 2 * r + 1 diameter, 15px for others).
   if (::IsZoomed(hwnd)) {
     ::SetWindowRgn(hwnd, nullptr, TRUE);
     return;
@@ -485,7 +486,10 @@ void FlutterWindow::UpdateWindowRegion() {
   HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
   const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   const double scale = dpi / 96.0;
-  const int diameter = static_cast<int>(std::lround(30.0 * scale));
+  const int diameter =
+      (window_mode_ == AzadiWindowMode::kTrayPopover)
+          ? (static_cast<int>(std::lround(16.0 * scale)) * 2 + 1)
+          : static_cast<int>(std::lround(30.0 * scale));
   HRGN region = ::CreateRoundRectRgn(0, 0, width + 1, height + 1,
                                      diameter, diameter);
   if (region != nullptr) {
