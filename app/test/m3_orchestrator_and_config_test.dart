@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
@@ -478,6 +479,32 @@ void main() {
         ),
         isFalse,
       );
+    });
+
+    test('encodes RGBA icons to valid PNG bytes and extracts Windows .exe icon',
+        () async {
+      final sampleRgba = Uint8List.fromList(<int>[
+        20, 184, 166, 255, 255, 255, 255, 255, //
+        17, 28, 53, 255, 0, 0, 0, 0, //
+      ]);
+      final png = WindowsAppsScanner.encodeRgbaToPng(sampleRgba, 2, 2);
+      expect(png.sublist(0, 8), <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      expect(png.length, greaterThan(30));
+
+      if (Platform.isWindows) {
+        const notepadPath = r'C:\Windows\System32\notepad.exe';
+        if (File(notepadPath).existsSync()) {
+          final extracted = await const WindowsAppsScanner().loadAppIconsPng(
+            const <String, String>{'notepad.exe': notepadPath},
+          );
+          final notepadPng = extracted['notepad.exe'];
+          expect(notepadPng, isNotNull);
+          expect(
+            notepadPng!.sublist(0, 8),
+            <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+          );
+        }
+      }
     });
   });
 

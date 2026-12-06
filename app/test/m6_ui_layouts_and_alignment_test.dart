@@ -38,6 +38,7 @@ import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -968,6 +969,9 @@ void main() {
         expect(find.text('chrome.exe'), findsOneWidget);
         expect(find.text('Running'), findsOneWidget);
         expect(find.text('Paused'), findsOneWidget);
+        // Real extracted .exe icon (`Image` for chrome.exe) + brand vector fallback (`SvgPicture` for telegram.exe).
+        expect(find.byType(Image), findsAtLeastNWidgets(1));
+        expect(find.byType(SvgPicture), findsAtLeastNWidgets(1));
 
         // Background services hidden by default while paused; count reads (2).
         expect(find.text('Show background services (2)'), findsOneWidget);
@@ -1166,6 +1170,7 @@ class _FakeWindowsAppsScanner extends WindowsAppsScanner {
           exeName: 'chrome.exe',
           displayName: 'Google Chrome',
           isRunning: true,
+          exePath: r'C:\Fake\chrome.exe',
         ),
         WindowsInstalledApp(
           exeName: 'telegram.exe',
@@ -1185,6 +1190,21 @@ class _FakeWindowsAppsScanner extends WindowsAppsScanner {
           isBackgroundService: true,
         ),
       ];
+
+  @override
+  Future<Map<String, Uint8List>> loadAppIconsPng(
+    Map<String, String> exeNameToPath,
+  ) async {
+    if (!exeNameToPath.containsKey('chrome.exe')) {
+      return const <String, Uint8List>{};
+    }
+    final png = WindowsAppsScanner.encodeRgbaToPng(
+      Uint8List.fromList(List<int>.filled(16, 255)),
+      2,
+      2,
+    );
+    return <String, Uint8List>{'chrome.exe': png};
+  }
 }
 
 void _noop() {}

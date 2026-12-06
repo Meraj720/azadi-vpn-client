@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/settings/app_settings.dart';
@@ -91,6 +92,8 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
   late bool _excludeLan;
 
   final Set<String> _customAppLowers = <String>{};
+  final Map<String, Uint8List> _iconPngCache = <String, Uint8List>{};
+  Map<String, String> _pendingServiceIconPaths = const <String, String>{};
 
   int _activeTab = 0; // 0 = Apps, 1 = Domains & IPs
   bool _loadingApps = false;
@@ -146,17 +149,53 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
           _customAppLowers.add(lower);
         }
       }
+      final priorityPaths = <String, String>{};
+      final servicePaths = <String, String>{};
+      for (final app in apps) {
+        final path = app.exePath;
+        if (path == null || path.isEmpty) continue;
+        final lower = app.exeName.toLowerCase();
+        if (app.isBackgroundService && !_isAppSelected(lower)) {
+          servicePaths[lower] = path;
+        } else {
+          priorityPaths[lower] = path;
+        }
+      }
+      _pendingServiceIconPaths = servicePaths;
       setState(() {
         _discoveredApps = apps;
         _loadingApps = false;
         _appsLoaded = true;
       });
+      unawaited(_loadIconsBatch(priorityPaths));
     } on Object {
       if (!mounted) return;
       setState(() {
         _loadingApps = false;
         _appsLoaded = true;
       });
+    }
+  }
+
+  Future<void> _loadIconsBatch(Map<String, String> exeNameToPath) async {
+    final missing = <String, String>{};
+    for (final entry in exeNameToPath.entries) {
+      final key = entry.key.toLowerCase();
+      if (!_iconPngCache.containsKey(key) && entry.value.isNotEmpty) {
+        missing[key] = entry.value;
+      }
+    }
+    if (missing.isEmpty) return;
+    try {
+      final loaded = await ref
+          .read(windowsAppsScannerProvider)
+          .loadAppIconsPng(missing);
+      if (!mounted || loaded.isEmpty) return;
+      setState(() {
+        _iconPngCache.addAll(loaded);
+      });
+    } on Object {
+      // Fall back cleanly to brand vector/emblem icons if extraction fails.
     }
   }
 
@@ -220,13 +259,20 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     _playTap();
     final picked = await ref
         .read(windowsAppsScannerProvider)
-        .pickExecutableName(title: l10n.splitTunnelingAddExeButton);
+        .pickExecutableWithPath(title: l10n.splitTunnelingAddExeButton);
     if (!mounted || picked == null) return;
     setState(() {
       _exeError = null;
       _showManualExeBar = false;
-      _addCustomSelection(picked);
+      _addCustomSelection(picked.exeName);
     });
+    if (picked.exePath != null && picked.exePath!.isNotEmpty) {
+      unawaited(
+        _loadIconsBatch(<String, String>{
+          picked.exeName.toLowerCase(): picked.exePath!,
+        }),
+      );
+    }
   }
 
   void _removeCustomApp(String exeName) {
@@ -1083,6 +1129,8 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                             app: app,
                             selected: selected,
                             isCustom: entry.isCustom,
+                            iconPngBytes:
+                                _iconPngCache[app.exeName.toLowerCase()],
                             l10n: l10n,
                             onTap: () => _toggleApp(app.exeName),
                             onRemoveCustom: entry.isCustom
@@ -1101,9 +1149,11 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
               child: AzadiHoverRegion(
                 onTap: () {
                   _playTap();
-                  setState(
-                    () => _showBackgroundServices = !_showBackgroundServices,
-                  );
+                  final next = !_showBackgroundServices;
+                  setState(() => _showBackgroundServices = next);
+                  if (next && _pendingServiceIconPaths.isNotEmpty) {
+                    unawaited(_loadIconsBatch(_pendingServiceIconPaths));
+                  }
                 },
                 borderRadius: BorderRadius.circular(6),
                 builder: (context, hovered) => Row(
@@ -1818,12 +1868,14 @@ class _SplitAppRow extends StatelessWidget {
     required this.isCustom,
     required this.l10n,
     required this.onTap,
+    this.iconPngBytes,
     this.onRemoveCustom,
   });
 
   final WindowsInstalledApp app;
   final bool selected;
   final bool isCustom;
+  final Uint8List? iconPngBytes;
   final AppLocalizations l10n;
   final VoidCallback onTap;
   final VoidCallback? onRemoveCustom;
@@ -1848,8 +1900,9 @@ class _SplitAppRow extends StatelessWidget {
             _SplitCheckBox(checked: selected),
             const SizedBox(width: 12),
             _AppLeadingBadge(
-              displayName: app.displayName,
+              exeName: app.exeName,
               isService: app.isBackgroundService,
+              iconPngBytes: iconPngBytes,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1972,16 +2025,51 @@ class _SplitAppRow extends StatelessWidget {
 
 class _AppLeadingBadge extends StatelessWidget {
   const _AppLeadingBadge({
-    required this.displayName,
+    required this.exeName,
     required this.isService,
+    this.iconPngBytes,
   });
 
-  final String displayName;
+  final String exeName;
   final bool isService;
+  final Uint8List? iconPngBytes;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
+    final bytes = iconPngBytes;
+    if (bytes != null && bytes.isNotEmpty) {
+      return SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: Image.memory(
+            bytes,
+            width: 24,
+            height: 24,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+          ),
+        ),
+      );
+    }
+
+    final brandSvg = _knownAppSvgForExe(exeName.toLowerCase());
+    if (brandSvg != null) {
+      return SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: SvgPicture.string(
+            brandSvg,
+            width: 24,
+            height: 24,
+          ),
+        ),
+      );
+    }
+
     if (isService) {
       return Container(
         width: 28,
@@ -1999,27 +2087,78 @@ class _AppLeadingBadge extends StatelessWidget {
         ),
       );
     }
-    final initial =
-        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
+
     return Container(
       width: 28,
       height: 28,
       decoration: BoxDecoration(
-        color: palette.activeTint,
+        color: palette.cardHover,
         borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: palette.activeBorder),
+        border: Border.all(color: palette.borderStrong),
       ),
       alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: palette.accent,
-          height: 1.0,
-        ),
+      child: AzadiIcon(
+        AzadiIconId.tunMode,
+        size: 15,
+        color: palette.accent,
       ),
     );
+  }
+
+  static String? _knownAppSvgForExe(String lower) {
+    return switch (lower) {
+      'chrome.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" fill="#34A853"/>
+  <path d="M2.6 7.5A10 10 0 0 1 20.66 7H12A5 5 0 0 0 7.67 14.5Z" fill="#EA4335"/>
+  <path d="M12 7H20.66A10 10 0 0 1 12.6 22L16.3 14.5A5 5 0 0 0 12 7Z" fill="#FBBC05"/>
+  <circle cx="12" cy="12" r="4.8" fill="#FFFFFF"/>
+  <circle cx="12" cy="12" r="3.7" fill="#1A73E8"/>
+</svg>''',
+      'spotify.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" fill="#1DB954"/>
+  <path d="M7.1 9.7C10.5 8.7 14.5 9 17.3 10.7" stroke="#090E1C" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+  <path d="M8 12.6C10.8 11.8 13.9 12.1 16.2 13.5" stroke="#090E1C" stroke-width="1.45" stroke-linecap="round" fill="none"/>
+  <path d="M8.9 15.4C11.1 14.8 13.4 15 15.2 16.1" stroke="#090E1C" stroke-width="1.25" stroke-linecap="round" fill="none"/>
+</svg>''',
+      'discord.exe' => '''
+<svg viewBox="0 0 24 24">
+  <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#5865F2"/>
+  <path d="M16.94 7.77a11.3 11.3 0 0 0-2.79-.86l-.14.28a10.4 10.4 0 0 0-4.02 0l-.14-.28a11.3 11.3 0 0 0-2.79.86C5.3 10.4 4.82 12.97 5.06 15.5a11.4 11.4 0 0 0 3.42 1.72l.42-.68a7.4 7.4 0 0 1-1.16-.56l.28-.21a8.1 8.1 0 0 0 7.96 0l.28.21c-.37.22-.76.4-1.16.56l.42.68a11.4 11.4 0 0 0 3.42-1.72c.28-2.93-.48-5.48-2-7.73Z" fill="#FFFFFF"/>
+  <circle cx="9.7" cy="12.6" r="1.15" fill="#5865F2"/>
+  <circle cx="14.3" cy="12.6" r="1.15" fill="#5865F2"/>
+</svg>''',
+      'steam.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" fill="#1B2838"/>
+  <path d="M2.2 12.8L8.4 15.4" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M8.8 15.1L13.6 9.8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="14.6" cy="9.4" r="3" fill="#1B2838" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="14.6" cy="9.4" r="1.2" fill="#FFFFFF"/>
+  <circle cx="8.5" cy="15.2" r="2.2" fill="#1B2838" stroke="#FFFFFF" stroke-width="1.4"/>
+</svg>''',
+      'code.exe' => '''
+<svg viewBox="0 0 24 24">
+  <path d="M16.8 3.6L20 5.2V18.8L16.8 20.4L8.6 13.6L5.2 16.2L3.6 15.3V8.7L5.2 7.8L8.6 10.4L16.8 3.6ZM16.8 7.3L11.2 12L16.8 16.7V7.3Z" fill="#1F9CF0"/>
+</svg>''',
+      'firefox.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9.5" fill="#592ACB"/>
+  <path d="M18.6 7.4C17.2 5.4 14.9 4.2 12.3 4.2C7.8 4.2 4.2 7.8 4.2 12.3C4.2 16.8 7.8 20.4 12.3 20.4C16.2 20.4 19.5 17.6 20.2 13.9C18.6 15.4 16.1 15.9 13.9 15C11.4 14 10.2 11.2 11.2 8.7C11.6 7.7 12.3 6.9 13.2 6.4C14.9 5.5 17 6 18.6 7.4Z" fill="#00DDFF"/>
+</svg>''',
+      'telegram.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" fill="#26A5E4"/>
+  <path d="M16.9 8.1 6.7 12c-.7.3-.7.7-.1.9l2.6.8 6-3.8c.3-.2.5-.1.3.1l-4.9 4.4-.2 2.7c.3 0 .4-.1.6-.3l1.3-1.3 2.7 2c.5.3.9.1 1-.5l1.8-8.3c.2-.7-.3-1-.9-.6Z" fill="#FFFFFF"/>
+</svg>''',
+      'whatsapp.exe' => '''
+<svg viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" fill="#25D366"/>
+  <path d="M16.5 14.4c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1-.2.2-.6.8-.7.9-.1.1-.3.2-.5.1-1-.5-1.9-1.2-2.6-2.2-.1-.2 0-.4.1-.5l.4-.5c.1-.1.2-.3.2-.4s0-.3-.1-.4c-.1-.1-.5-1.3-.7-1.7-.2-.4-.4-.4-.5-.4h-.5c-.2 0-.4.1-.6.3-.6.6-.9 1.4-.9 2.2 0 1.3.9 2.6 1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1-.1-.1-.3-.2-.5-.3Z" fill="#FFFFFF"/>
+</svg>''',
+      _ => null,
+    };
   }
 }
 

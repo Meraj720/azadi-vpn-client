@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -16,12 +17,14 @@ class WindowsInstalledApp {
     required this.displayName,
     this.isRunning = false,
     this.isBackgroundService = false,
+    this.exePath,
   });
 
   final String exeName;
   final String displayName;
   final bool isRunning;
   final bool isBackgroundService;
+  final String? exePath;
 }
 
 /// Scans live running user processes and common Windows app folders without
@@ -165,9 +168,10 @@ class WindowsAppsScanner {
   }
 
   /// Opens the native Windows file chooser filtered to `.exe` files and
-  /// returns the validated executable filename (never the full directory path
-  /// in Split Tunneling rules), or `null` if cancelled.
-  Future<String?> pickExecutableName({
+  /// returns both the validated executable filename and its local disk path
+  /// (used strictly for local UI icon extraction; never persisted in rules),
+  /// or `null` if cancelled.
+  Future<({String exeName, String? exePath})?> pickExecutableWithPath({
     String title = 'Select Application (.exe)',
   }) async {
     if (kIsWeb || !Platform.isWindows) {
@@ -176,8 +180,29 @@ class WindowsAppsScanner {
     return Isolate.run(() => _openExeDialogSync(title));
   }
 
+  /// Convenience wrapper returning only the validated executable filename.
+  Future<String?> pickExecutableName({
+    String title = 'Select Application (.exe)',
+  }) async {
+    final picked = await pickExecutableWithPath(title: title);
+    return picked?.exeName;
+  }
+
+  /// Extracts native 32-bit RGBA PNG icons for a map of `exeLower -> exePath`
+  /// on a background isolate so the UI list stays responsive.
+  Future<Map<String, Uint8List>> loadAppIconsPng(
+    Map<String, String> exeNameToPath,
+  ) async {
+    if (kIsWeb || !Platform.isWindows || exeNameToPath.isEmpty) {
+      return const <String, Uint8List>{};
+    }
+    final request = Map<String, String>.from(exeNameToPath);
+    return Isolate.run(() => _extractIconsBatchSync(request));
+  }
+
   static List<WindowsInstalledApp> _scanSync() {
-    final running = <String, ({String clean, bool isService})>{};
+    final running =
+        <String, ({String clean, bool isService, String? exePath})>{};
     try {
       final res = Process.runSync(
         'tasklist',
@@ -195,6 +220,7 @@ class WindowsAppsScanner {
           final lower = clean.toLowerCase();
           if (_protectedCoreImages.contains(lower)) continue;
 
+          final pid = fields.length > 1 ? int.tryParse(fields[1].trim()) : null;
           final sessionName = fields.length > 2 ? fields[2] : null;
           final windowTitle = fields.length > 8 ? fields[8] : null;
           final isService = classifyBackgroundService(
@@ -204,10 +230,25 @@ class WindowsAppsScanner {
           );
           final existing = running[lower];
           if (existing == null) {
-            running[lower] = (clean: clean, isService: isService);
-          } else if (existing.isService && !isService) {
+            final procPath =
+                pid != null && pid > 0 ? _queryProcessExePath(pid) : null;
+            running[lower] = (
+              clean: clean,
+              isService: isService,
+              exePath: procPath,
+            );
+          } else {
+            var nextPath = existing.exePath;
+            if (nextPath == null && pid != null && pid > 0) {
+              nextPath = _queryProcessExePath(pid);
+            }
             // Prefer interactive user app classification if any instance owns a window.
-            running[lower] = (clean: clean, isService: false);
+            final nextService = existing.isService && isService;
+            running[lower] = (
+              clean: clean,
+              isService: nextService,
+              exePath: nextPath,
+            );
           }
         }
       }
@@ -215,11 +256,16 @@ class WindowsAppsScanner {
       // Best-effort process inspection; continue with folder scan.
     }
 
-    final installed = <String, String>{};
+    final installed = <String, ({String clean, String path})>{};
     final roots = <String>[
       if (Platform.environment['LOCALAPPDATA'] case final localApp?
           when localApp.isNotEmpty)
         '$localApp\\Programs',
+      if (Platform.environment['APPDATA'] case final appData?
+          when appData.isNotEmpty) ...<String>[
+        '$appData\\Telegram Desktop',
+        '$appData\\Spotify',
+      ],
       if (Platform.environment['ProgramFiles'] case final pf?
           when pf.isNotEmpty)
         pf,
@@ -241,21 +287,24 @@ class WindowsAppsScanner {
 
     final merged = <String, WindowsInstalledApp>{};
     for (final entry in running.entries) {
+      final fallbackPath = installed[entry.key]?.path;
       merged[entry.key] = WindowsInstalledApp(
         exeName: entry.value.clean,
         displayName: _friendlyNameFor(entry.value.clean),
         isRunning: true,
         isBackgroundService: entry.value.isService,
+        exePath: entry.value.exePath ?? fallbackPath,
       );
     }
     for (final entry in installed.entries) {
       merged.putIfAbsent(
         entry.key,
         () => WindowsInstalledApp(
-          exeName: entry.value,
-          displayName: _friendlyNameFor(entry.value),
+          exeName: entry.value.clean,
+          displayName: _friendlyNameFor(entry.value.clean),
           isRunning: false,
-          isBackgroundService: classifyBackgroundService(entry.value),
+          isBackgroundService: classifyBackgroundService(entry.value.clean),
+          exePath: entry.value.path,
         ),
       );
     }
@@ -271,6 +320,36 @@ class WindowsAppsScanner {
       return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
     });
     return list;
+  }
+
+  static String? _queryProcessExePath(int pid) {
+    final openRes = OpenProcess(
+      PROCESS_QUERY_LIMITED_INFORMATION,
+      false,
+      pid,
+    );
+    final handle = openRes.value;
+    if (!handle.isValid) return null;
+    final arena = Arena();
+    try {
+      const cap = 520;
+      final buf = arena<Uint16>(cap);
+      final sizePtr = arena<Uint32>()..value = cap;
+      final qRes = QueryFullProcessImageName(
+        handle,
+        PROCESS_NAME_WIN32,
+        PWSTR(buf.cast<Utf16>()),
+        sizePtr,
+      );
+      if (!qRes.value) return null;
+      final path = buf.cast<Utf16>().toDartString();
+      return path.isEmpty ? null : path;
+    } on Object {
+      return null;
+    } finally {
+      handle.close();
+      arena.releaseAll();
+    }
   }
 
   static List<String> _parseCsvRow(String line) {
@@ -302,7 +381,7 @@ class WindowsAppsScanner {
     Directory dir, {
     required int depth,
     required int maxDepth,
-    required Map<String, String> outByLower,
+    required Map<String, ({String clean, String path})> outByLower,
     required int maxItems,
   }) {
     if (outByLower.length >= maxItems) return;
@@ -323,7 +402,10 @@ class WindowsAppsScanner {
           }
           final clean = VpnOptionValidators.normalizeProcessName(fileName);
           if (clean != null) {
-            outByLower.putIfAbsent(clean.toLowerCase(), () => clean);
+            outByLower.putIfAbsent(
+              clean.toLowerCase(),
+              () => (clean: clean, path: entity.path),
+            );
           }
         } else if (entity is Directory && depth < maxDepth) {
           _scanDirectoryForExes(
@@ -350,7 +432,7 @@ class WindowsAppsScanner {
     return stem[0].toUpperCase() + stem.substring(1);
   }
 
-  static String? _openExeDialogSync(String title) {
+  static ({String exeName, String? exePath})? _openExeDialogSync(String title) {
     final arena = Arena();
     try {
       const maxPathChars = 512;
@@ -381,12 +463,223 @@ class WindowsAppsScanner {
       final sep = selectedPath.lastIndexOf(RegExp(r'[\\/]'));
       final fileName =
           sep >= 0 ? selectedPath.substring(sep + 1) : selectedPath;
-      return VpnOptionValidators.normalizeProcessName(fileName);
+      final clean = VpnOptionValidators.normalizeProcessName(fileName);
+      if (clean == null) return null;
+      return (exeName: clean, exePath: selectedPath);
     } on Object {
       return null;
     } finally {
       arena.releaseAll();
     }
+  }
+
+  static Map<String, Uint8List> _extractIconsBatchSync(
+    Map<String, String> exeNameToPath,
+  ) {
+    final result = <String, Uint8List>{};
+    final coRes = CoInitializeEx(COINIT_APARTMENTTHREADED);
+    final comInitOk = coRes == S_OK || coRes == S_FALSE;
+    try {
+      for (final entry in exeNameToPath.entries) {
+        final png = _extractSingleExeIconPngSync(entry.value);
+        if (png != null && png.isNotEmpty) {
+          result[entry.key.toLowerCase()] = png;
+        }
+      }
+    } finally {
+      if (comInitOk) {
+        CoUninitialize();
+      }
+    }
+    return result;
+  }
+
+  static Uint8List? _extractSingleExeIconPngSync(String exePath) {
+    if (exePath.isEmpty || !File(exePath).existsSync()) {
+      return null;
+    }
+    final arena = Arena();
+    try {
+      final pathPtr = exePath.toNativeUtf16(allocator: arena);
+      final psfi = arena<SHFILEINFO>();
+      final ok = SHGetFileInfo(
+        PCWSTR(pathPtr),
+        FILE_ATTRIBUTE_NORMAL,
+        psfi,
+        sizeOf<SHFILEINFO>(),
+        SHGFI_FLAGS(SHGFI_ICON | SHGFI_LARGEICON),
+      );
+      if (ok == 0) return null;
+      final hIcon = psfi.ref.hIcon;
+      if (!hIcon.isValid) return null;
+
+      try {
+        final pIconInfo = arena<ICONINFO>();
+        if (!GetIconInfo(hIcon, pIconInfo).value) {
+          return null;
+        }
+        final hColor = pIconInfo.ref.hbmColor;
+        final hMask = pIconInfo.ref.hbmMask;
+        try {
+          if (!hColor.isValid) return null;
+          final pBitmap = arena<BITMAP>();
+          if (GetObject(HGDIOBJ(hColor), sizeOf<BITMAP>(), pBitmap) == 0) {
+            return null;
+          }
+          final width = pBitmap.ref.bmWidth;
+          final height = pBitmap.ref.bmHeight.abs();
+          if (width <= 0 || width > 256 || height <= 0 || height > 256) {
+            return null;
+          }
+
+          final screenDc = GetDC(null);
+          if (!screenDc.isValid) return null;
+          try {
+            final pBmi = arena<BITMAPINFO>();
+            pBmi.ref.bmiHeader
+              ..biSize = sizeOf<BITMAPINFOHEADER>()
+              ..biWidth = width
+              ..biHeight = -height
+              ..biPlanes = 1
+              ..biBitCount = 32
+              ..biCompression = BI_RGB;
+
+            final byteCount = width * height * 4;
+            final colorPixelsPtr = arena<Uint8>(byteCount);
+            final lines = GetDIBits(
+              screenDc,
+              hColor,
+              0,
+              height,
+              colorPixelsPtr,
+              pBmi,
+              DIB_RGB_COLORS,
+            );
+            if (lines == 0) return null;
+
+            final bgra = colorPixelsPtr.asTypedList(byteCount);
+            var hasAlpha = false;
+            for (var i = 3; i < byteCount; i += 4) {
+              if (bgra[i] != 0) {
+                hasAlpha = true;
+                break;
+              }
+            }
+
+            Uint8List? maskBgra;
+            if (!hasAlpha && hMask.isValid) {
+              final maskPixelsPtr = arena<Uint8>(byteCount);
+              final maskLines = GetDIBits(
+                screenDc,
+                hMask,
+                0,
+                height,
+                maskPixelsPtr,
+                pBmi,
+                DIB_RGB_COLORS,
+              );
+              if (maskLines > 0) {
+                maskBgra = maskPixelsPtr.asTypedList(byteCount);
+              }
+            }
+
+            final rgba = Uint8List(byteCount);
+            var anyVisible = false;
+            for (var i = 0; i < byteCount; i += 4) {
+              final b = bgra[i];
+              final g = bgra[i + 1];
+              final r = bgra[i + 2];
+              var a = bgra[i + 3];
+              if (!hasAlpha) {
+                a = (maskBgra != null && maskBgra[i] != 0) ? 0 : 255;
+              }
+              if (a != 0) {
+                anyVisible = true;
+              }
+              rgba[i] = r;
+              rgba[i + 1] = g;
+              rgba[i + 2] = b;
+              rgba[i + 3] = a;
+            }
+            if (!anyVisible) return null;
+            return encodeRgbaToPng(rgba, width, height);
+          } finally {
+            ReleaseDC(null, screenDc);
+          }
+        } finally {
+          if (hColor.isValid) DeleteObject(HGDIOBJ(hColor));
+          if (hMask.isValid) DeleteObject(HGDIOBJ(hMask));
+        }
+      } finally {
+        hIcon.close();
+      }
+    } on Object {
+      return null;
+    } finally {
+      arena.releaseAll();
+    }
+  }
+
+  /// Encodes raw top-down RGBA pixels into a valid uncompressed-filter PNG.
+  @visibleForTesting
+  static Uint8List encodeRgbaToPng(Uint8List rgba, int width, int height) {
+    final rowStride = width * 4;
+    final raw = Uint8List((rowStride + 1) * height);
+    for (var y = 0; y < height; y++) {
+      final dstOffset = y * (rowStride + 1);
+      final srcOffset = y * rowStride;
+      raw[dstOffset] = 0; // Filter type 0 (None)
+      raw.setRange(dstOffset + 1, dstOffset + 1 + rowStride, rgba, srcOffset);
+    }
+
+    final compressed = Uint8List.fromList(zlib.encode(raw));
+    final ihdr = ByteData(13)
+      ..setUint32(0, width)
+      ..setUint32(4, height)
+      ..setUint8(8, 8) // bit depth
+      ..setUint8(9, 6) // RGBA
+      ..setUint8(10, 0)
+      ..setUint8(11, 0)
+      ..setUint8(12, 0);
+
+    final out = BytesBuilder(copy: false)
+      ..add(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    _writePngChunk(out, 'IHDR', ihdr.buffer.asUint8List());
+    _writePngChunk(out, 'IDAT', compressed);
+    _writePngChunk(out, 'IEND', const <int>[]);
+    return out.toBytes();
+  }
+
+  static void _writePngChunk(BytesBuilder out, String type, List<int> data) {
+    final header = ByteData(4)..setUint32(0, data.length);
+    out.add(header.buffer.asUint8List());
+    final typeBytes = type.codeUnits;
+    out.add(typeBytes);
+    if (data.isNotEmpty) {
+      out.add(data);
+    }
+    final crcInput = BytesBuilder(copy: false)
+      ..add(typeBytes)
+      ..add(data);
+    final crc = _crc32(crcInput.toBytes());
+    final crcBytes = ByteData(4)..setUint32(0, crc);
+    out.add(crcBytes.buffer.asUint8List());
+  }
+
+  static final List<int> _crc32Table = List<int>.generate(256, (n) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    return c;
+  }, growable: false);
+
+  static int _crc32(List<int> bytes) {
+    var c = 0xFFFFFFFF;
+    for (final b in bytes) {
+      c = _crc32Table[(c ^ b) & 0xFF] ^ (c >>> 8);
+    }
+    return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
   }
 }
 
