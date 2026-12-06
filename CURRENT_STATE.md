@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-06`  
-* **Current Phase:** **Stitch v2 `Servers` + `Settings` Desktop Polish (`Free` Default Tab, `Smart Connect`, Double-Chevron Fix & Soft Light Hover) Complete** — Next: Android UI Polish & M7  
+* **Current Phase:** **Stitch v2 `Servers` + `Settings` Desktop Polish (`Free` Default Tab, `Smart Connect`, Inline Segmented Rows, Unified Anti-Censorship, Inline `Check for Updates` & Soft Light Hover) Complete** — Next: Android UI Polish & M7  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 

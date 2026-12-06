@@ -60,9 +60,9 @@ class DesktopSettingsScreen extends ConsumerWidget {
                     : AzadiIconId.themeMoon,
                 title: isFa ? 'ظاهر برنامه' : 'Appearance',
                 subtitle: isFa ? 'تم و حالت نمایش' : 'Theme & color mode',
-                bottomControl: AzadiSegmentedControl<ThemeMode>(
+                trailing: AzadiSegmentedControl<ThemeMode>(
                   height: 36,
-                  expanded: true,
+                  expanded: false,
                   selectedValue: settings.themeMode,
                   onSelected: (m) {
                     playTap();
@@ -82,9 +82,9 @@ class DesktopSettingsScreen extends ConsumerWidget {
                 icon: AzadiIconId.language,
                 title: isFa ? 'زبان برنامه' : 'Language',
                 subtitle: isFa ? 'جهت و زبان رابط' : 'Interface direction & locale',
-                bottomControl: AzadiSegmentedControl<String>(
+                trailing: AzadiSegmentedControl<String>(
                   height: 36,
-                  expanded: true,
+                  expanded: false,
                   selectedValue: settings.localeCode,
                   onSelected: (code) {
                     playTap();
@@ -540,43 +540,8 @@ class DesktopSettingsScreen extends ConsumerWidget {
               ),
               _rowDivider(palette),
 
-              // Check for Updates
-              _DesktopSettingRow(
-                icon: AzadiIconId.infoCircle,
-                title: isFa ? 'بررسی بروزرسانی' : 'Check for Updates',
-                subtitle: isFa
-                    ? 'بررسی آخرین نسخه رسمی امضاشده'
-                    : 'Verify latest signed desktop release',
-                onTap: () {
-                  playTap();
-                  triggerManualUpdateCheck(
-                    context: context,
-                    ref: ref,
-                    isFa: isFa,
-                  );
-                },
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      isFa ? 'بررسی' : 'Check',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: palette.isDark
-                            ? palette.accent
-                            : AzadiColors.primary600,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AzadiIcon(
-                      AzadiIconId.chevronForward,
-                      size: 16,
-                      color: palette.textSub,
-                    ),
-                  ],
-                ),
-              ),
+              // Check for Updates (live Stitch inline state: Checking -> Up to date / Update / Retry)
+              AzadiCheckUpdatesRow(onBeforeAction: playTap),
               _rowDivider(palette),
 
               // About Azadi VPN (No-Logs • Open Source, real version)
@@ -751,7 +716,7 @@ class _DesktopSettingRow extends StatelessWidget {
     return AzadiHoverRegion(
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         color: hovered ? palette.softHover : Colors.transparent,
         child: row,

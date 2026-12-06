@@ -1151,7 +1151,8 @@ class _ProLocationTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(11),
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
           color: hovered ? palette.softHover : palette.canvas,
@@ -1202,53 +1203,6 @@ class _ProLocationTile extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SelectableOptionPill extends StatelessWidget {
-  const _SelectableOptionPill({
-    required this.selected,
-    required this.label,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.azadiColors;
-    return AzadiHoverRegion(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected
-              ? palette.activeTint
-              : (hovered ? palette.softHover : palette.canvas),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? palette.activeBorder
-                : (hovered
-                    ? palette.accent.withValues(alpha: 0.45)
-                    : palette.borderStrong),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: selected ? palette.accent : palette.textMain,
-          ),
         ),
       ),
     );
@@ -1551,7 +1505,7 @@ class _AzadiAntiCensorshipSettingsCardState
               setState(() => _expanded = !_expanded);
             },
             builder: (context, hovered) => AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
+              duration: const Duration(milliseconds: 150),
               curve: Curves.easeOut,
               color: hovered ? palette.softHover : Colors.transparent,
               constraints: const BoxConstraints(minHeight: 60),
@@ -1632,7 +1586,9 @@ class _AzadiAntiCensorshipSettingsCardState
                   ],
                 );
               },
-              trailing: _MonoChipChevron(label: settings.dpiNoise.cliValue),
+              trailing: _MinimalValueChevron(
+                label: settings.dpiNoise.cliValue,
+              ),
             ),
             _divider(palette),
 
@@ -1659,7 +1615,9 @@ class _AzadiAntiCensorshipSettingsCardState
                   ],
                 );
               },
-              trailing: _MonoChipChevron(label: settings.aetherScanMode.cliValue),
+              trailing: _MinimalValueChevron(
+                label: settings.aetherScanMode.cliValue,
+              ),
             ),
             _divider(palette),
 
@@ -1711,34 +1669,55 @@ class _AzadiAntiCensorshipSettingsCardState
             ),
             _divider(palette),
 
-            // IP Priority (-4 / --dual / -6)
+            // IP Priority (-4 / --dual / -6): inline on Desktop, bottom on compact Mobile
             _AntiCensorshipRow(
               icon: AzadiIconId.serversGlobe,
               title: l10n.ipPriorityTitle,
               subtitle: l10n.ipPrioritySubtitle,
-              bottomControl: AzadiSegmentedControl<AetherIpPreference>(
-                height: 34,
-                expanded: true,
-                selectedValue: settings.ipPreference,
-                onSelected: (v) {
-                  widget.onBeforeAction();
-                  notifier.setIpPreference(v);
-                },
-                options: [
-                  (
-                    value: AetherIpPreference.v4,
-                    label: isFa ? 'IPv4 (-4)' : 'IPv4 Only',
-                  ),
-                  (
-                    value: AetherIpPreference.both,
-                    label: isFa ? 'دوپشته (Dual)' : 'Dual-Stack',
-                  ),
-                  (
-                    value: AetherIpPreference.v6,
-                    label: isFa ? 'IPv6 (-6)' : 'IPv6 Only',
-                  ),
-                ],
-              ),
+              trailing: widget.asBottomSheet
+                  ? null
+                  : AzadiSegmentedControl<AetherIpPreference>(
+                      height: 34,
+                      expanded: false,
+                      selectedValue: settings.ipPreference,
+                      onSelected: (v) {
+                        widget.onBeforeAction();
+                        notifier.setIpPreference(v);
+                      },
+                      options: [
+                        const (value: AetherIpPreference.v4, label: 'IPv4'),
+                        (
+                          value: AetherIpPreference.both,
+                          label: isFa ? 'دوپشته' : 'Dual',
+                        ),
+                        const (value: AetherIpPreference.v6, label: 'IPv6'),
+                      ],
+                    ),
+              bottomControl: widget.asBottomSheet
+                  ? AzadiSegmentedControl<AetherIpPreference>(
+                      height: 34,
+                      expanded: true,
+                      selectedValue: settings.ipPreference,
+                      onSelected: (v) {
+                        widget.onBeforeAction();
+                        notifier.setIpPreference(v);
+                      },
+                      options: [
+                        (
+                          value: AetherIpPreference.v4,
+                          label: isFa ? 'IPv4 (-4)' : 'IPv4 Only',
+                        ),
+                        (
+                          value: AetherIpPreference.both,
+                          label: isFa ? 'دوپشته (Dual)' : 'Dual-Stack',
+                        ),
+                        (
+                          value: AetherIpPreference.v6,
+                          label: isFa ? 'IPv6 (-6)' : 'IPv6 Only',
+                        ),
+                      ],
+                    )
+                  : null,
             ),
             _divider(palette),
 
@@ -1764,26 +1743,11 @@ class _AzadiAntiCensorshipSettingsCardState
                   },
                 );
               },
-              trailing: _MonoChipChevron(
+              trailing: _MinimalValueChevron(
                 label: AzadiFormatters.localizeDigits(
                   '${settings.customMtu}',
                   isFa: isFa,
                 ),
-              ),
-              bottomControl: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final preset in const <int>[1280, 1360, 1400, 1420])
-                    _SelectableOptionPill(
-                      selected: settings.customMtu == preset,
-                      label: AzadiFormatters.localizeDigits('$preset', isFa: isFa),
-                      onTap: () {
-                        widget.onBeforeAction();
-                        notifier.setCustomMtu(preset);
-                      },
-                    ),
-                ],
               ),
             ),
             _divider(palette),
@@ -1806,10 +1770,11 @@ class _AzadiAntiCensorshipSettingsCardState
                   onSave: notifier.setUpstreamProxyUrl,
                 );
               },
-              trailing: _MonoChipChevron(
+              trailing: _MinimalValueChevron(
                 label: settings.upstreamProxyUrl.isEmpty
                     ? (isFa ? 'خاموش' : 'Off')
                     : (isFa ? 'فعال' : 'Set'),
+                monospace: false,
               ),
             ),
             _divider(palette),
@@ -1913,7 +1878,7 @@ class _AntiCensorshipRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: palette.textMain,
                         ),
@@ -1923,13 +1888,16 @@ class _AntiCensorshipRow extends StatelessWidget {
                         subtitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: palette.textSub),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSub,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 if (trailing != null) ...[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   trailing!,
                 ],
               ],
@@ -1946,7 +1914,7 @@ class _AntiCensorshipRow extends StatelessWidget {
     return AzadiHoverRegion(
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         color: hovered ? palette.softHover : Colors.transparent,
         child: body,
@@ -1983,10 +1951,14 @@ class _MonoBadge extends StatelessWidget {
   }
 }
 
-class _MonoChipChevron extends StatelessWidget {
-  const _MonoChipChevron({required this.label});
+class _MinimalValueChevron extends StatelessWidget {
+  const _MinimalValueChevron({
+    required this.label,
+    this.monospace = true,
+  });
 
   final String label;
+  final bool monospace;
 
   @override
   Widget build(BuildContext context) {
@@ -1994,8 +1966,16 @@ class _MonoChipChevron extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _MonoBadge(label: label),
-        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: monospace ? 'JetBrains Mono' : null,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: palette.textSub,
+          ),
+        ),
+        const SizedBox(width: 8),
         AzadiIcon(
           AzadiIconId.chevronForward,
           size: 16,

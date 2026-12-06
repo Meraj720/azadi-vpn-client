@@ -16,7 +16,8 @@ import 'azadi_formatters.dart';
 import 'country_flag_icon.dart';
 
 /// Reusable pointer-hover & click-cursor wrapper for desktop Stitch states
-/// (`150ms` smooth transitions + `SystemMouseCursors.click`).
+/// (`150ms` smooth transitions + `SystemMouseCursors.click`) without any
+/// underlying Material/InkWell splash or grey hover layer.
 class AzadiHoverRegion extends StatefulWidget {
   const AzadiHoverRegion({
     super.key,
@@ -49,19 +50,10 @@ class _AzadiHoverRegionState extends State<AzadiHoverRegion> {
       onExit: (_) {
         if (_hovered) setState(() => _hovered = false);
       },
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: widget.borderRadius,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: widget.borderRadius,
-          mouseCursor: SystemMouseCursors.click,
-          hoverColor: Colors.transparent,
-          splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          focusColor: Colors.transparent,
-          child: child,
-        ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: child,
       ),
     );
   }
@@ -110,7 +102,7 @@ class AzadiSurfaceCard extends StatelessWidget {
           : resolvedRestBorder;
 
       return AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         decoration: BoxDecoration(
           color: resolvedBg,
@@ -322,7 +314,7 @@ class AzadiSwitchPill extends StatelessWidget {
         onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(999),
         builder: (context, hovered) => AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
           width: width,
           height: height,
@@ -675,9 +667,9 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
       onTap: () => onSelected(opt.value),
       borderRadius: BorderRadius.circular(8),
       builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 12),
+        padding: EdgeInsets.symmetric(horizontal: expanded ? 6 : 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: !isSelected && hovered ? palette.softHover : bgColor,
@@ -688,7 +680,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: expanded ? 11.5 : 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: !isSelected && hovered ? palette.textMain : textColor,
           ),

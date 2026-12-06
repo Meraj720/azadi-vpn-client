@@ -193,6 +193,10 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   InkWell(
+                    hoverColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                    splashColor: Colors.transparent,
+                    focusColor: Colors.transparent,
                     onTap: () => showAzadiNotificationsDialog(context),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
@@ -732,6 +736,10 @@ class _MobileMiniIconBtn extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        hoverColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        focusColor: Colors.transparent,
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(

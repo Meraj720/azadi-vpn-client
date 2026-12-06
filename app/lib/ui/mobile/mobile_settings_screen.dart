@@ -369,24 +369,9 @@ class MobileSettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     _rowDivider(palette),
-                    _MobileSettingRow(
-                      icon: AzadiIconId.infoCircle,
-                      title: isFa ? 'بررسی بروزرسانی' : 'Check for Updates',
-                      subtitle: isFa
-                          ? 'بررسی آخرین نسخه رسمی'
-                          : 'Check latest official release',
-                      onTap: () {
-                        playTap();
-                        triggerManualUpdateCheck(
-                          context: context,
-                          ref: ref,
-                          isFa: isFa,
-                        );
-                      },
-                      trailing: _ValueChevron(
-                        label: isFa ? 'بررسی' : 'Check',
-                        accentValue: true,
-                      ),
+                    AzadiCheckUpdatesRow(
+                      onBeforeAction: playTap,
+                      compact: true,
                     ),
                     _rowDivider(palette),
                     _MobileSettingRow(
@@ -521,7 +506,15 @@ class _MobileSettingRow extends StatelessWidget {
       ),
     );
     if (onTap == null) return row;
-    return InkWell(onTap: onTap, child: row);
+    return AzadiHoverRegion(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        color: hovered ? palette.softHover : Colors.transparent,
+        child: row,
+      ),
+    );
   }
 }
 

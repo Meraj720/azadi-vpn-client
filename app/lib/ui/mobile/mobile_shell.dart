@@ -97,6 +97,10 @@ class MobileShell extends ConsumerWidget {
                   final active = item.tab == selectedTab;
                   return Expanded(
                     child: InkWell(
+                      hoverColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                      splashColor: Colors.transparent,
+                      focusColor: Colors.transparent,
                       onTap: () => selectTab(item.tab),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,

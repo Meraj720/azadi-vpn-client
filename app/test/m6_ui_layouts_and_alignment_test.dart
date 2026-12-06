@@ -527,7 +527,7 @@ void main() {
       );
       expect(
         AzadiPaletteExtension.light.softHover.toARGB32(),
-        AzadiColors.marble200.withValues(alpha: 0.55).toARGB32(),
+        AzadiColors.marble200.withValues(alpha: 0.45).toARGB32(),
       );
       expect(find.text('DPI Noise Profile'), findsNothing);
       expect(find.text('Rescan Gateway'), findsNothing);
@@ -535,6 +535,8 @@ void main() {
       expect(find.text('English'), findsOneWidget);
       expect(find.text('فارسی'), findsOneWidget);
       expect(find.text('Close Button Behavior'), findsOneWidget);
+      expect(find.text('Check for Updates'), findsOneWidget);
+      expect(find.text('Check'), findsOneWidget);
       expect(find.text('Report an Issue'), findsOneWidget);
       expect(find.text('Invite Friends'), findsOneWidget);
       expect(find.text('About Azadi VPN'), findsOneWidget);
@@ -544,6 +546,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Rescan Gateway'), findsOneWidget);
       expect(find.text('Rescan'), findsOneWidget);
+      expect(find.text('Custom TUN MTU'), findsOneWidget);
+      expect(find.text('1360'), findsNothing);
+      expect(find.text('IPv4'), findsOneWidget);
+      expect(find.text('Dual'), findsOneWidget);
+      expect(find.text('IPv6'), findsOneWidget);
 
       // Click desktop Close (`×`) with default `askEveryTime`: opens Close Confirmation modal.
       await tester.tap(find.byTooltip('Close'));
