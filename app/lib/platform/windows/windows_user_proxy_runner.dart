@@ -501,7 +501,7 @@ class WindowsUserProxyRunner {
         : <String>['--scan', settings.aetherScanMode.cliValue];
 
     final chainArgs = <String>['--bind', '127.0.0.1:$socksPort'];
-    final exitIsAether = settings.routeMode == AzadiRouteMode.autoDirect;
+    final exitIsAether = settings.routeMode != AzadiRouteMode.globalReality;
     final effExitCountry = exitCountry != 'auto'
         ? exitCountry
         : ((effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)

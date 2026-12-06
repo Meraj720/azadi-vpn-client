@@ -243,37 +243,35 @@ class SettingsNotifier extends Notifier<AppSettings> {
         .saveLastSuccessfulMasqueVariant(normalized);
   }
 
-  /// Selects Free Plan 1: **Turbo (Anti-Filter)** — fast direct Aether MASQUE
-  /// without `--exit-loc` so censorship is bypassed at maximum speed.
-  Future<void> selectFreeTurboPlan() async {
+  /// Selects and persists a Stage 1 Free Plan routing mode (`Smart Connect`,
+  /// `Turbo`, or `Global`) while normalizing manual relay/exit overrides.
+  Future<void> selectFreePlanMode(AzadiRouteMode mode) async {
     state = state.copyWith(
       preferredRelayId: 'auto',
-      routeMode: AzadiRouteMode.autoDirect,
+      routeMode: mode,
       aetherProtocol: AetherProtocol.masqueAuto,
       exitCountryCode: 'auto',
     );
     final repo = ref.read(settingsRepositoryProvider);
     await repo.savePreferredRelayId('auto');
-    await repo.saveRouteMode(AzadiRouteMode.autoDirect);
+    await repo.saveRouteMode(mode);
     await repo.saveAetherProtocol(AetherProtocol.masqueAuto);
     await repo.saveExitCountryCode('auto');
   }
 
-  /// Selects Free Plan 2: **Global (Anti-Sanction & AI)** — direct `sing-box`
-  /// `VLESS + XTLS-Vision + Reality` from signed `global_nodes` / local override.
-  Future<void> selectFreeGlobalPlan() async {
-    state = state.copyWith(
-      preferredRelayId: 'auto',
-      routeMode: AzadiRouteMode.globalReality,
-      aetherProtocol: AetherProtocol.masqueAuto,
-      exitCountryCode: 'auto',
-    );
-    final repo = ref.read(settingsRepositoryProvider);
-    await repo.savePreferredRelayId('auto');
-    await repo.saveRouteMode(AzadiRouteMode.globalReality);
-    await repo.saveAetherProtocol(AetherProtocol.masqueAuto);
-    await repo.saveExitCountryCode('auto');
-  }
+  /// Selects **Smart Connect** — tries `Turbo` (`Aether MASQUE`) first and
+  /// automatically falls back to `Global` (`VLESS + Reality`) when available.
+  Future<void> selectFreeSmartPlan() =>
+      selectFreePlanMode(AzadiRouteMode.smartConnect);
+
+  /// Selects **Turbo** — direct `Aether MASQUE` without `--exit-loc`.
+  Future<void> selectFreeTurboPlan() =>
+      selectFreePlanMode(AzadiRouteMode.autoDirect);
+
+  /// Selects **Global** — direct `sing-box` `VLESS + XTLS-Vision + Reality`
+  /// from signed `global_nodes` / local override.
+  Future<void> selectFreeGlobalPlan() =>
+      selectFreePlanMode(AzadiRouteMode.globalReality);
 }
 
 final settingsProvider =

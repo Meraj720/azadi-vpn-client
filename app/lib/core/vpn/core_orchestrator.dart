@@ -1,5 +1,6 @@
 import '../../config/settings/app_settings.dart';
 import '../constants/endpoint_constants.dart';
+import '../remote_config/global_node_loader.dart';
 import '../remote_config/remote_config_models.dart';
 import 'singbox_config_builder.dart';
 import 'vpn_state.dart';
@@ -61,7 +62,7 @@ class EffectiveRemoteRouting {
         filteredPriority.remove(pref);
         filteredPriority.insert(0, pref);
       }
-    } else if (settings.routeMode == AzadiRouteMode.autoDirect &&
+    } else if (settings.routeMode != AzadiRouteMode.globalReality &&
         settings.aetherProtocol == AetherProtocol.wireguard) {
       filteredPriority.remove('aether_wg');
       filteredPriority.insert(0, 'aether_wg');
@@ -77,6 +78,71 @@ class EffectiveRemoteRouting {
               : null,
       dnsServer: settings.customDnsServer,
     );
+  }
+
+  /// Resolves the active Stage 1 execution chain and Global Reality nodes:
+  /// - `smartConnect`: tries Turbo (`aether_masque`) first and falls back to
+  ///   `global_reality` automatically when Global nodes exist.
+  /// - `autoDirect` (`Turbo`): direct Aether Direct only.
+  /// - `globalReality` (`Global`): strictly `VLESS + Reality` (or throws
+  ///   [VpnErrorCode.globalNodeUnavailable] if unconfigured).
+  static Future<
+      ({
+        List<String> priorityKeys,
+        List<EmergencyRescueNode> globalNodes,
+      })> resolveAdapterRoutingPlan({
+    required AppSettings settings,
+    required RemoteConfigPayload remoteConfig,
+    required EffectiveRemoteRouting routing,
+  }) async {
+    final pref = settings.preferredRelayId.trim();
+    if (pref.startsWith('emergency:') || (pref.isNotEmpty && pref != 'auto')) {
+      return (
+        priorityKeys: routing.priorityKeys,
+        globalNodes: const <EmergencyRescueNode>[],
+      );
+    }
+
+    final turboKey = settings.aetherProtocol == AetherProtocol.wireguard
+        ? VpnCoreEngine.aetherWireGuard.remoteKey
+        : VpnCoreEngine.aetherMasque.remoteKey;
+
+    switch (settings.routeMode) {
+      case AzadiRouteMode.smartConnect:
+        final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+          remoteConfig: remoteConfig,
+        );
+        final priority = <String>[
+          turboKey,
+          if (globalNodes.isNotEmpty) VpnCoreEngine.globalReality.remoteKey,
+          if (routing.priorityKeys.contains('emergency_nodes'))
+            'emergency_nodes',
+        ];
+        return (
+          priorityKeys: List<String>.unmodifiable(priority),
+          globalNodes: globalNodes,
+        );
+      case AzadiRouteMode.autoDirect:
+        return (
+          priorityKeys: List<String>.unmodifiable(<String>[turboKey]),
+          globalNodes: const <EmergencyRescueNode>[],
+        );
+      case AzadiRouteMode.globalReality:
+        final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+          remoteConfig: remoteConfig,
+        );
+        if (globalNodes.isEmpty) {
+          throw const VpnOrchestrationAbortException(
+            errorCode: VpnErrorCode.globalNodeUnavailable,
+            reason:
+                'Global VLESS + Reality node is not configured yet in signed remote config or local override.',
+          );
+        }
+        return (
+          priorityKeys: const <String>['global_reality'],
+          globalNodes: globalNodes,
+        );
+    }
   }
 }
 

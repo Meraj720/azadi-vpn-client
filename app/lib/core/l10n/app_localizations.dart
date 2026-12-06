@@ -1214,53 +1214,191 @@ abstract class AppLocalizations {
   /// **'Free Plan'**
   String get freePlanSectionTitle;
 
+  /// No description provided for @freePlanSmartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Connect'**
+  String get freePlanSmartTitle;
+
+  /// No description provided for @homePlanSmartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Connect'**
+  String get homePlanSmartTitle;
+
+  /// No description provided for @freePlanSmartBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get freePlanSmartBadge;
+
+  /// No description provided for @freePlanSmartSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically selects the best route for your current network between Turbo and Global.'**
+  String get freePlanSmartSubtitle;
+
   /// No description provided for @freePlanTurboTitle.
   ///
   /// In en, this message translates to:
-  /// **'Turbo (Anti-Filter)'**
+  /// **'Turbo'**
   String get freePlanTurboTitle;
 
   /// No description provided for @homePlanTurboTitle.
   ///
   /// In en, this message translates to:
-  /// **'Turbo — Anti-Filter'**
+  /// **'Turbo'**
   String get homePlanTurboTitle;
 
   /// No description provided for @freePlanTurboBadge.
   ///
   /// In en, this message translates to:
-  /// **'FASTEST'**
+  /// **'Max Speed'**
   String get freePlanTurboBadge;
 
   /// No description provided for @freePlanTurboSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).'**
+  /// **'Maximum speed bypass — unblocks restricted sites and streaming without changing your virtual location.'**
   String get freePlanTurboSubtitle;
 
   /// No description provided for @freePlanGlobalTitle.
   ///
   /// In en, this message translates to:
-  /// **'Global (Anti-Sanction & AI)'**
+  /// **'Global'**
   String get freePlanGlobalTitle;
 
   /// No description provided for @homePlanGlobalTitle.
   ///
   /// In en, this message translates to:
-  /// **'Global — Anti-Sanction'**
+  /// **'Global'**
   String get homePlanGlobalTitle;
 
   /// No description provided for @freePlanGlobalBadge.
   ///
   /// In en, this message translates to:
-  /// **'AI READY'**
+  /// **'Global Exit'**
   String get freePlanGlobalBadge;
 
   /// No description provided for @freePlanGlobalSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.'**
+  /// **'Routes all traffic through an international exit to bypass geo-restrictions and regional blocks, at lower speeds.'**
   String get freePlanGlobalSubtitle;
+
+  /// No description provided for @serversHeaderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get serversHeaderTitle;
+
+  /// No description provided for @serversTabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get serversTabAll;
+
+  /// No description provided for @serversTabFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get serversTabFavorites;
+
+  /// No description provided for @serversTabFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get serversTabFree;
+
+  /// No description provided for @serversTabPro.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro'**
+  String get serversTabPro;
+
+  /// No description provided for @serversSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search country or city...'**
+  String get serversSearchHint;
+
+  /// No description provided for @serversTestPingButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Ping'**
+  String get serversTestPingButton;
+
+  /// No description provided for @serversTestingPingButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing...'**
+  String get serversTestingPingButton;
+
+  /// No description provided for @serversFreeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'3 free modes • Smart Connect, Turbo & Global'**
+  String get serversFreeSummary;
+
+  /// No description provided for @serversProSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} Pro countries • Stage 2 Coming Soon'**
+  String serversProSummary(int count);
+
+  /// No description provided for @serversAllSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'3 free modes • {count} Pro countries (Coming Soon)'**
+  String serversAllSummary(int count);
+
+  /// No description provided for @proTeaserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock Pro Features'**
+  String get proTeaserTitle;
+
+  /// No description provided for @proTeaserSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual country selection, clean dedicated IPs, and maximum speed.'**
+  String get proTeaserSubtitle;
+
+  /// No description provided for @proTeaserButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade to Pro'**
+  String get proTeaserButton;
+
+  /// No description provided for @serversEmptyFreeSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching free modes found.'**
+  String get serversEmptyFreeSearch;
+
+  /// No description provided for @serversEmptyAllSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching servers found.'**
+  String get serversEmptyAllSearch;
+
+  /// No description provided for @serversFavoritesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No favorite servers yet'**
+  String get serversFavoritesEmptyTitle;
+
+  /// No description provided for @serversFavoritesEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, Turbo, and Global.'**
+  String get serversFavoritesEmptySubtitle;
+
+  /// No description provided for @serversViewFreeModesButton.
+  ///
+  /// In en, this message translates to:
+  /// **'View Free Modes'**
+  String get serversViewFreeModesButton;
 
   /// No description provided for @proLocationsSectionTitle.
   ///

@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/l10n/app_localizations.dart';
 import '../../core/telemetry/live_traffic_monitor.dart';
 import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_routing_options.dart';
 import '../../core/vpn/vpn_state.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
@@ -154,6 +157,29 @@ class AzadiRelayEmblem extends StatelessWidget {
         countryCode: countryCode,
         size: size,
         borderRadius: 10,
+      );
+    }
+
+    if (countryCode == 'turbo') {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: active
+              ? palette.accent.withValues(alpha: 0.16)
+              : palette.cardHover.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color:
+                active ? palette.activeBorder : palette.borderSubtle,
+          ),
+        ),
+        child: Center(
+          child: AzadiTurboGaugeIcon(
+            size: size * 0.52,
+            color: active ? palette.accent : palette.iconDefault,
+          ),
+        ),
       );
     }
 
@@ -730,6 +756,48 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   }
 }
 
+/// Stitch v2 speedometer gauge icon (`Turbo` Free mode).
+class AzadiTurboGaugeIcon extends StatelessWidget {
+  const AzadiTurboGaugeIcon({
+    super.key,
+    this.size = 20,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  static const String _svgPath =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">'
+      '<path d="M6 18.8A8.2 8.2 0 1 1 18 18.8" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>'
+      '<circle cx="12" cy="13.8" r="1.6" stroke="currentColor" stroke-width="1.85"/>'
+      '<path d="M13.1 12.7L16.4 9.4" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>'
+      '</svg>';
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _svgPath,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      semanticsLabel: 'Turbo gauge',
+    );
+  }
+}
+
+/// Returns the best measured real RTT across Stage 1 Turbo and Global modes,
+/// or `null` when neither route has been probed yet.
+int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
+  final candidates = <int>[
+    if (pingsMs['aether_masque'] != null) pingsMs['aether_masque']!,
+    if (pingsMs['aether_wg'] != null) pingsMs['aether_wg']!,
+    if (pingsMs['global_reality'] != null) pingsMs['global_reality']!,
+  ];
+  if (candidates.isEmpty) return null;
+  return candidates.reduce((a, b) => a < b ? a : b);
+}
+
 /// Resolves subtitle & country/emblem key for the currently active or selected Stage 1 relay.
 ({String title, String subtitle, String countryCode, int? pingMs})
     resolveActiveRelayDisplay({
@@ -737,11 +805,15 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   required List<Stage1RelayGroup> groups,
   required Map<String, int> pingsMs,
   required bool isFa,
+  AzadiRouteMode? routeMode,
   bool isGlobalMode = false,
   int? liveLatencyMs,
   VpnConnectionStatus? vpnStatus,
   String? activeTransport,
 }) {
+  final effectiveMode = routeMode ??
+      (isGlobalMode ? AzadiRouteMode.globalReality : AzadiRouteMode.autoDirect);
+
   Stage1RelayItem? matchTransportRelay(String transportLabel) {
     final normalized = transportLabel.trim().toLowerCase();
     if (normalized.isEmpty) return null;
@@ -783,57 +855,71 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   if ((vpnStatus == VpnConnectionStatus.connected ||
           vpnStatus == VpnConnectionStatus.connecting) &&
       transport.isNotEmpty) {
+    final isSmartSelected = preferredRelayId == 'auto' &&
+        effectiveMode == AzadiRouteMode.smartConnect;
+    if (transport.toLowerCase().contains('reality') ||
+        transport.toLowerCase().contains('vless')) {
+      return (
+        title: 'Global',
+        subtitle: isSmartSelected
+            ? (isFa ? 'اتصال هوشمند • $transport' : 'Smart Connect • $transport')
+            : transport,
+        countryCode: 'global',
+        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
+      );
+    }
     final liveRelay = matchTransportRelay(transport);
     if (liveRelay != null) {
       final groupTitle = findGroupTitle(liveRelay.groupId) ?? transport;
-      final prefix = preferredRelayId == 'auto'
-          ? (isFa ? 'هوشمند • ' : 'Smart • ')
-          : '';
+      final prefix = isSmartSelected
+          ? (isFa ? 'اتصال هوشمند • ' : 'Smart Connect • ')
+          : (preferredRelayId == 'auto' ? (isFa ? 'هوشمند • ' : 'Smart • ') : '');
       return (
         title: isFa ? liveRelay.titleFa : liveRelay.titleEn,
         subtitle: '$prefix$groupTitle',
-        countryCode: liveRelay.countryCode,
+        countryCode:
+            isSmartSelected ? 'auto' : (liveRelay.id == 'aether_masque' ? 'turbo' : liveRelay.countryCode),
         pingMs: liveLatencyMs ?? pingsMs[liveRelay.id],
       );
     }
-    if (isGlobalMode) {
+    if (effectiveMode == AzadiRouteMode.globalReality || isGlobalMode) {
       return (
-        title: 'Global (VLESS + Reality)',
+        title: 'Global',
         subtitle: transport,
-        countryCode: 'auto',
+        countryCode: 'global',
         pingMs: liveLatencyMs ?? pingsMs['global_reality'],
       );
     }
   }
 
   if (preferredRelayId == 'auto') {
-    if (isGlobalMode) {
+    if (effectiveMode == AzadiRouteMode.globalReality || isGlobalMode) {
       return (
-        title: 'Global (VLESS + Reality)',
-        subtitle: isFa
-            ? 'sing-box • VLESS + XTLS-Vision + Reality'
-            : 'sing-box • VLESS + XTLS-Vision + Reality',
-        countryCode: 'auto',
+        title: 'Global',
+        subtitle: 'sing-box • VLESS + XTLS-Vision + Reality',
+        countryCode: 'global',
         pingMs: liveLatencyMs ?? pingsMs['global_reality'],
       );
     }
-    var bestPing = liveLatencyMs ?? pingsMs['aether_masque'] ?? pingsMs['aether_wg'];
-    if (bestPing == null && pingsMs.isNotEmpty) {
-      final warpEntries = <int>[
-        if (pingsMs['aether_masque'] != null) pingsMs['aether_masque']!,
-        if (pingsMs['aether_wg'] != null) pingsMs['aether_wg']!,
-      ];
-      if (warpEntries.isNotEmpty) {
-        bestPing = warpEntries.reduce((a, b) => a < b ? a : b);
-      }
+    final warpPing =
+        liveLatencyMs ?? pingsMs['aether_masque'] ?? pingsMs['aether_wg'];
+    if (effectiveMode == AzadiRouteMode.autoDirect) {
+      return (
+        title: 'Turbo',
+        subtitle: isFa
+            ? 'Aether MASQUE • حداکثر سرعت مستقیم'
+            : 'Aether MASQUE Direct • Max Speed',
+        countryCode: 'turbo',
+        pingMs: warpPing,
+      );
     }
     return (
-      title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
+      title: isFa ? 'اتصال هوشمند' : 'Smart Connect',
       subtitle: isFa
-          ? 'انتخاب خودکار بهترین مسیر بدون فیلتر'
-          : 'Auto-pick fastest Stage 1 relay',
+          ? 'تلاش خودکار Turbo و فال‌بک به Global'
+          : 'Auto Turbo → Global fallback',
       countryCode: 'auto',
-      pingMs: bestPing,
+      pingMs: liveLatencyMs ?? bestSmartConnectPingMs(pingsMs),
     );
   }
 
@@ -851,9 +937,70 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   }
 
   return (
-    title: isFa ? 'اتصال هوشمند (خودکار)' : 'Smart Connect (Auto)',
+    title: isFa ? 'اتصال هوشمند' : 'Smart Connect',
     subtitle: isFa ? 'زنجیره چندلایه مرحله ۱' : 'Stage 1 Multi-Core Chain',
     countryCode: 'auto',
     pingMs: liveLatencyMs,
+  );
+}
+
+/// Resolves Home screen & Tray relay card title/subtitle/countryCode for the active
+/// Free Plan mode (`Smart Connect` / `Turbo` / `Global`) or Emergency Rescue node.
+({String title, String subtitle, String countryCode, int? pingMs})
+    resolveHomeRelayPresentation({
+  required String preferredRelayId,
+  required AzadiRouteMode routeMode,
+  required List<Stage1RelayGroup> groups,
+  required Map<String, int> pingsMs,
+  required bool isFa,
+  required AppLocalizations l10n,
+  int? liveLatencyMs,
+  required VpnConnectionStatus vpnStatus,
+  String? activeTransport,
+}) {
+  final isEmergency = preferredRelayId.startsWith('emergency:');
+  final activeRelay = resolveActiveRelayDisplay(
+    preferredRelayId: preferredRelayId,
+    groups: groups,
+    pingsMs: pingsMs,
+    isFa: isFa,
+    routeMode: routeMode,
+    isGlobalMode: !isEmergency && routeMode == AzadiRouteMode.globalReality,
+    liveLatencyMs: liveLatencyMs,
+    vpnStatus: vpnStatus,
+    activeTransport: activeTransport,
+  );
+  if (isEmergency) {
+    return activeRelay;
+  }
+  final title = switch (routeMode) {
+    AzadiRouteMode.smartConnect => l10n.homePlanSmartTitle,
+    AzadiRouteMode.autoDirect => l10n.homePlanTurboTitle,
+    AzadiRouteMode.globalReality => l10n.homePlanGlobalTitle,
+  };
+  final isActiveSession = vpnStatus == VpnConnectionStatus.connected ||
+      vpnStatus == VpnConnectionStatus.connecting;
+  final subtitle = isActiveSession
+      ? activeRelay.subtitle
+      : switch (routeMode) {
+          AzadiRouteMode.smartConnect => isFa
+              ? 'تلاش خودکار Turbo ← فال‌بک به Global'
+              : 'Auto Turbo → Global fallback',
+          AzadiRouteMode.autoDirect => isFa
+              ? 'Aether MASQUE • حداکثر سرعت مستقیم'
+              : 'Aether MASQUE Direct • Max Speed',
+          AzadiRouteMode.globalReality =>
+            'sing-box • VLESS + XTLS-Vision + Reality',
+        };
+  final emblemCode = switch (routeMode) {
+    AzadiRouteMode.smartConnect => 'auto',
+    AzadiRouteMode.autoDirect => 'turbo',
+    AzadiRouteMode.globalReality => 'global',
+  };
+  return (
+    title: title,
+    subtitle: subtitle,
+    countryCode: emblemCode,
+    pingMs: activeRelay.pingMs,
   );
 }

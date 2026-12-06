@@ -638,8 +638,9 @@ void main() {
       expect(loaded.customMtu, 1400);
       expect(loaded.upstreamProxyUrl, 'socks5://127.0.0.1:1080');
       expect(loaded.lastSuccessfulMasqueVariant, 'h2');
-      expect(AzadiRouteMode.values.length, 2);
-      expect(AzadiRouteMode.fromStorageKey('psiphon_only'), AzadiRouteMode.autoDirect);
+      expect(AzadiRouteMode.values.length, 3);
+      expect(AzadiRouteMode.fromStorageKey('psiphon_only'), AzadiRouteMode.smartConnect);
+      expect(AzadiRouteMode.fromStorageKey('auto_direct'), AzadiRouteMode.autoDirect);
       expect(AetherProtocol.fromStorageKey('gool_classic'), AetherProtocol.gool);
 
       expect(
@@ -709,6 +710,50 @@ void main() {
     });
 
     test(
+        'switchFreeRouteMode persists silently in Idle and auto-reconnects when Connected',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = _SmartReconnectAdapter();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(adapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+
+      // Default mode is Smart Connect; switching to Turbo while Idle persists without connecting.
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.smartConnect);
+      await ctrl.switchFreeRouteMode(AzadiRouteMode.autoDirect);
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.autoDirect);
+      expect(container.read(vpnControllerProvider).isIdle, isTrue);
+      expect(adapter.connectCalls, 0);
+
+      // Connect, then switch to Global -> disconnects and reconnects automatically.
+      await ctrl.handlePrimaryTap();
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 1);
+
+      await ctrl.switchFreeRouteMode(AzadiRouteMode.globalReality);
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.globalReality);
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 2);
+      expect(
+        container.read(inMemoryLogStoreProvider).entries.any(
+              (entry) => entry.message.contains(
+                'Switching Free Plan mode to Global — reconnecting...',
+              ),
+            ),
+        isTrue,
+      );
+      await ctrl.disconnect();
+    });
+
+    test(
         'switchWindowsConnectionMode persists silently in Idle/Error and auto-reconnects when Connected',
         () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -750,6 +795,50 @@ void main() {
         container.read(inMemoryLogStoreProvider).entries.any(
               (entry) => entry.message.contains(
                 'Switching Windows mode to System Proxy — reconnecting...',
+              ),
+            ),
+        isTrue,
+      );
+      await ctrl.disconnect();
+    });
+
+    test(
+        'switchFreeRouteMode persists silently in Idle and auto-reconnects when Connected',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = _SmartReconnectAdapter();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(_FakeAudioService()),
+          vpnEngineAdapterProvider.overrideWithValue(adapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+
+      // Default mode is Smart Connect; switching to Turbo while Idle persists without connecting.
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.smartConnect);
+      await ctrl.switchFreeRouteMode(AzadiRouteMode.autoDirect);
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.autoDirect);
+      expect(container.read(vpnControllerProvider).isIdle, isTrue);
+      expect(adapter.connectCalls, 0);
+
+      // Connect, then switch to Global -> disconnects and reconnects automatically.
+      await ctrl.handlePrimaryTap();
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 1);
+
+      await ctrl.switchFreeRouteMode(AzadiRouteMode.globalReality);
+      expect(container.read(settingsProvider).routeMode, AzadiRouteMode.globalReality);
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(adapter.connectCalls, 2);
+      expect(
+        container.read(inMemoryLogStoreProvider).entries.any(
+              (entry) => entry.message.contains(
+                'Switching Free Plan mode to Global — reconnecting...',
               ),
             ),
         isTrue,

@@ -606,30 +606,107 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freePlanSectionTitle => 'Free Plan';
 
   @override
-  String get freePlanTurboTitle => 'Turbo (Anti-Filter)';
+  String get freePlanSmartTitle => 'Smart Connect';
 
   @override
-  String get homePlanTurboTitle => 'Turbo — Anti-Filter';
+  String get homePlanSmartTitle => 'Smart Connect';
 
   @override
-  String get freePlanTurboBadge => 'FASTEST';
+  String get freePlanSmartBadge => 'Recommended';
+
+  @override
+  String get freePlanSmartSubtitle =>
+      'Automatically selects the best route for your current network between Turbo and Global.';
+
+  @override
+  String get freePlanTurboTitle => 'Turbo';
+
+  @override
+  String get homePlanTurboTitle => 'Turbo';
+
+  @override
+  String get freePlanTurboBadge => 'Max Speed';
 
   @override
   String get freePlanTurboSubtitle =>
-      'Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).';
+      'Maximum speed bypass — unblocks restricted sites and streaming without changing your virtual location.';
 
   @override
-  String get freePlanGlobalTitle => 'Global (Anti-Sanction & AI)';
+  String get freePlanGlobalTitle => 'Global';
 
   @override
-  String get homePlanGlobalTitle => 'Global — Anti-Sanction';
+  String get homePlanGlobalTitle => 'Global';
 
   @override
-  String get freePlanGlobalBadge => 'AI READY';
+  String get freePlanGlobalBadge => 'Global Exit';
 
   @override
   String get freePlanGlobalSubtitle =>
-      'Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.';
+      'Routes all traffic through an international exit to bypass geo-restrictions and regional blocks, at lower speeds.';
+
+  @override
+  String get serversHeaderTitle => 'Servers';
+
+  @override
+  String get serversTabAll => 'All';
+
+  @override
+  String get serversTabFavorites => 'Favorites';
+
+  @override
+  String get serversTabFree => 'Free';
+
+  @override
+  String get serversTabPro => 'Pro';
+
+  @override
+  String get serversSearchHint => 'Search country or city...';
+
+  @override
+  String get serversTestPingButton => 'Test Ping';
+
+  @override
+  String get serversTestingPingButton => 'Testing...';
+
+  @override
+  String get serversFreeSummary =>
+      '3 free modes • Smart Connect, Turbo & Global';
+
+  @override
+  String serversProSummary(int count) {
+    return '$count Pro countries • Stage 2 Coming Soon';
+  }
+
+  @override
+  String serversAllSummary(int count) {
+    return '3 free modes • $count Pro countries (Coming Soon)';
+  }
+
+  @override
+  String get proTeaserTitle => 'Unlock Pro Features';
+
+  @override
+  String get proTeaserSubtitle =>
+      'Manual country selection, clean dedicated IPs, and maximum speed.';
+
+  @override
+  String get proTeaserButton => 'Upgrade to Pro';
+
+  @override
+  String get serversEmptyFreeSearch => 'No matching free modes found.';
+
+  @override
+  String get serversEmptyAllSearch => 'No matching servers found.';
+
+  @override
+  String get serversFavoritesEmptyTitle => 'No favorite servers yet';
+
+  @override
+  String get serversFavoritesEmptySubtitle =>
+      'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, Turbo, and Global.';
+
+  @override
+  String get serversViewFreeModesButton => 'View Free Modes';
 
   @override
   String get proLocationsSectionTitle => 'Pro Locations';

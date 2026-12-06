@@ -204,14 +204,51 @@
   "rescanGatewayProgress": "Rescanning Gateway...",
   "smartReconnectStatus": "Reconnecting Tunnel...",
   "freePlanSectionTitle": "Free Plan",
-  "freePlanTurboTitle": "Turbo (Anti-Filter)",
-  "homePlanTurboTitle": "Turbo — Anti-Filter",
-  "freePlanTurboBadge": "FASTEST",
-  "freePlanTurboSubtitle": "Maximum speed for YouTube, Instagram & Telegram — without country change (sanctioned sites not included).",
-  "freePlanGlobalTitle": "Global (Anti-Sanction & AI)",
-  "homePlanGlobalTitle": "Global — Anti-Sanction",
-  "freePlanGlobalBadge": "AI READY",
-  "freePlanGlobalSubtitle": "Bypass censorship & geo-sanctions together (Gemini, AI Studio & sanctioned sites) — automatic non-Iran exit.",
+  "freePlanSmartTitle": "Smart Connect",
+  "homePlanSmartTitle": "Smart Connect",
+  "freePlanSmartBadge": "Recommended",
+  "freePlanSmartSubtitle": "Automatically selects the best route for your current network between Turbo and Global.",
+  "freePlanTurboTitle": "Turbo",
+  "homePlanTurboTitle": "Turbo",
+  "freePlanTurboBadge": "Max Speed",
+  "freePlanTurboSubtitle": "Maximum speed bypass — unblocks restricted sites and streaming without changing your virtual location.",
+  "freePlanGlobalTitle": "Global",
+  "homePlanGlobalTitle": "Global",
+  "freePlanGlobalBadge": "Global Exit",
+  "freePlanGlobalSubtitle": "Routes all traffic through an international exit to bypass geo-restrictions and regional blocks, at lower speeds.",
+  "serversHeaderTitle": "Servers",
+  "serversTabAll": "All",
+  "serversTabFavorites": "Favorites",
+  "serversTabFree": "Free",
+  "serversTabPro": "Pro",
+  "serversSearchHint": "Search country or city...",
+  "serversTestPingButton": "Test Ping",
+  "serversTestingPingButton": "Testing...",
+  "serversFreeSummary": "3 free modes • Smart Connect, Turbo & Global",
+  "serversProSummary": "{count} Pro countries • Stage 2 Coming Soon",
+  "@serversProSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serversAllSummary": "3 free modes • {count} Pro countries (Coming Soon)",
+  "@serversAllSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "proTeaserTitle": "Unlock Pro Features",
+  "proTeaserSubtitle": "Manual country selection, clean dedicated IPs, and maximum speed.",
+  "proTeaserButton": "Upgrade to Pro",
+  "serversEmptyFreeSearch": "No matching free modes found.",
+  "serversEmptyAllSearch": "No matching servers found.",
+  "serversFavoritesEmptyTitle": "No favorite servers yet",
+  "serversFavoritesEmptySubtitle": "Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, Turbo, and Global.",
+  "serversViewFreeModesButton": "View Free Modes",
   "proLocationsSectionTitle": "Pro Locations",
   "proComingSoonBadge": "Coming Soon",
   "proBadge": "Pro",

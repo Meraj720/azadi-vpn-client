@@ -65,7 +65,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
   ProviderSubscription<VpnConnectionStatus>? _geoRulesVpnSub;
-  ProviderSubscription<bool>? _pingModeSub;
+  ProviderSubscription<(String, AzadiRouteMode)>? _pingModeSub;
   ProviderSubscription<RemoteConfigPayload>? _remotePingSub;
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
@@ -208,8 +208,8 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
       );
     });
 
-    _pingModeSub = ref.listenManual<bool>(
-      settingsProvider.select((s) => s.isGlobalAntiSanction),
+    _pingModeSub = ref.listenManual<(String, AzadiRouteMode)>(
+      settingsProvider.select((s) => (s.preferredRelayId, s.routeMode)),
       (prev, next) {
         if (!mounted || prev == next) return;
         unawaited(

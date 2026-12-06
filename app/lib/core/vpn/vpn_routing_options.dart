@@ -1,8 +1,11 @@
 /// Free-plan routing modes for Stage 1:
-/// - `autoDirect` (`Turbo — Anti-Filter`): fast direct `Aether MASQUE`
-/// - `globalReality` (`Global — Anti-Sanction & AI`): direct `sing-box`
+/// - `smartConnect` (`Smart Connect` — default): tries `Turbo` (`Aether MASQUE Direct`)
+///   first and automatically falls back to `Global` (`VLESS + Reality`) when available.
+/// - `autoDirect` (`Turbo`): direct `Aether MASQUE` only.
+/// - `globalReality` (`Global`): direct `sing-box`
 ///   `VLESS + XTLS-Vision + Reality` from signed `global_nodes` / local override.
 enum AzadiRouteMode {
+  smartConnect('smart_connect'),
   autoDirect('auto_direct'),
   globalReality('global_reality');
 
@@ -10,10 +13,10 @@ enum AzadiRouteMode {
   final String storageKey;
 
   static AzadiRouteMode fromStorageKey(String? raw) {
-    if (raw == globalReality.storageKey) {
-      return AzadiRouteMode.globalReality;
+    for (final mode in values) {
+      if (mode.storageKey == raw) return mode;
     }
-    return AzadiRouteMode.autoDirect;
+    return AzadiRouteMode.smartConnect;
   }
 }
 

@@ -185,7 +185,7 @@ void main() {
         activeTransport: 'Aether MASQUE (TUN)',
       );
       expect(resolved.title, 'Aether MASQUE (H3 / H2)');
-      expect(resolved.countryCode, 'cf');
+      expect(resolved.countryCode, 'turbo');
       expect(resolved.pingMs, 39);
 
       // Zero hardcoded initial ping (`46 ms` removed) -> neutral `-- ms` until probed.
@@ -419,15 +419,26 @@ void main() {
       );
       expect(find.text('Aether MASQUE'), findsWidgets);
 
-      // Switch to Servers tab: simplified 2-mode Free Plan (Turbo vs Global)
-      // + Pro Locations (Coming Soon); legacy route/protocol/Psiphon clutter hidden.
+      // Switch to Servers tab: Stitch v2 4-tab layout defaulting to Free (Smart Connect + Turbo + Global)
       await tester.tap(find.text('Servers').first);
       await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Turbo (Anti-Filter)'), findsOneWidget);
-      expect(find.text('Global (Anti-Sanction & AI)'), findsOneWidget);
-      expect(find.text('Pro Locations'), findsOneWidget);
-      expect(find.text('Coming Soon'), findsOneWidget);
-      expect(find.text('Germany'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Favorites'), findsOneWidget);
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('Pro'), findsOneWidget);
+      expect(find.text('Test Ping'), findsOneWidget);
+      expect(find.text('Smart Connect'), findsOneWidget);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Turbo'), findsOneWidget);
+      expect(find.text('Max Speed'), findsOneWidget);
+      expect(find.text('Global'), findsOneWidget);
+      expect(find.text('Global Exit'), findsOneWidget);
+      expect(find.text('Unlock Pro Features'), findsOneWidget);
+      expect(find.text('Upgrade to Pro'), findsOneWidget);
+      expect(find.text('-- ms'), findsWidgets);
+      expect(find.text('42 ms'), findsNothing);
+      expect(find.text('44 ms'), findsNothing);
+      expect(find.text('78 ms'), findsNothing);
       expect(find.text('Connection Mode'), findsNothing);
       expect(find.text('Aether Protocol'), findsNothing);
       expect(find.text('Aether (Direct)'), findsNothing);
@@ -439,14 +450,19 @@ void main() {
       expect(find.text('Psiphon Global Network'), findsNothing);
       expect(find.text('Tor Only'), findsNothing);
 
-      // Selecting Global (Anti-Sanction & AI) sets globalReality (sing-box VLESS+Reality).
-      await tester.tap(find.text('Global (Anti-Sanction & AI)'));
-      await tester.pump(const Duration(milliseconds: 100));
+      // Selecting Global sets globalReality (sing-box VLESS+Reality).
+      await tester.tap(find.text('Global'));
+      await tester.pump(const Duration(milliseconds: 250));
       final globalLoaded = SettingsRepository(prefs).load();
       expect(globalLoaded.isGlobalAntiSanction, isTrue);
       expect(globalLoaded.routeMode, AzadiRouteMode.globalReality);
 
-      // Tapping a Pro country shows Coming Soon notice without overwriting active plan.
+      // Tapping Pro tab switches to Pro Locations (1:1 flags + Coming Soon); tapping Germany shows notice without overwriting active plan.
+      await tester.tap(find.text('Pro'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Pro Locations'), findsOneWidget);
+      expect(find.text('Coming Soon'), findsOneWidget);
+      expect(find.text('Germany'), findsOneWidget);
       await tester.tap(find.text('Germany'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(
@@ -455,9 +471,16 @@ void main() {
       );
       expect(SettingsRepository(prefs).load().isGlobalAntiSanction, isTrue);
 
+      // Favorites tab shows clean Stage 1 empty state and returns to Free tab via CTA.
+      await tester.tap(find.text('Favorites'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('No favorite servers yet'), findsOneWidget);
+      await tester.tap(find.text('View Free Modes'));
+      await tester.pump(const Duration(milliseconds: 150));
+
       // Switching back to Turbo restores direct fast MASQUE mode.
-      await tester.tap(find.text('Turbo (Anti-Filter)'));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Turbo'));
+      await tester.pump(const Duration(milliseconds: 250));
       final turboLoaded = SettingsRepository(prefs).load();
       expect(turboLoaded.isGlobalAntiSanction, isFalse);
       expect(turboLoaded.routeMode, AzadiRouteMode.autoDirect);
@@ -654,11 +677,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(androidBridge.openedSettings, isTrue);
 
-      // Bottom nav Servers tab
+      // Bottom nav Servers tab defaults to Free tab (Smart Connect + Turbo + Global)
       await tester.tap(find.text('Servers'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.byType(MobileServersScreen), findsOneWidget);
+      expect(find.text('Smart Connect'), findsOneWidget);
+      expect(find.text('Turbo'), findsOneWidget);
+      expect(find.text('Global'), findsOneWidget);
       expect(find.text('Custom'), findsNothing);
+      expect(find.byType(Icon), findsNothing);
 
       // Bottom nav Settings tab
       await tester.tap(find.text('Settings'));

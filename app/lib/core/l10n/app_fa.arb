@@ -204,14 +204,51 @@
   "rescanGatewayProgress": "در حال اسکن گیت‌وی جدید...",
   "smartReconnectStatus": "در حال اتصال مجدد هوشمند...",
   "freePlanSectionTitle": "پلن رایگان",
-  "freePlanTurboTitle": "توربو (ضد‌فیلتر)",
-  "homePlanTurboTitle": "توربو — ضد‌فیلتر",
-  "freePlanTurboBadge": "سریع‌ترین",
-  "freePlanTurboSubtitle": "حداکثر سرعت برای یوتیوب، اینستاگرام و تلگرام — بدون تغییر کشور (سایت‌های تحریمی شامل نمی‌شود).",
-  "freePlanGlobalTitle": "جهانی (ضدتحریم و AI)",
-  "homePlanGlobalTitle": "جهانی — ضدتحریم و AI",
-  "freePlanGlobalBadge": "ضدتحریم",
-  "freePlanGlobalSubtitle": "عبور هم‌زمان از فیلترینگ و تحریم (مناسب Gemini، AI Studio و سایت‌های تحریمی) — اتصال خودکار به کشور غیرایرانی.",
+  "freePlanSmartTitle": "اتصال هوشمند",
+  "homePlanSmartTitle": "اتصال هوشمند",
+  "freePlanSmartBadge": "پیشنهادی",
+  "freePlanSmartSubtitle": "انتخاب خودکار بهترین مسیر بر اساس وضعیت فعلی شبکه بین Turbo و Global.",
+  "freePlanTurboTitle": "Turbo",
+  "homePlanTurboTitle": "Turbo",
+  "freePlanTurboBadge": "حداکثر سرعت",
+  "freePlanTurboSubtitle": "عبور با حداکثر سرعت — باز کردن سایت‌های مسدودشده و استریم بدون تغییر موقعیت مکانی.",
+  "freePlanGlobalTitle": "Global",
+  "homePlanGlobalTitle": "Global",
+  "freePlanGlobalBadge": "خروج جهانی",
+  "freePlanGlobalSubtitle": "عبور تمام ترافیک از سرور بین‌المللی برای دور زدن محدودیت‌های منطقه‌ای، با سرعت پایین‌تر.",
+  "serversHeaderTitle": "سرورها",
+  "serversTabAll": "همه",
+  "serversTabFavorites": "علاقه‌مندی",
+  "serversTabFree": "رایگان",
+  "serversTabPro": "پرو",
+  "serversSearchHint": "جست‌وجوی کشور یا شهر...",
+  "serversTestPingButton": "تست پینگ",
+  "serversTestingPingButton": "در حال سنجش...",
+  "serversFreeSummary": "۳ حالت رایگان • اتصال هوشمند، Turbo و Global",
+  "serversProSummary": "{count} کشور پرو • به‌زودی در فاز ۲",
+  "@serversProSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serversAllSummary": "۳ حالت رایگان • {count} کشور پرو (به‌زودی)",
+  "@serversAllSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "proTeaserTitle": "باز کردن امکانات پرو",
+  "proTeaserSubtitle": "انتخاب دستی کشور، آی‌پی اختصاصی تمیز و حداکثر سرعت.",
+  "proTeaserButton": "ارتقا به پرو",
+  "serversEmptyFreeSearch": "حالت رایگانی مطابق جستجو یافت نشد.",
+  "serversEmptyAllSearch": "سروری با این مشخصات یافت نشد.",
+  "serversFavoritesEmptyTitle": "هنوز سروری در علاقه‌مندی‌ها نیست",
+  "serversFavoritesEmptySubtitle": "ستاره‌دار کردن نودهای اختصاصی کشورها در فاز ۲ (پرو) فعال می‌شود. برای اتصال رایگان از تب رایگان استفاده کنید.",
+  "serversViewFreeModesButton": "مشاهده حالت‌های رایگان",
   "proLocationsSectionTitle": "لوکیشن‌های Pro",
   "proComingSoonBadge": "به‌زودی",
   "proBadge": "Pro",

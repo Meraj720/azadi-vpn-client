@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/settings/settings_provider.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
 import '../icons/azadi_icon.dart';
@@ -10,15 +11,32 @@ import '../shared/azadi_ui_primitives.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 
-/// Flagship simplified Desktop Servers screen:
-/// 1. **Free Plan**: `Turbo (Anti-Filter)` vs `Global (Anti-Sanction & AI)`
-/// 2. **Pro Locations (Coming Soon)**: curated Stage 2 country preview
-class DesktopServersScreen extends ConsumerWidget {
+/// Stitch v2 Desktop Servers screen:
+/// - Filter bar (`All`, `Favorites`, `Free` default, `Pro`) + Search + `Test Ping`
+/// - `Free` tab: full-width `Smart Connect`, 2-column `Turbo` & `Global`, and Pro teaser
+/// - `Pro` tab: curated Stage 2 Pro country preview (`1:1` flags + Coming Soon)
+class DesktopServersScreen extends ConsumerStatefulWidget {
   const DesktopServersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.azadiColors;
+  ConsumerState<DesktopServersScreen> createState() =>
+      _DesktopServersScreenState();
+}
+
+class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  AzadiServersFilterTab _activeTab = AzadiServersFilterTab.free;
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final isFa = Localizations.localeOf(context).languageCode == 'fa';
     final remoteConfig = ref.watch(remoteConfigProvider).config;
     final relaysUi = ref.watch(stage1RelaysProvider);
@@ -29,27 +47,54 @@ class DesktopServersScreen extends ConsumerWidget {
         .where((g) => g.category == Stage1RelayCategory.emergency)
         .toList(growable: false);
 
+    final q = _searchQuery.trim().toLowerCase();
+    final filteredEmergency = q.isEmpty
+        ? emergencyGroups
+        : emergencyGroups
+            .where(
+              (g) =>
+                  g.titleEn.toLowerCase().contains(q) ||
+                  g.titleFa.toLowerCase().contains(q) ||
+                  g.relays.any(
+                    (r) =>
+                        r.titleEn.toLowerCase().contains(q) ||
+                        r.titleFa.toLowerCase().contains(q),
+                  ),
+            )
+            .toList(growable: false);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
+          constraints: const BoxConstraints(maxWidth: 1000),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Toolbar: title + live Ping + optional Add Config (hidden in v1.0)
+              // Stitch Controls & Actions Bar: Search + 4 Filter Tabs + Test Ping
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: Text(
-                      isFa ? 'سرورها و حالت اتصال' : 'Servers & Plan',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: palette.textMain,
-                      ),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        AzadiServersSearchField(
+                          width: 248,
+                          controller: _searchCtrl,
+                          hintText: l10n.serversSearchHint,
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                        ),
+                        AzadiServersFilterTabBar(
+                          selectedTab: _activeTab,
+                          onSelected: (tab) => setState(() => _activeTab = tab),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: relaysUi.isPinging
                         ? null
@@ -63,8 +108,11 @@ class DesktopServersScreen extends ConsumerWidget {
                     ),
                     label: Text(
                       relaysUi.isPinging
-                          ? (isFa ? 'در حال سنجش...' : 'Testing...')
-                          : (isFa ? 'تست پینگ' : 'Test Ping'),
+                          ? l10n.serversTestingPingButton
+                          : l10n.serversTestPingButton,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
                     ),
                   ),
                   if (remoteConfig.featureFlags.customConfigsEnabled) ...[
@@ -81,21 +129,65 @@ class DesktopServersScreen extends ConsumerWidget {
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-              // 1. Free Plan (Turbo Anti-Filter vs Global Anti-Sanction & AI)
-              const AzadiFreePlanCardsSection(),
-              const SizedBox(height: 16),
-
-              // 2. Pro Locations (Coming Soon preview)
-              const AzadiProLocationsCard(),
-
-              // Optional signed Emergency Rescue Nodes (shown only if present)
-              if (emergencyGroups.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                for (final group in emergencyGroups)
-                  _EmergencyGroupCard(group: group, isFa: isFa),
-              ],
+              switch (_activeTab) {
+                AzadiServersFilterTab.free => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AzadiFreePlanCardsSection(
+                        searchQuery: _searchQuery,
+                        onUpgradeToPro: () => setState(
+                          () => _activeTab = AzadiServersFilterTab.pro,
+                        ),
+                      ),
+                      if (filteredEmergency.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        for (final group in filteredEmergency)
+                          _EmergencyGroupCard(group: group, isFa: isFa),
+                      ],
+                    ],
+                  ),
+                AzadiServersFilterTab.pro => AzadiProLocationsCard(
+                    searchQuery: _searchQuery,
+                  ),
+                AzadiServersFilterTab.favorites =>
+                  AzadiServersFavoritesEmptyCard(
+                    onViewFreeModes: () => setState(
+                      () => _activeTab = AzadiServersFilterTab.free,
+                    ),
+                  ),
+                AzadiServersFilterTab.all => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AzadiFreePlanCardsSection(
+                        showSectionHeader: true,
+                        searchQuery: _searchQuery,
+                        showEmptySearchCard: false,
+                      ),
+                      const SizedBox(height: 16),
+                      AzadiProLocationsCard(
+                        searchQuery: _searchQuery,
+                        showEmptySearchCard: q.isNotEmpty &&
+                            !l10n.freePlanSmartTitle
+                                .toLowerCase()
+                                .contains(q) &&
+                            !l10n.freePlanTurboTitle
+                                .toLowerCase()
+                                .contains(q) &&
+                            !l10n.freePlanGlobalTitle
+                                .toLowerCase()
+                                .contains(q),
+                      ),
+                      if (filteredEmergency.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        for (final group in filteredEmergency)
+                          _EmergencyGroupCard(group: group, isFa: isFa),
+                      ],
+                    ],
+                  ),
+              },
+              const SizedBox(height: 8),
             ],
           ),
         ),

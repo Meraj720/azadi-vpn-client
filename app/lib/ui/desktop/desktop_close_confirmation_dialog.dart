@@ -98,12 +98,13 @@ class _AzadiCloseConfirmationDialogState
         .read(stage1RelaysProvider.notifier)
         .buildGroups(remoteConfig: remoteConfig);
 
-    final activeRelay = resolveActiveRelayDisplay(
+    final activeRelay = resolveHomeRelayPresentation(
       preferredRelayId: settings.preferredRelayId,
+      routeMode: settings.routeMode,
       groups: groups,
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
-      isGlobalMode: settings.isGlobalAntiSanction,
+      l10n: l10n,
       liveLatencyMs: vpn.latencyMs,
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,

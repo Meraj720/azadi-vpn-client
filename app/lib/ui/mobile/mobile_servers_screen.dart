@@ -2,22 +2,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/settings/settings_provider.dart';
+import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_routing_options.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 
-/// Flagship simplified Mobile Servers screen:
-/// 1. **Free Plan**: `Turbo (Anti-Filter)` vs `Global (Anti-Sanction & AI)`
-/// 2. **Pro Locations (Coming Soon)**: curated Stage 2 country preview
-class MobileServersScreen extends ConsumerWidget {
+/// Stitch v2 Mobile Servers screen:
+/// - Header (`Servers` + dynamic summary + square Ping test icon button)
+/// - Full-width search input + 4-tab filter bar (`Free` active by default)
+/// - Stacked `Smart Connect`, `Turbo`, `Global`, and Pro teaser / Pro countries
+class MobileServersScreen extends ConsumerStatefulWidget {
   const MobileServersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MobileServersScreen> createState() =>
+      _MobileServersScreenState();
+}
+
+class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  AzadiServersFilterTab _activeTab = AzadiServersFilterTab.free;
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = context.azadiColors;
     final isFa = Localizations.localeOf(context).languageCode == 'fa';
     final settingsNotifier = ref.read(settingsProvider.notifier);
@@ -30,111 +50,229 @@ class MobileServersScreen extends ConsumerWidget {
         .where((g) => g.category == Stage1RelayCategory.emergency)
         .toList(growable: false);
 
-    return Column(
+    final q = _searchQuery.trim().toLowerCase();
+    final filteredEmergency = q.isEmpty
+        ? emergencyGroups
+        : emergencyGroups
+            .where(
+              (g) =>
+                  g.titleEn.toLowerCase().contains(q) ||
+                  g.titleFa.toLowerCase().contains(q) ||
+                  g.relays.any(
+                    (r) =>
+                        r.titleEn.toLowerCase().contains(q) ||
+                        r.titleFa.toLowerCase().contains(q),
+                  ),
+            )
+            .toList(growable: false);
+
+    final proCount = AzadiCountries.proLocations.length;
+    final summaryText = switch (_activeTab) {
+      AzadiServersFilterTab.free => l10n.serversFreeSummary,
+      AzadiServersFilterTab.pro => l10n.serversProSummary(proCount),
+      AzadiServersFilterTab.favorites => l10n.serversTabFavorites,
+      AzadiServersFilterTab.all => l10n.serversAllSummary(proCount),
+    };
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
       children: [
-        Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: palette.canvasDeep.withValues(alpha: 0.92),
-            border: Border(
-              bottom: BorderSide(
-                color: palette.borderSubtle.withValues(alpha: 0.7),
+        // Stitch Mobile Header: Title + Summary + 40x40 Refresh Ping button
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.serversHeaderTitle,
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: palette.textMain,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    summaryText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.textSub,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isFa ? 'سرورها و پلن اتصال' : 'Servers',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: palette.textMain,
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: relaysUi.isPinging
+            const SizedBox(width: 10),
+            Tooltip(
+              message: l10n.serversTestPingButton,
+              child: AzadiHoverRegion(
+                onTap: relaysUi.isPinging
                     ? null
                     : () => relaysNotifier.runPingTests(
                           remoteConfig: remoteConfig,
                         ),
-                icon: const AzadiIcon(AzadiIconId.refreshPing, size: 15),
-                label: Text(
-                  relaysUi.isPinging
-                      ? (isFa ? 'در حال تست...' : 'Testing...')
-                      : (isFa ? 'تست پینگ' : 'Test Ping'),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                borderRadius: BorderRadius.circular(10),
+                builder: (context, hovered) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: hovered ? palette.cardHover : palette.cardSurface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: hovered
+                          ? palette.accent.withValues(alpha: 0.45)
+                          : palette.borderSubtle,
+                    ),
+                  ),
+                  child: Center(
+                    child: AzadiIcon(
+                      AzadiIconId.refreshPing,
+                      size: 18,
+                      color: relaysUi.isPinging
+                          ? palette.accent
+                          : palette.textSub,
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-            children: [
-              if (remoteConfig.featureFlags.customConfigsEnabled) ...[
-                Text(
-                  isFa
-                      ? 'پشتیبانی از کانفیگ سفارشی فعال شده است.'
-                      : 'Custom config support enabled.',
-                  style: TextStyle(fontSize: 12, color: palette.textSub),
+        const SizedBox(height: 14),
+
+        // Search input + 4-tab filter segmented bar
+        AzadiServersSearchField(
+          controller: _searchCtrl,
+          hintText: l10n.serversSearchHint,
+          onChanged: (v) => setState(() => _searchQuery = v),
+        ),
+        const SizedBox(height: 10),
+        AzadiServersFilterTabBar(
+          expanded: true,
+          selectedTab: _activeTab,
+          onSelected: (tab) => setState(() => _activeTab = tab),
+        ),
+        const SizedBox(height: 14),
+
+        if (remoteConfig.featureFlags.customConfigsEnabled) ...[
+          Text(
+            isFa
+                ? 'پشتیبانی از کانفیگ سفارشی فعال شده است.'
+                : 'Custom config support enabled.',
+            style: TextStyle(fontSize: 12, color: palette.textSub),
+          ),
+          const SizedBox(height: 10),
+        ],
+
+        switch (_activeTab) {
+          AzadiServersFilterTab.free => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AzadiFreePlanCardsSection(
+                  compact: true,
+                  searchQuery: _searchQuery,
+                  onUpgradeToPro: () =>
+                      setState(() => _activeTab = AzadiServersFilterTab.pro),
                 ),
-                const SizedBox(height: 10),
-              ],
-
-              // 1. Free Plan (Turbo Anti-Filter vs Global Anti-Sanction & AI)
-              const AzadiFreePlanCardsSection(compact: true),
-              const SizedBox(height: 14),
-
-              // 2. Pro Locations (Coming Soon preview)
-              const AzadiProLocationsCard(compact: true),
-
-              if (emergencyGroups.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                for (final group in emergencyGroups)
-                  AzadiSurfaceCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Text(
-                            isFa ? group.titleFa : group.titleEn,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textMain,
-                            ),
-                          ),
-                        ),
-                        Divider(height: 1, color: palette.borderSubtle),
-                        for (final relay in group.relays)
-                          ListTile(
-                            dense: true,
-                            onTap: () =>
-                                settingsNotifier.setPreferredRelayId(relay.id),
-                            title: Text(isFa ? relay.titleFa : relay.titleEn),
-                            subtitle:
-                                Text(isFa ? relay.subtitleFa : relay.subtitleEn),
-                          ),
-                      ],
+                if (filteredEmergency.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  for (final group in filteredEmergency)
+                    _MobileEmergencyGroupCard(
+                      group: group,
+                      isFa: isFa,
+                      onSelectRelay: settingsNotifier.setPreferredRelayId,
                     ),
-                  ),
+                ],
               ],
-            ],
-          ),
-        ),
+            ),
+          AzadiServersFilterTab.pro => AzadiProLocationsCard(
+              compact: true,
+              searchQuery: _searchQuery,
+            ),
+          AzadiServersFilterTab.favorites => AzadiServersFavoritesEmptyCard(
+              compact: true,
+              onViewFreeModes: () =>
+                  setState(() => _activeTab = AzadiServersFilterTab.free),
+            ),
+          AzadiServersFilterTab.all => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AzadiFreePlanCardsSection(
+                  compact: true,
+                  showSectionHeader: true,
+                  searchQuery: _searchQuery,
+                  showEmptySearchCard: false,
+                ),
+                const SizedBox(height: 12),
+                AzadiProLocationsCard(
+                  compact: true,
+                  searchQuery: _searchQuery,
+                  showEmptySearchCard: q.isNotEmpty &&
+                      !l10n.freePlanSmartTitle.toLowerCase().contains(q) &&
+                      !l10n.freePlanTurboTitle.toLowerCase().contains(q) &&
+                      !l10n.freePlanGlobalTitle.toLowerCase().contains(q),
+                ),
+                if (filteredEmergency.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  for (final group in filteredEmergency)
+                    _MobileEmergencyGroupCard(
+                      group: group,
+                      isFa: isFa,
+                      onSelectRelay: settingsNotifier.setPreferredRelayId,
+                    ),
+                ],
+              ],
+            ),
+        },
       ],
+    );
+  }
+}
+
+class _MobileEmergencyGroupCard extends StatelessWidget {
+  const _MobileEmergencyGroupCard({
+    required this.group,
+    required this.isFa,
+    required this.onSelectRelay,
+  });
+
+  final Stage1RelayGroup group;
+  final bool isFa;
+  final ValueChanged<String> onSelectRelay;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return AzadiSurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              isFa ? group.titleFa : group.titleEn,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: palette.textMain,
+              ),
+            ),
+          ),
+          Divider(height: 1, color: palette.borderSubtle),
+          for (final relay in group.relays)
+            ListTile(
+              dense: true,
+              onTap: () => onSelectRelay(relay.id),
+              title: Text(isFa ? relay.titleFa : relay.titleEn),
+              subtitle: Text(isFa ? relay.subtitleFa : relay.subtitleEn),
+            ),
+        ],
+      ),
     );
   }
 }

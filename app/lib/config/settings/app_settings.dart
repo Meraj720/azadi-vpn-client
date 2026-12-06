@@ -57,7 +57,7 @@ class AppSettings {
     this.preferredRelayId = 'auto',
     this.favoriteRelayIds = const <String>[],
     this.customDnsServer = '1.1.1.1',
-    this.routeMode = AzadiRouteMode.autoDirect,
+    this.routeMode = AzadiRouteMode.smartConnect,
     this.aetherProtocol = AetherProtocol.masqueAuto,
     this.exitCountryCode = 'auto',
     this.aetherScanMode = AetherScanMode.turbo,
@@ -127,7 +127,7 @@ class AppSettings {
   /// Encrypted DNS resolver selected in Settings (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`).
   final String customDnsServer;
 
-  /// Stage 1 free plan route mode (`autoDirect` Turbo vs `globalReality` VLESS+Reality).
+  /// Stage 1 free plan route mode (`smartConnect`, `autoDirect` Turbo, or `globalReality`).
   final AzadiRouteMode routeMode;
 
   /// Aether core protocol (`masqueAuto`, `masqueH3`, `masqueH2`, `gool`, `mim`, `wireguard`).
@@ -184,6 +184,16 @@ class AppSettings {
   Locale get locale => Locale(effectiveLocaleCode);
 
   bool get isPersian => locale.languageCode == 'fa';
+
+  /// True when the user selected Free Smart Connect mode (Turbo -> Global fallback).
+  bool get isSmartConnect =>
+      preferredRelayId == 'auto' &&
+      routeMode == AzadiRouteMode.smartConnect;
+
+  /// True when the user selected Free Turbo mode (direct Aether MASQUE only).
+  bool get isTurboMode =>
+      preferredRelayId == 'auto' &&
+      routeMode == AzadiRouteMode.autoDirect;
 
   /// True when the user selected Free Global (Anti-Sanction & AI) mode
   /// routed directly via `sing-box` `VLESS + XTLS-Vision + Reality`.

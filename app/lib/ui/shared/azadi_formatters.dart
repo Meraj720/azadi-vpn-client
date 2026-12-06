@@ -105,9 +105,12 @@ abstract final class AzadiFormatters {
     return switch (settings.preferredRelayId) {
       'aether_masque' => 'Aether MASQUE',
       'aether_wg' => 'Aether WireGuard',
-      _ => settings.isGlobalAntiSanction
-          ? 'VLESS + Reality'
-          : (isFa ? 'Auto (چندلایه)' : 'Auto (Multi-Core)'),
+      _ => switch (settings.routeMode) {
+          AzadiRouteMode.smartConnect =>
+            isFa ? 'اتصال هوشمند' : 'Smart Connect',
+          AzadiRouteMode.autoDirect => 'Aether MASQUE',
+          AzadiRouteMode.globalReality => 'VLESS + Reality',
+        },
     };
   }
 

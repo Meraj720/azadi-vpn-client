@@ -96,12 +96,13 @@ class _DesktopTrayPopoverWindowState
     final relaysUi = ref.watch(stage1RelaysProvider);
     final relaysNotifier = ref.read(stage1RelaysProvider.notifier);
     final groups = relaysNotifier.buildGroups(remoteConfig: remoteConfig);
-    final activeRelay = resolveActiveRelayDisplay(
+    final activeRelay = resolveHomeRelayPresentation(
       preferredRelayId: settings.preferredRelayId,
+      routeMode: settings.routeMode,
       groups: groups,
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
-      isGlobalMode: settings.isGlobalAntiSanction,
+      l10n: l10n,
       liveLatencyMs: vpn.latencyMs,
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,
@@ -119,9 +120,10 @@ class _DesktopTrayPopoverWindowState
         ? '--.--.--.--'
         : (telemetry.exitIp ?? (isFa ? 'در حال دریافت...' : 'Resolving...'));
 
-    final quickCandidates = groups
+    final emergencyRelays = groups
+        .where((g) => g.category == Stage1RelayCategory.emergency)
         .expand((g) => g.relays)
-        .take(4)
+        .take(3)
         .toList(growable: false);
 
     return Scaffold(
@@ -430,18 +432,55 @@ class _DesktopTrayPopoverWindowState
                         child: Column(
                           children: [
                             _TrayQuickRelayOption(
-                              title: isFa
-                                  ? 'اتصال هوشمند (خودکار)'
-                                  : 'Smart Connect (Auto)',
-                              selected: settings.preferredRelayId == 'auto',
-                              pingMs: null,
+                              title: l10n.freePlanSmartTitle,
+                              selected: settings.isSmartConnect,
+                              pingMs: bestSmartConnectPingMs(relaysUi.pingsMs),
                               isFa: isFa,
                               onTap: () {
-                                settingsNotifier.setPreferredRelayId('auto');
+                                unawaited(
+                                  ref
+                                      .read(vpnControllerProvider.notifier)
+                                      .switchFreeRouteMode(
+                                        AzadiRouteMode.smartConnect,
+                                      ),
+                                );
                                 setState(() => _drawerExpanded = false);
                               },
                             ),
-                            for (final r in quickCandidates)
+                            _TrayQuickRelayOption(
+                              title: l10n.freePlanTurboTitle,
+                              selected: settings.isTurboMode,
+                              pingMs: relaysUi.pingsMs['aether_masque'] ??
+                                  relaysUi.pingsMs['aether_wg'],
+                              isFa: isFa,
+                              onTap: () {
+                                unawaited(
+                                  ref
+                                      .read(vpnControllerProvider.notifier)
+                                      .switchFreeRouteMode(
+                                        AzadiRouteMode.autoDirect,
+                                      ),
+                                );
+                                setState(() => _drawerExpanded = false);
+                              },
+                            ),
+                            _TrayQuickRelayOption(
+                              title: l10n.freePlanGlobalTitle,
+                              selected: settings.isGlobalAntiSanction,
+                              pingMs: relaysUi.pingsMs['global_reality'],
+                              isFa: isFa,
+                              onTap: () {
+                                unawaited(
+                                  ref
+                                      .read(vpnControllerProvider.notifier)
+                                      .switchFreeRouteMode(
+                                        AzadiRouteMode.globalReality,
+                                      ),
+                                );
+                                setState(() => _drawerExpanded = false);
+                              },
+                            ),
+                            for (final r in emergencyRelays)
                               _TrayQuickRelayOption(
                                 title: isFa ? r.titleFa : r.titleEn,
                                 selected: settings.preferredRelayId == r.id,

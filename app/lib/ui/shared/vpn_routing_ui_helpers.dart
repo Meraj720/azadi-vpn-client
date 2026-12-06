@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../core/l10n/app_localizations.dart';
-import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_routing_options.dart';
@@ -39,86 +38,325 @@ String scanModeDisplayLabel(AetherScanMode mode, bool isFa) {
   };
 }
 
-/// Clean 2-mode **Free Plan** selector (`Turbo (Anti-Filter)` vs
-/// `Global (Anti-Sanction & AI)`) shared across Desktop & Mobile `Servers` views.
+/// 4 filter tabs on Stitch v2 Servers screen (`Free` selected by default).
+enum AzadiServersFilterTab {
+  all,
+  favorites,
+  free,
+  pro,
+}
+
+/// Stitch v2 Search input field shared across Desktop & Mobile Servers screens.
+class AzadiServersSearchField extends StatelessWidget {
+  const AzadiServersSearchField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+    this.width,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return SizedBox(
+      width: width,
+      height: 40,
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        style: TextStyle(
+          fontSize: 13,
+          color: palette.textMain,
+        ),
+        decoration: InputDecoration(
+          hintText: hintText,
+          hintStyle: TextStyle(
+            fontSize: 13,
+            color: palette.textMuted,
+          ),
+          filled: true,
+          fillColor: palette.cardSurface,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            child: AzadiIcon(
+              AzadiIconId.search,
+              size: 16,
+              color: palette.textSub,
+            ),
+          ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 38,
+            minHeight: 38,
+          ),
+          suffixIcon: controller.text.isEmpty
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: AzadiHoverRegion(
+                    onTap: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    builder: (context, hovered) => Center(
+                      child: AzadiIcon(
+                        AzadiIconId.close,
+                        size: 14,
+                        color: hovered ? palette.textMain : palette.textSub,
+                      ),
+                    ),
+                  ),
+                ),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: 32,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: palette.borderSubtle),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: palette.accent, width: 1.4),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stitch v2 4-tab filter bar (`All`, `Favorites`, `Free`, `Pro`).
+class AzadiServersFilterTabBar extends StatelessWidget {
+  const AzadiServersFilterTabBar({
+    super.key,
+    required this.selectedTab,
+    required this.onSelected,
+    this.expanded = false,
+  });
+
+  final AzadiServersFilterTab selectedTab;
+  final ValueChanged<AzadiServersFilterTab> onSelected;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AzadiSegmentedControl<AzadiServersFilterTab>(
+      height: 40,
+      expanded: expanded,
+      filledActive: true,
+      selectedValue: selectedTab,
+      onSelected: onSelected,
+      options: [
+        (value: AzadiServersFilterTab.all, label: l10n.serversTabAll),
+        (
+          value: AzadiServersFilterTab.favorites,
+          label: l10n.serversTabFavorites,
+        ),
+        (value: AzadiServersFilterTab.free, label: l10n.serversTabFree),
+        (value: AzadiServersFilterTab.pro, label: l10n.serversTabPro),
+      ],
+    );
+  }
+}
+
+/// Stitch v2 3-mode **Free Plan** selector (`Smart Connect` -> `Turbo` -> `Global`)
+/// with live measured ping capsules (`-- ms` before probe) and automatic reconnect.
 class AzadiFreePlanCardsSection extends ConsumerWidget {
   const AzadiFreePlanCardsSection({
     super.key,
     this.compact = false,
+    this.searchQuery = '',
+    this.onUpgradeToPro,
+    this.showSectionHeader = false,
+    this.showEmptySearchCard = true,
   });
 
   final bool compact;
+  final String searchQuery;
+  final VoidCallback? onUpgradeToPro;
+  final bool showSectionHeader;
+  final bool showEmptySearchCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final palette = context.azadiColors;
+    final isFa = Localizations.localeOf(context).languageCode == 'fa';
     final settings = ref.watch(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
+    final vpnCtrl = ref.read(vpnControllerProvider.notifier);
+    final relaysUi = ref.watch(stage1RelaysProvider);
 
     final isEmergency = settings.preferredRelayId.startsWith('emergency:');
+    final isSmart = !isEmergency && settings.isSmartConnect;
+    final isTurbo = !isEmergency && settings.isTurboMode;
     final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
-    final isTurbo = !isEmergency && !isGlobal;
+
+    final turboPing =
+        relaysUi.pingsMs['aether_masque'] ?? relaysUi.pingsMs['aether_wg'];
+    final globalPing = relaysUi.pingsMs['global_reality'];
+    final smartPing = bestSmartConnectPingMs(relaysUi.pingsMs);
+
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+    bool matchesMode(String title, String badge, String subtitle) {
+      if (normalizedQuery.isEmpty) return true;
+      return title.toLowerCase().contains(normalizedQuery) ||
+          badge.toLowerCase().contains(normalizedQuery) ||
+          subtitle.toLowerCase().contains(normalizedQuery);
+    }
+
+    final showSmart = matchesMode(
+      l10n.freePlanSmartTitle,
+      l10n.freePlanSmartBadge,
+      l10n.freePlanSmartSubtitle,
+    );
+    final showTurbo = matchesMode(
+      l10n.freePlanTurboTitle,
+      l10n.freePlanTurboBadge,
+      l10n.freePlanTurboSubtitle,
+    );
+    final showGlobal = matchesMode(
+      l10n.freePlanGlobalTitle,
+      l10n.freePlanGlobalBadge,
+      l10n.freePlanGlobalSubtitle,
+    );
+
+    if (!showSmart && !showTurbo && !showGlobal) {
+      if (!showEmptySearchCard) {
+        return const SizedBox.shrink();
+      }
+      return AzadiSurfaceCard(
+        padding: EdgeInsets.all(compact ? 20 : 24),
+        child: Center(
+          child: Text(
+            l10n.serversEmptyFreeSearch,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: palette.textSub,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildSmartCard() => _FreePlanOptionCard(
+          compact: compact,
+          selected: isSmart,
+          primaryBadge: true,
+          title: l10n.freePlanSmartTitle,
+          badgeLabel: l10n.freePlanSmartBadge,
+          subtitle: l10n.freePlanSmartSubtitle,
+          pingMs: smartPing,
+          isFa: isFa,
+          iconBuilder: (color) => AzadiIcon(
+            AzadiIconId.smartConnect,
+            size: compact ? 18 : 20,
+            color: color,
+          ),
+          onTap: () => vpnCtrl.switchFreeRouteMode(AzadiRouteMode.smartConnect),
+        );
+
+    Widget buildTurboCard() => _FreePlanOptionCard(
+          compact: compact,
+          selected: isTurbo,
+          primaryBadge: false,
+          title: l10n.freePlanTurboTitle,
+          badgeLabel: l10n.freePlanTurboBadge,
+          subtitle: l10n.freePlanTurboSubtitle,
+          pingMs: turboPing,
+          isFa: isFa,
+          iconBuilder: (color) => AzadiTurboGaugeIcon(
+            size: compact ? 18 : 20,
+            color: color,
+          ),
+          onTap: () => vpnCtrl.switchFreeRouteMode(AzadiRouteMode.autoDirect),
+        );
+
+    Widget buildGlobalCard() => _FreePlanOptionCard(
+          compact: compact,
+          selected: isGlobal,
+          primaryBadge: false,
+          title: l10n.freePlanGlobalTitle,
+          badgeLabel: l10n.freePlanGlobalBadge,
+          subtitle: l10n.freePlanGlobalSubtitle,
+          pingMs: globalPing,
+          isFa: isFa,
+          iconBuilder: (color) => AzadiIcon(
+            AzadiIconId.serversGlobe,
+            size: compact ? 18 : 20,
+            color: color,
+          ),
+          onTap: () =>
+              vpnCtrl.switchFreeRouteMode(AzadiRouteMode.globalReality),
+        );
+
+    final gap = compact ? 10.0 : 12.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10, left: 2, right: 2),
-          child: Row(
-            children: [
-              const AzadiIcon(
-                AzadiIconId.shieldProtected,
-                size: 17,
-                state: AzadiIconState.active,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                l10n.freePlanSectionTitle,
-                style: TextStyle(
-                  fontSize: compact ? 14 : 15,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textMain,
+        if (showSectionHeader)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 2, right: 2),
+            child: Row(
+              children: [
+                const AzadiIcon(
+                  AzadiIconId.shieldProtected,
+                  size: 17,
+                  state: AzadiIconState.active,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  l10n.freePlanSectionTitle,
+                  style: TextStyle(
+                    fontSize: compact ? 14 : 15,
+                    fontWeight: FontWeight.w800,
+                    color: palette.textMain,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        _FreePlanOptionCard(
-          compact: compact,
-          selected: isTurbo,
-          iconId: AzadiIconId.smartConnect,
-          title: l10n.freePlanTurboTitle,
-          badgeLabel: l10n.freePlanTurboBadge,
-          badgeTint: AzadiColors.statusConnected,
-          subtitle: l10n.freePlanTurboSubtitle,
-          onTap: () {
-            notifier.selectFreeTurboPlan();
-            unawaited(
-              ref.read(stage1RelaysProvider.notifier).runPingTests(
-                    remoteConfig: ref.read(remoteConfigProvider).config,
-                  ),
-            );
-          },
-        ),
-        SizedBox(height: compact ? 10 : 12),
-        _FreePlanOptionCard(
-          compact: compact,
-          selected: isGlobal,
-          iconId: AzadiIconId.serversGlobe,
-          title: l10n.freePlanGlobalTitle,
-          badgeLabel: l10n.freePlanGlobalBadge,
-          badgeTint: palette.accent,
-          subtitle: l10n.freePlanGlobalSubtitle,
-          onTap: () {
-            notifier.selectFreeGlobalPlan();
-            unawaited(
-              ref.read(stage1RelaysProvider.notifier).runPingTests(
-                    remoteConfig: ref.read(remoteConfigProvider).config,
-                  ),
-            );
-          },
-        ),
+        if (showSmart) buildSmartCard(),
+        if (showSmart && (showTurbo || showGlobal)) SizedBox(height: gap),
+        if (compact) ...[
+          if (showTurbo) buildTurboCard(),
+          if (showTurbo && showGlobal) SizedBox(height: gap),
+          if (showGlobal) buildGlobalCard(),
+        ] else if (showTurbo && showGlobal)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: buildTurboCard()),
+                SizedBox(width: gap),
+                Expanded(child: buildGlobalCard()),
+              ],
+            ),
+          )
+        else ...[
+          if (showTurbo) buildTurboCard(),
+          if (showGlobal) buildGlobalCard(),
+        ],
+        if (onUpgradeToPro != null) ...[
+          SizedBox(height: gap),
+          _ProFeaturesTeaserCard(
+            compact: compact,
+            onTap: onUpgradeToPro!,
+          ),
+        ],
       ],
     );
   }
@@ -128,133 +366,426 @@ class _FreePlanOptionCard extends StatelessWidget {
   const _FreePlanOptionCard({
     required this.compact,
     required this.selected,
-    required this.iconId,
+    required this.primaryBadge,
     required this.title,
     required this.badgeLabel,
-    required this.badgeTint,
     required this.subtitle,
+    required this.pingMs,
+    required this.isFa,
+    required this.iconBuilder,
     required this.onTap,
   });
 
   final bool compact;
   final bool selected;
-  final AzadiIconId iconId;
+  final bool primaryBadge;
   final String title;
   final String badgeLabel;
-  final Color badgeTint;
   final String subtitle;
+  final int? pingMs;
+  final bool isFa;
+  final Widget Function(Color color) iconBuilder;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
+    final badgeBg = primaryBadge
+        ? palette.activeTint
+        : palette.cardHover.withValues(alpha: palette.isDark ? 0.55 : 0.70);
+    final badgeBorder = primaryBadge
+        ? palette.activeBorder
+        : palette.borderSubtle;
+    final badgeFg = primaryBadge ? palette.accent : palette.textSub;
+
+    final iconBox = Container(
+      width: compact ? 36 : 44,
+      height: compact ? 36 : 44,
+      decoration: BoxDecoration(
+        color: palette.cardHover.withValues(alpha: palette.isDark ? 0.65 : 0.8),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: selected ? palette.activeBorder : palette.borderSubtle,
+        ),
+      ),
+      child: Center(
+        child: iconBuilder(selected ? palette.accent : palette.textSub),
+      ),
+    );
+
+    final badgePill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: badgeBg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: badgeBorder),
+      ),
+      child: Text(
+        badgeLabel,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: badgeFg,
+        ),
+      ),
+    );
+
+    final radioCircle = Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? palette.ctaBackground : palette.canvas,
+        border: Border.all(
+          color: selected ? palette.ctaBackground : palette.borderStrong,
+          width: 1.5,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: AzadiIcon(
+                AzadiIconId.check,
+                size: 12,
+                color: palette.onCta,
+              ),
+            )
+          : null,
+    );
+
+    final pingPill = AzadiLatencyCapsule(pingMs: pingMs, isFa: isFa);
+
+    if (compact) {
+      return AzadiSurfaceCard(
+        highlighted: selected,
+        backgroundColor: selected ? palette.activeTint : palette.cardSurface,
+        padding: const EdgeInsets.all(14),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                iconBox,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: palette.textMain,
+                        ),
+                      ),
+                      badgePill,
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                pingPill,
+                const SizedBox(width: 8),
+                radioCircle,
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.48,
+                color: palette.textSub,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return AzadiSurfaceCard(
       highlighted: selected,
       backgroundColor: selected ? palette.activeTint : palette.cardSurface,
-      padding: EdgeInsets.all(compact ? 14 : 16),
+      padding: const EdgeInsets.all(18),
       onTap: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: compact ? 40 : 44,
-            height: compact ? 40 : 44,
-            decoration: BoxDecoration(
-              color: selected
-                  ? badgeTint.withValues(alpha: 0.16)
-                  : palette.canvas,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected ? palette.activeBorder : palette.borderSubtle,
-              ),
-            ),
-            child: Center(
-              child: AzadiIcon(
-                iconId,
-                size: compact ? 20 : 22,
-                color: selected ? palette.accent : palette.iconDefault,
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: iconBox,
           ),
-          SizedBox(width: compact ? 12 : 14),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: compact ? 14.5 : 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: selected ? palette.accent : palette.textMain,
-                        ),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: palette.textMain,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeTint.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: badgeTint.withValues(alpha: 0.40),
-                        ),
-                      ),
-                      child: Text(
-                        badgeLabel,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: badgeTint,
-                        ),
-                      ),
-                    ),
+                    badgePill,
                   ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 6),
                 Text(
                   subtitle,
                   style: TextStyle(
-                    fontSize: compact ? 12 : 12.5,
-                    height: 1.45,
+                    fontSize: 12.5,
+                    height: 1.5,
                     color: palette.textSub,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? palette.ctaBackground : Colors.transparent,
-                border: Border.all(
-                  color: selected ? palette.ctaBackground : palette.borderStrong,
-                  width: 1.6,
-                ),
+          const SizedBox(width: 12),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              pingPill,
+              const SizedBox(width: 10),
+              radioCircle,
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProFeaturesTeaserCard extends StatelessWidget {
+  const _ProFeaturesTeaserCard({
+    required this.compact,
+    required this.onTap,
+  });
+
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = context.azadiColors;
+
+    final crownBox = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: palette.activeTint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.activeBorder),
+      ),
+      child: Center(
+        child: AzadiIcon(
+          AzadiIconId.proCrown,
+          size: 18,
+          color: palette.accent,
+        ),
+      ),
+    );
+
+    final ctaButton = AzadiHoverRegion(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: hovered
+              ? palette.ctaBackground.withValues(alpha: 0.90)
+              : palette.ctaBackground,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              l10n.proTeaserButton,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: palette.onCta,
               ),
-              child: selected
-                  ? Center(
-                      child: AzadiIcon(
-                        AzadiIconId.check,
-                        size: 13,
-                        color: palette.onCta,
-                      ),
-                    )
-                  : null,
             ),
+            const SizedBox(width: 6),
+            AzadiIcon(
+              AzadiIconId.chevronForward,
+              size: 14,
+              color: palette.onCta,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return AzadiSurfaceCard(
+      backgroundColor: palette.cardSurface.withValues(
+        alpha: palette.isDark ? 0.65 : 0.95,
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 14 : 18,
+        vertical: 14,
+      ),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    crownBox,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.proTeaserTitle,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.textMain,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.proTeaserSubtitle,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSub,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ctaButton,
+              ],
+            )
+          : Row(
+              children: [
+                crownBox,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.proTeaserTitle,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: palette.textMain,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.proTeaserSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSub,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ctaButton,
+              ],
+            ),
+    );
+  }
+}
+
+/// Stage 1 clean Empty State shown under the `Favorites` filter tab before Pro
+/// per-country nodes unlock in Stage 2.
+class AzadiServersFavoritesEmptyCard extends StatelessWidget {
+  const AzadiServersFavoritesEmptyCard({
+    super.key,
+    required this.onViewFreeModes,
+    this.compact = false,
+  });
+
+  final VoidCallback onViewFreeModes;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = context.azadiColors;
+    return AzadiSurfaceCard(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 18 : 28,
+        vertical: compact ? 26 : 34,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: palette.cardHover.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.borderSubtle),
+            ),
+            child: Center(
+              child: AzadiIcon(
+                AzadiIconId.starFavorite,
+                size: 22,
+                color: palette.accent,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            l10n.serversFavoritesEmptyTitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: palette.textMain,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Text(
+              l10n.serversFavoritesEmptySubtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.5,
+                color: palette.textSub,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: onViewFreeModes,
+            icon: AzadiIcon(
+              AzadiIconId.smartConnect,
+              size: 15,
+              color: palette.accent,
+            ),
+            label: Text(l10n.serversViewFreeModesButton),
           ),
         ],
       ),
@@ -268,9 +799,13 @@ class AzadiProLocationsCard extends StatefulWidget {
   const AzadiProLocationsCard({
     super.key,
     this.compact = false,
+    this.searchQuery = '',
+    this.showEmptySearchCard = true,
   });
 
   final bool compact;
+  final String searchQuery;
+  final bool showEmptySearchCard;
 
   @override
   State<AzadiProLocationsCard> createState() => _AzadiProLocationsCardState();
@@ -303,6 +838,35 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
     final l10n = AppLocalizations.of(context);
     final palette = context.azadiColors;
     final isFa = Localizations.localeOf(context).languageCode == 'fa';
+
+    final q = widget.searchQuery.trim().toLowerCase();
+    final filteredLocations = q.isEmpty
+        ? AzadiCountries.proLocations
+        : AzadiCountries.proLocations
+            .where((c) =>
+                c.nameEn.toLowerCase().contains(q) ||
+                c.nameFa.toLowerCase().contains(q) ||
+                c.code.toLowerCase().contains(q))
+            .toList(growable: false);
+
+    if (filteredLocations.isEmpty) {
+      if (!widget.showEmptySearchCard) {
+        return const SizedBox.shrink();
+      }
+      return AzadiSurfaceCard(
+        padding: EdgeInsets.all(widget.compact ? 20 : 24),
+        child: Center(
+          child: Text(
+            l10n.serversEmptyAllSearch,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: palette.textSub,
+            ),
+          ),
+        ),
+      );
+    }
 
     return AzadiSurfaceCard(
       padding: EdgeInsets.all(widget.compact ? 14 : 18),
@@ -401,7 +965,7 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
                 spacing: spacing,
                 runSpacing: spacing,
                 children: [
-                  for (final c in AzadiCountries.proLocations)
+                  for (final c in filteredLocations)
                     SizedBox(
                       width: tileWidth,
                       child: _ProLocationTile(
@@ -459,7 +1023,8 @@ class _ProLocationTile extends StatelessWidget {
           children: [
             CountryFlagIcon(
               countryCode: countryCode,
-              size: 20,
+              size: 28,
+              borderRadius: 7,
               iconColor: palette.iconDefault,
             ),
             const SizedBox(width: 8),
@@ -825,7 +1390,7 @@ class _AzadiAntiCensorshipSettingsCardState
     final notifier = ref.read(settingsProvider.notifier);
     final vpn = ref.watch(vpnControllerProvider);
     final canRescanGateway = vpn.isConnected &&
-        settings.routeMode == AzadiRouteMode.autoDirect &&
+        settings.routeMode != AzadiRouteMode.globalReality &&
         !settings.preferredRelayId.startsWith('emergency:');
 
     final summaryBadge =

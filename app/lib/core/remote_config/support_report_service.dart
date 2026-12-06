@@ -72,7 +72,11 @@ class SupportReportService {
     if (settings.preferredRelayId.startsWith('emergency:')) {
       return 'emergency';
     }
-    return settings.isGlobalAntiSanction ? 'global' : 'turbo';
+    return switch (settings.routeMode) {
+      AzadiRouteMode.smartConnect => 'smart',
+      AzadiRouteMode.autoDirect => 'turbo',
+      AzadiRouteMode.globalReality => 'global',
+    };
   }
 
   static String? validateMessage(String rawMessage, {required bool isFa}) {

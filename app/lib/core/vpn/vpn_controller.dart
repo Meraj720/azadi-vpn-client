@@ -15,6 +15,7 @@ import '../remote_config/update_service.dart';
 import '../telemetry/in_memory_log_store.dart';
 import '../telemetry/live_traffic_monitor.dart';
 import 'core_orchestrator.dart';
+import 'stage1_relays.dart';
 import 'vpn_state.dart';
 
 class VpnConnectResult {
@@ -292,9 +293,59 @@ class VpnController extends Notifier<VpnSessionState> {
     await reconnectForWindowsModeChange(mode);
   }
 
+  /// Persists a Stage 1 Free Plan mode (`Smart Connect` / `Turbo` / `Global`)
+  /// and automatically reconnects if the tunnel is currently connected or connecting.
+  Future<void> switchFreeRouteMode(AzadiRouteMode mode) async {
+    final current = ref.read(settingsProvider);
+    final changed =
+        current.preferredRelayId != 'auto' || current.routeMode != mode;
+    if (!changed) return;
+
+    await ref.read(settingsProvider.notifier).selectFreePlanMode(mode);
+    unawaited(
+      ref.read(stage1RelaysProvider.notifier).runPingTests(
+            remoteConfig: ref.read(remoteConfigProvider).config,
+          ),
+    );
+
+    final modeLabel = switch (mode) {
+      AzadiRouteMode.smartConnect => 'Smart Connect',
+      AzadiRouteMode.autoDirect => 'Turbo',
+      AzadiRouteMode.globalReality => 'Global',
+    };
+    final keepKillSwitch =
+        current.windowsConnectionMode == WindowsConnectionMode.tun &&
+            current.killSwitchEnabled;
+    await _reconnectAfterSettingChange(
+      connectingStage: 'Switching to $modeLabel...',
+      logCategory: 'route',
+      logMessage: 'Switching Free Plan mode to $modeLabel — reconnecting...',
+      keepKillSwitch: keepKillSwitch,
+    );
+  }
+
   /// Cuts the active/connecting tunnel and reconnects on the updated [mode],
   /// logging clearly without starting a connection when currently idle or error.
   Future<void> reconnectForWindowsModeChange(WindowsConnectionMode mode) async {
+    final modeLabel = switch (mode) {
+      WindowsConnectionMode.tun => 'TUN',
+      WindowsConnectionMode.systemProxy => 'System Proxy',
+      WindowsConnectionMode.localProxy => 'Local Proxy',
+    };
+    await _reconnectAfterSettingChange(
+      connectingStage: 'Switching to $modeLabel...',
+      logCategory: 'tunnel',
+      logMessage: 'Switching Windows mode to $modeLabel — reconnecting...',
+      keepKillSwitch: false,
+    );
+  }
+
+  Future<void> _reconnectAfterSettingChange({
+    required String connectingStage,
+    required String logCategory,
+    required String logMessage,
+    required bool keepKillSwitch,
+  }) async {
     if (_disposed) return;
     final wasConnected = state.isConnected;
     final wasConnecting = state.isConnecting;
@@ -302,16 +353,7 @@ class VpnController extends Notifier<VpnSessionState> {
       return;
     }
 
-    final modeLabel = switch (mode) {
-      WindowsConnectionMode.tun => 'TUN',
-      WindowsConnectionMode.systemProxy => 'System Proxy',
-      WindowsConnectionMode.localProxy => 'Local Proxy',
-    };
-    _addLog(
-      AzadiLogLevel.info,
-      'tunnel',
-      'Switching Windows mode to $modeLabel — reconnecting...',
-    );
+    _addLog(AzadiLogLevel.info, logCategory, logMessage);
 
     final adapter = ref.read(vpnEngineAdapterProvider);
     if (!adapter.isConfigured && !kDebugMode) {
@@ -327,17 +369,19 @@ class VpnController extends Notifier<VpnSessionState> {
     _transitionTo(
       VpnConnectionStatus.connecting,
       activeTransport: state.activeTransport ?? 'Aether MASQUE',
-      connectingStage: 'Switching to $modeLabel...',
+      connectingStage: connectingStage,
       isReconnecting: true,
     );
     try {
       if (wasConnecting) {
         await adapter.cancelConnect();
+      } else if (keepKillSwitch && adapter is KillSwitchCapableAdapter) {
+        await (adapter as KillSwitchCapableAdapter).disconnectForReconnect();
       } else {
         await adapter.disconnect();
       }
     } on Object {
-      // Proceed cleanly to establish tunnel under the newly saved mode.
+      // Proceed cleanly to establish tunnel under the newly saved setting.
     }
     await Future<void>.delayed(const Duration(milliseconds: 150));
     if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {

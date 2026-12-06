@@ -1037,7 +1037,7 @@ void main() {
         },
       );
       expect(body['category'], 'smart_route');
-      expect(body['active_plan'], 'turbo');
+      expect(body['active_plan'], 'smart');
       expect(body['contact'], '@meraj_support');
 
       final sentLogs = body['scrubbed_logs']! as String;

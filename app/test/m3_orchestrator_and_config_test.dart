@@ -8,6 +8,7 @@ import 'package:azadi_vpn/core/audio/audio_service.dart';
 import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
@@ -302,6 +303,102 @@ void main() {
         ),
       );
       expect(attempts, [VpnCoreEngine.aetherMasque]);
+    });
+
+    test(
+        'Smart Connect tries Turbo first and auto-falls back to Global VLESS+Reality when available',
+        () async {
+      final configWithGlobal = RemoteConfigPayload.tryParse(<String, Object?>{
+        'schema_version': 1,
+        'vpn_routing': <String, Object?>{
+          'clean_warp_endpoints': <String>['162.159.193.1:443'],
+          'global_nodes': <Map<String, Object?>>[
+            <String, Object?>{
+              'id': 'vps-de-1',
+              'country': 'DE',
+              'server': '203.0.113.50',
+              'server_port': 443,
+              'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+              'flow': 'xtls-rprx-vision',
+              'sni': 'www.microsoft.com',
+              'public_key': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+              'short_id': 'a1b2',
+            },
+          ],
+        },
+      })!;
+
+      final smartRouting = EffectiveRemoteRouting.resolve(
+        settings: const AppSettings(routeMode: AzadiRouteMode.smartConnect),
+        remoteConfig: configWithGlobal,
+      );
+      final smartPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+        settings: const AppSettings(routeMode: AzadiRouteMode.smartConnect),
+        remoteConfig: configWithGlobal,
+        routing: smartRouting,
+      );
+      expect(smartPlan.priorityKeys, <String>['aether_masque', 'global_reality']);
+      expect(smartPlan.globalNodes.length, 1);
+
+      final orchestrator = CoreOrchestrator();
+      final attempts = <VpnCoreEngine>[];
+      final outcome = await orchestrator.connectWithFallback(
+        androidSdkInt: 35,
+        smartRouteEnabled: true,
+        geoipIrRulePath: '/rules/geoip-ir.srs',
+        geositeIrRulePath: '/rules/geosite-ir.srs',
+        emergencyNodes: const [],
+        globalNodes: smartPlan.globalNodes,
+        customPriorityKeys: smartPlan.priorityKeys,
+        onAttemptingEngine: attempts.add,
+        startTransport: ({
+          required engine,
+          required singboxConfigJson,
+          required hevSocks5Yaml,
+          required socksPort,
+          required mtu,
+          required connectTimeoutMs,
+        }) async {
+          if (engine == VpnCoreEngine.aetherMasque) {
+            throw StateError('Turbo MASQUE timeout');
+          }
+          return CoreAttemptOutcome(
+            engine: engine,
+            transportLabel: 'Global (VLESS + Reality)',
+            latencyMs: 88,
+          );
+        },
+      );
+      expect(attempts, <VpnCoreEngine>[
+        VpnCoreEngine.aetherMasque,
+        VpnCoreEngine.globalReality,
+      ]);
+      expect(outcome.engine, VpnCoreEngine.globalReality);
+
+      // Turbo-only never touches global_reality.
+      final turboPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+        settings: const AppSettings(routeMode: AzadiRouteMode.autoDirect),
+        remoteConfig: configWithGlobal,
+        routing: smartRouting,
+      );
+      expect(turboPlan.priorityKeys, <String>['aether_masque']);
+      expect(turboPlan.globalNodes, isEmpty);
+
+      // Global-only aborts cleanly with globalNodeUnavailable when unconfigured.
+      await expectLater(
+        EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+          settings: const AppSettings(routeMode: AzadiRouteMode.globalReality),
+          remoteConfig: RemoteConfigPayload.defaults(),
+          routing: smartRouting,
+        ),
+        throwsA(
+          isA<VpnOrchestrationAbortException>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            VpnErrorCode.globalNodeUnavailable,
+          ),
+        ),
+      );
     });
   });
 

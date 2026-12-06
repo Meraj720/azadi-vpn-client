@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 # **\[Unreleased\]**
 
+## **Added & Updated**
+
+* **Stitch v2 `Servers` UI & `Smart Connect` (`Turbo -> Global` Fallback) (`vpn_routing_options.dart`, `app_settings.dart`, `settings_provider.dart`, `core_orchestrator.dart`, `vpn_controller.dart`, `windows_vpn_engine_adapter.dart`, `android_vpn_engine_adapter.dart`, `desktop_servers_screen.dart`, `mobile_servers_screen.dart`, `vpn_routing_ui_helpers.dart`, `desktop_home_screen.dart`, `mobile_home_screen.dart`, `desktop_tray_popover.dart`, `azadi_ui_primitives.dart`, `azadi_formatters.dart`, `app_en.arb`, `app_fa.arb`):**
+  * **3-Mode Free Plan Routing & Auto-Reconnect:** Added `AzadiRouteMode.smartConnect` as the default routing mode (`Smart Connect` -> `Turbo` `Aether MASQUE` -> `Global` `VLESS + Reality` automatic fallback when signed/local `global_nodes` exist), kept `autoDirect` (`Turbo` only) and `globalReality` (`Global` only with `globalNodeUnavailable` feedback), consolidated adapter routing resolution into `EffectiveRemoteRouting.resolveAdapterRoutingPlan`, and added `VpnController.switchFreeRouteMode` to automatically disconnect and reconnect cleanly when switching modes while `Connected` or `Connecting`.
+  * **Stitch v2 `Servers` Screen & Home Sync:** Implemented the 4-tab filter bar (`All`, `Favorites`, `Free` default, `Pro`), search box, and live `Test Ping` button across Desktop & Mobile; built exact Stitch cards for `Smart Connect` (`Recommended`), `Turbo` (`Max Speed`), and `Global` (`Global Exit`) with real `-- ms` / TCP-measured RTT capsules (`<=400 / <=800 / >800 ms`) and `Unlock Pro Features` teaser (`Upgrade to Pro`), plus Stage 1 `Favorites` empty state, `1:1` flag `Pro Locations (Coming Soon)` cards (zero fake free country nodes), and synchronized Home / Tray Popover mode titles and quick switcher.
+
 ## **Polished & Enhanced**
 
 * **Desktop Home 5-Point Polish & Real Windows TUN WFP Kill Switch (`desktop_home_screen.dart`, `mobile_home_screen.dart`, `desktop_tray_popover.dart`, `azadi_ui_primitives.dart`, `azadi_formatters.dart`, `country_flag_icon.dart`, `app_settings.dart`, `settings_repository.dart`, `settings_provider.dart`, `vpn_controller.dart`, `windows_vpn_engine_adapter.dart`, `windows_service_pipe_client.dart`, `core_runner.h/.cpp`, `windows/service/CMakeLists.txt`, `app_en.arb`, `app_fa.arb`):**

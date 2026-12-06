@@ -100,30 +100,20 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
     final relaysUi = ref.watch(stage1RelaysProvider);
     final relaysNotifier = ref.read(stage1RelaysProvider.notifier);
     final relayGroups = relaysNotifier.buildGroups(remoteConfig: remoteConfig);
-    final isEmergency = settings.preferredRelayId.startsWith('emergency:');
-    final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
-    final activeRelay = resolveActiveRelayDisplay(
+    final homeRelay = resolveHomeRelayPresentation(
       preferredRelayId: settings.preferredRelayId,
+      routeMode: settings.routeMode,
       groups: relayGroups,
       pingsMs: relaysUi.pingsMs,
       isFa: isFa,
-      isGlobalMode: isGlobal,
+      l10n: l10n,
       liveLatencyMs: vpn.latencyMs,
       vpnStatus: vpn.status,
       activeTransport: vpn.activeTransport,
     );
-    final homeRelayTitle = isEmergency
-        ? activeRelay.title
-        : (isGlobal ? l10n.homePlanGlobalTitle : l10n.homePlanTurboTitle);
-    final homeRelaySubtitle = (vpn.isConnected || vpn.isConnecting)
-        ? activeRelay.subtitle
-        : (isGlobal
-            ? (isFa
-                ? 'sing-box • VLESS + XTLS-Vision + Reality'
-                : 'sing-box • VLESS + XTLS-Vision + Reality')
-            : (isFa
-                ? 'Aether MASQUE • نهایت سرعت مستقیم'
-                : 'Aether MASQUE (Direct) • Max Speed'));
+    final activeRelay = homeRelay;
+    final homeRelayTitle = homeRelay.title;
+    final homeRelaySubtitle = homeRelay.subtitle;
 
     final announcements = ref
         .watch(activeAnnouncementsProvider)
@@ -605,7 +595,7 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                       telemetry.exitCountryCode!,
                                     ))
                                 ? telemetry.exitCountryCode!
-                                : (isGlobal ? 'auto' : activeRelay.countryCode),
+                                : activeRelay.countryCode,
                             pingMs: activeRelay.pingMs,
                             isFa: isFa,
                             onTap: widget.onOpenServers,

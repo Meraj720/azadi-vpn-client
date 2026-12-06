@@ -607,30 +607,107 @@ class AppLocalizationsFa extends AppLocalizations {
   String get freePlanSectionTitle => 'پلن رایگان';
 
   @override
-  String get freePlanTurboTitle => 'توربو (ضد‌فیلتر)';
+  String get freePlanSmartTitle => 'اتصال هوشمند';
 
   @override
-  String get homePlanTurboTitle => 'توربو — ضد‌فیلتر';
+  String get homePlanSmartTitle => 'اتصال هوشمند';
 
   @override
-  String get freePlanTurboBadge => 'سریع‌ترین';
+  String get freePlanSmartBadge => 'پیشنهادی';
+
+  @override
+  String get freePlanSmartSubtitle =>
+      'انتخاب خودکار بهترین مسیر بر اساس وضعیت فعلی شبکه بین Turbo و Global.';
+
+  @override
+  String get freePlanTurboTitle => 'Turbo';
+
+  @override
+  String get homePlanTurboTitle => 'Turbo';
+
+  @override
+  String get freePlanTurboBadge => 'حداکثر سرعت';
 
   @override
   String get freePlanTurboSubtitle =>
-      'حداکثر سرعت برای یوتیوب، اینستاگرام و تلگرام — بدون تغییر کشور (سایت‌های تحریمی شامل نمی‌شود).';
+      'عبور با حداکثر سرعت — باز کردن سایت‌های مسدودشده و استریم بدون تغییر موقعیت مکانی.';
 
   @override
-  String get freePlanGlobalTitle => 'جهانی (ضدتحریم و AI)';
+  String get freePlanGlobalTitle => 'Global';
 
   @override
-  String get homePlanGlobalTitle => 'جهانی — ضدتحریم و AI';
+  String get homePlanGlobalTitle => 'Global';
 
   @override
-  String get freePlanGlobalBadge => 'ضدتحریم';
+  String get freePlanGlobalBadge => 'خروج جهانی';
 
   @override
   String get freePlanGlobalSubtitle =>
-      'عبور هم‌زمان از فیلترینگ و تحریم (مناسب Gemini، AI Studio و سایت‌های تحریمی) — اتصال خودکار به کشور غیرایرانی.';
+      'عبور تمام ترافیک از سرور بین‌المللی برای دور زدن محدودیت‌های منطقه‌ای، با سرعت پایین‌تر.';
+
+  @override
+  String get serversHeaderTitle => 'سرورها';
+
+  @override
+  String get serversTabAll => 'همه';
+
+  @override
+  String get serversTabFavorites => 'علاقه‌مندی';
+
+  @override
+  String get serversTabFree => 'رایگان';
+
+  @override
+  String get serversTabPro => 'پرو';
+
+  @override
+  String get serversSearchHint => 'جست‌وجوی کشور یا شهر...';
+
+  @override
+  String get serversTestPingButton => 'تست پینگ';
+
+  @override
+  String get serversTestingPingButton => 'در حال سنجش...';
+
+  @override
+  String get serversFreeSummary =>
+      '۳ حالت رایگان • اتصال هوشمند، Turbo و Global';
+
+  @override
+  String serversProSummary(int count) {
+    return '$count کشور پرو • به‌زودی در فاز ۲';
+  }
+
+  @override
+  String serversAllSummary(int count) {
+    return '۳ حالت رایگان • $count کشور پرو (به‌زودی)';
+  }
+
+  @override
+  String get proTeaserTitle => 'باز کردن امکانات پرو';
+
+  @override
+  String get proTeaserSubtitle =>
+      'انتخاب دستی کشور، آی‌پی اختصاصی تمیز و حداکثر سرعت.';
+
+  @override
+  String get proTeaserButton => 'ارتقا به پرو';
+
+  @override
+  String get serversEmptyFreeSearch => 'حالت رایگانی مطابق جستجو یافت نشد.';
+
+  @override
+  String get serversEmptyAllSearch => 'سروری با این مشخصات یافت نشد.';
+
+  @override
+  String get serversFavoritesEmptyTitle => 'هنوز سروری در علاقه‌مندی‌ها نیست';
+
+  @override
+  String get serversFavoritesEmptySubtitle =>
+      'ستاره‌دار کردن نودهای اختصاصی کشورها در فاز ۲ (پرو) فعال می‌شود. برای اتصال رایگان از تب رایگان استفاده کنید.';
+
+  @override
+  String get serversViewFreeModesButton => 'مشاهده حالت‌های رایگان';
 
   @override
   String get proLocationsSectionTitle => 'لوکیشن‌های Pro';
