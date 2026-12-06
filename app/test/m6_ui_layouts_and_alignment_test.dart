@@ -1569,6 +1569,20 @@ void main() {
         final smartRouteText = tester.widget<Text>(find.text('مسیریابی هوشمند'));
         expect(smartRouteText.overflow, isNot(TextOverflow.ellipsis));
 
+        // Disconnected placeholder IP (`--.--.--.--`) never truncates and sits right next to `آی‌پی`
+        final placeholderIpText = tester.widget<Text>(find.text('--.--.--.--'));
+        expect(placeholderIpText.overflow, isNot(TextOverflow.ellipsis));
+        expect(placeholderIpText.softWrap, isFalse);
+        final placeholderLabelRect = tester.getRect(find.text('آی‌پی'));
+        final placeholderIpRect = tester.getRect(find.text('--.--.--.--'));
+        final placeholderCopyRect = tester.getRect(find.byTooltip('کپی آی‌پی'));
+        expect(placeholderIpRect.right, lessThan(placeholderLabelRect.left));
+        expect(
+          placeholderLabelRect.left - placeholderIpRect.right,
+          lessThanOrEqualTo(10.0),
+        );
+        expect(placeholderCopyRect.right, lessThan(placeholderIpRect.left));
+
         // 2. Connect via AzadiConnectButton -> Connected green shield + palette.textMain + 1:1 DE flag
         await tester.tap(find.byType(AzadiConnectButton));
         await tester.pump(const Duration(milliseconds: 150));

@@ -355,37 +355,49 @@ class _DesktopTrayPopoverWindowState
                                         ),
                                       ),
                                       const SizedBox(width: 6),
-                                      Flexible(
-                                        child: Directionality(
-                                          textDirection: (vpn.isConnected &&
-                                                  telemetry.exitIp == null)
-                                              ? (isFa
-                                                  ? TextDirection.rtl
-                                                  : TextDirection.ltr)
-                                              : TextDirection.ltr,
-                                          child: Text(
-                                            AzadiFormatters.localizeDigits(
-                                              displayIp,
-                                              isFa: isFa && vpn.isConnected,
+                                      Expanded(
+                                        child: Align(
+                                          alignment: isFa
+                                              ? Alignment.centerRight
+                                              : Alignment.centerLeft,
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: isFa
+                                                ? Alignment.centerRight
+                                                : Alignment.centerLeft,
+                                            child: Directionality(
+                                              textDirection: (vpn.isConnected &&
+                                                      telemetry.exitIp == null)
+                                                  ? (isFa
+                                                      ? TextDirection.rtl
+                                                      : TextDirection.ltr)
+                                                  : TextDirection.ltr,
+                                              child: Text(
+                                                AzadiFormatters.localizeDigits(
+                                                  displayIp,
+                                                  isFa: isFa && vpn.isConnected,
+                                                ),
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                style: (vpn.isConnected &&
+                                                        telemetry.exitIp ==
+                                                            null)
+                                                    ? TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: palette.textSub,
+                                                      )
+                                                    : AzadiTypography
+                                                        .tabularMetricsStyle(
+                                                        fontSize: 12,
+                                                        color: palette.textMain,
+                                                      ),
+                                              ),
                                             ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: (vpn.isConnected &&
-                                                    telemetry.exitIp == null)
-                                                ? TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: palette.textSub,
-                                                  )
-                                                : AzadiTypography
-                                                    .tabularMetricsStyle(
-                                                    fontSize: 12,
-                                                    color: palette.textMain,
-                                                  ),
                                           ),
                                         ),
                                       ),
-                                      const Spacer(),
                                       const SizedBox(width: 6),
                                       _TrayCopyIpButton(
                                         copied: _ipCopied,
