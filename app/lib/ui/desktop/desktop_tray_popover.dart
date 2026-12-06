@@ -19,6 +19,7 @@ import '../../platform/window/window_bridge.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
+import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
@@ -188,24 +189,45 @@ class _DesktopTrayPopoverWindowState
               ),
               child: Row(
                 children: [
-                  SvgPicture.asset(
-                    AssetPaths.iconConnected,
-                    width: 26,
-                    height: 26,
-                  ),
-                  const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      BrandConstants.appName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: palette.textMain,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SvgPicture.asset(
+                              AssetPaths.iconConnected,
+                              key: const Key('tray_popover_brand_logo'),
+                              width: 26,
+                              height: 26,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Semantics(
+                                  label: BrandConstants.appName,
+                                  child: CustomPaint(
+                                    key: const Key(
+                                      'tray_popover_brand_wordmark',
+                                    ),
+                                    size: const Size(114.75, 18),
+                                    painter: AzadiWordmarkPainter(
+                                      isLight: !palette.isDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   _TrayHeaderIconBtn(
                     tooltip: l10n.navSettings,
                     icon: AzadiIconId.settings,

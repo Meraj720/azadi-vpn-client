@@ -35,6 +35,7 @@ import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_shell.dart';
 import 'package:azadi_vpn/ui/shared/azadi_dialogs.dart';
 import 'package:azadi_vpn/ui/shared/azadi_formatters.dart';
+import 'package:azadi_vpn/ui/shared/azadi_tower_painter.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
 import 'package:azadi_vpn/ui/shared/split_tunneling_dialog.dart';
@@ -1563,6 +1564,29 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 150));
 
+        // 0. Header uses theme-aware Light AzadiWordmarkPainter aligned on RTL start (right)
+        expect(find.text('Azadi VPN'), findsNothing);
+        final faWordmarkFinder =
+            find.byKey(const Key('tray_popover_brand_wordmark'));
+        final faLogoFinder = find.byKey(const Key('tray_popover_brand_logo'));
+        expect(faWordmarkFinder, findsOneWidget);
+        expect(faLogoFinder, findsOneWidget);
+        final faWordmarkPaint = tester.widget<CustomPaint>(faWordmarkFinder);
+        final faWordmarkPainter =
+            faWordmarkPaint.painter! as AzadiWordmarkPainter;
+        expect(faWordmarkPainter.isLight, isTrue);
+        final faLogoRect = tester.getRect(faLogoFinder);
+        final faWordmarkRect = tester.getRect(faWordmarkFinder);
+        final faSettingsBtnRect =
+            tester.getRect(find.byTooltip('تنظیمات'));
+        expect(faLogoRect.right, lessThan(faWordmarkRect.left));
+        expect(
+          (faLogoRect.center.dy - faWordmarkRect.center.dy).abs(),
+          lessThan(1.0),
+        );
+        expect(faSettingsBtnRect.right, lessThan(faLogoRect.left));
+        expect(faWordmarkRect.right, greaterThan(330.0));
+
         // 1. Short complete Persian Smart Connect subtitle & full Smart Route text (FittedBox, zero ellipsis)
         expect(find.text('خودکار: Turbo به Global'), findsOneWidget);
         expect(find.text('مسیریابی هوشمند'), findsOneWidget);
@@ -1697,6 +1721,27 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
 
         expect(tester.takeException(), isNull);
+        expect(find.text('Azadi VPN'), findsNothing);
+        final enWordmarkFinder =
+            find.byKey(const Key('tray_popover_brand_wordmark'));
+        final enLogoFinder = find.byKey(const Key('tray_popover_brand_logo'));
+        expect(enWordmarkFinder, findsOneWidget);
+        expect(enLogoFinder, findsOneWidget);
+        final enWordmarkPaint = tester.widget<CustomPaint>(enWordmarkFinder);
+        final enWordmarkPainter =
+            enWordmarkPaint.painter! as AzadiWordmarkPainter;
+        expect(enWordmarkPainter.isLight, isFalse);
+        final enLogoRect = tester.getRect(enLogoFinder);
+        final enWordmarkRect = tester.getRect(enWordmarkFinder);
+        final enSettingsBtnRect = tester.getRect(find.byTooltip('Settings'));
+        expect(enLogoRect.right, lessThan(enWordmarkRect.left));
+        expect(
+          (enLogoRect.center.dy - enWordmarkRect.center.dy).abs(),
+          lessThan(1.0),
+        );
+        expect(enWordmarkRect.right, lessThan(enSettingsBtnRect.left));
+        expect(enLogoRect.left, lessThan(30.0));
+
         expect(find.text('Auto: Turbo → Global'), findsOneWidget);
         expect(find.text('Smart Route'), findsOneWidget);
         expect(find.text('Kill Switch'), findsOneWidget);
