@@ -28,6 +28,7 @@ import 'package:azadi_vpn/ui/shared/azadi_dialogs.dart';
 import 'package:azadi_vpn/ui/shared/azadi_formatters.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
+import 'package:azadi_vpn/ui/shared/vpn_routing_ui_helpers.dart';
 import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:azadi_vpn/ui/widgets/debug/m2_debug_controller_bar.dart';
@@ -427,6 +428,25 @@ void main() {
       expect(find.text('Free'), findsOneWidget);
       expect(find.text('Pro'), findsOneWidget);
       expect(find.text('Test Ping'), findsOneWidget);
+      final tabContainer = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(AzadiServersFilterTabBar),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final tabDeco = tabContainer.decoration! as BoxDecoration;
+      expect(
+        tabDeco.color?.toARGB32(),
+        AzadiPaletteExtension.dark.cardSurface.toARGB32(),
+      );
+      expect(tabDeco.borderRadius, BorderRadius.circular(12));
+      final pingText = tester.widget<Text>(find.text('Test Ping'));
+      expect(
+        pingText.style?.color?.toARGB32(),
+        AzadiPaletteExtension.dark.textSub.toARGB32(),
+      );
       expect(find.text('Smart Connect'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.text('Turbo'), findsOneWidget);

@@ -95,24 +95,10 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  OutlinedButton.icon(
-                    onPressed: relaysUi.isPinging
-                        ? null
-                        : () => relaysNotifier.runPingTests(
-                              remoteConfig: remoteConfig,
-                            ),
-                    icon: const AzadiIcon(
-                      AzadiIconId.refreshPing,
-                      size: 16,
-                      state: AzadiIconState.active,
-                    ),
-                    label: Text(
-                      relaysUi.isPinging
-                          ? l10n.serversTestingPingButton
-                          : l10n.serversTestPingButton,
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
+                  AzadiServersTestPingButton(
+                    isPinging: relaysUi.isPinging,
+                    onPressed: () => relaysNotifier.runPingTests(
+                      remoteConfig: remoteConfig,
                     ),
                   ),
                   if (remoteConfig.featureFlags.customConfigsEnabled) ...[

@@ -6,8 +6,6 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
 import '../../core/vpn/vpn_routing_options.dart';
-import '../icons/azadi_icon.dart';
-import '../icons/azadi_icons.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
@@ -106,38 +104,11 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            Tooltip(
-              message: l10n.serversTestPingButton,
-              child: AzadiHoverRegion(
-                onTap: relaysUi.isPinging
-                    ? null
-                    : () => relaysNotifier.runPingTests(
-                          remoteConfig: remoteConfig,
-                        ),
-                borderRadius: BorderRadius.circular(10),
-                builder: (context, hovered) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: hovered ? palette.cardHover : palette.cardSurface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: hovered
-                          ? palette.accent.withValues(alpha: 0.45)
-                          : palette.borderSubtle,
-                    ),
-                  ),
-                  child: Center(
-                    child: AzadiIcon(
-                      AzadiIconId.refreshPing,
-                      size: 18,
-                      color: relaysUi.isPinging
-                          ? palette.accent
-                          : palette.textSub,
-                    ),
-                  ),
-                ),
+            AzadiServersTestPingButton(
+              compact: true,
+              isPinging: relaysUi.isPinging,
+              onPressed: () => relaysNotifier.runPingTests(
+                remoteConfig: remoteConfig,
               ),
             ),
           ],

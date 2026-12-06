@@ -123,11 +123,11 @@ class AzadiServersSearchField extends StatelessWidget {
             minHeight: 32,
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: palette.borderSubtle),
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: palette.borderStrong),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(color: palette.accent, width: 1.4),
           ),
         ),
@@ -152,22 +152,165 @@ class AzadiServersFilterTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AzadiSegmentedControl<AzadiServersFilterTab>(
+    final palette = context.azadiColors;
+    final tabs = <({AzadiServersFilterTab value, String label})>[
+      (value: AzadiServersFilterTab.all, label: l10n.serversTabAll),
+      (value: AzadiServersFilterTab.favorites, label: l10n.serversTabFavorites),
+      (value: AzadiServersFilterTab.free, label: l10n.serversTabFree),
+      (value: AzadiServersFilterTab.pro, label: l10n.serversTabPro),
+    ];
+
+    return Container(
       height: 40,
-      expanded: expanded,
-      filledActive: true,
-      selectedValue: selectedTab,
-      onSelected: onSelected,
-      options: [
-        (value: AzadiServersFilterTab.all, label: l10n.serversTabAll),
-        (
-          value: AzadiServersFilterTab.favorites,
-          label: l10n.serversTabFavorites,
-        ),
-        (value: AzadiServersFilterTab.free, label: l10n.serversTabFree),
-        (value: AzadiServersFilterTab.pro, label: l10n.serversTabPro),
-      ],
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.cardSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.borderStrong),
+      ),
+      child: Row(
+        mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          for (var i = 0; i < tabs.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            if (expanded)
+              Expanded(
+                child: _ServersFilterTabItem(
+                  label: tabs[i].label,
+                  selected: tabs[i].value == selectedTab,
+                  expanded: true,
+                  onTap: () => onSelected(tabs[i].value),
+                ),
+              )
+            else
+              _ServersFilterTabItem(
+                label: tabs[i].label,
+                selected: tabs[i].value == selectedTab,
+                expanded: false,
+                onTap: () => onSelected(tabs[i].value),
+              ),
+          ],
+        ],
+      ),
     );
+  }
+}
+
+class _ServersFilterTabItem extends StatelessWidget {
+  const _ServersFilterTabItem({
+    required this.label,
+    required this.selected,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return AzadiHoverRegion(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        height: 32,
+        padding: EdgeInsets.symmetric(horizontal: expanded ? 8 : 16),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? palette.ctaBackground : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: selected
+                ? palette.onCta
+                : (hovered ? palette.textMain : palette.textSub),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stitch v2 `Test Ping` button matching Desktop (`px-4`, `h-10`, `12px` radius)
+/// and Mobile (`40x40` square icon button) specs across Dark and Light themes.
+class AzadiServersTestPingButton extends StatelessWidget {
+  const AzadiServersTestPingButton({
+    super.key,
+    required this.isPinging,
+    required this.onPressed,
+    this.compact = false,
+  });
+
+  final bool isPinging;
+  final VoidCallback? onPressed;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = context.azadiColors;
+    final label =
+        isPinging ? l10n.serversTestingPingButton : l10n.serversTestPingButton;
+
+    final button = AzadiHoverRegion(
+      onTap: isPinging ? null : onPressed,
+      borderRadius: BorderRadius.circular(12),
+      builder: (context, hovered) {
+        final fg = (hovered && !isPinging) ? palette.textMain : palette.textSub;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          height: 40,
+          width: compact ? 40 : null,
+          padding:
+              compact ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: palette.cardSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: (hovered && !isPinging)
+                  ? palette.ctaBackground.withValues(alpha: 0.50)
+                  : palette.borderStrong,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AzadiIcon(
+                AzadiIconId.refreshPing,
+                size: compact ? 18 : 16,
+                color: fg,
+              ),
+              if (!compact) ...[
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+
+    return compact ? Tooltip(message: label, child: button) : button;
   }
 }
 
