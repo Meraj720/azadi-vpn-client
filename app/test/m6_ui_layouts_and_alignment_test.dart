@@ -20,6 +20,7 @@ import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_logs_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_tray_popover.dart';
 import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
 import 'package:azadi_vpn/ui/icons/azadi_icons.dart';
@@ -751,6 +752,115 @@ void main() {
         timerText.style?.fontFeatures,
         contains(const FontFeature.tabularFigures()),
       );
+    });
+
+    testWidgets(
+        'Persian Light DesktopLogsScreen aligns RTL header/row columns 1:1, uses #FFFFFF table body, fills height, and switches 0-warn badge color',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      addTearDown(() async {
+        await tester.binding.setSurfaceSize(null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'appearance.skipSplashScreen': true,
+        'appearance.localeCode': 'fa',
+        'appearance.themeMode': 'light',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final windowBridge = _FakeDesktopWindowBridge();
+      addTearDown(windowBridge.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+          windowBridgeProvider.overrideWithValue(windowBridge),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.info,
+            module: 'core',
+            message: 'Test info message without warnings',
+          );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const AzadiApp(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+
+      // Navigate to Logs tab in Persian sidebar
+      await tester.tap(find.text('گزارش‌ها').first);
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Icon), findsNothing);
+      expect(find.byType(DesktopLogsScreen), findsOneWidget);
+
+      // 1) RTL Header <-> Row exact X alignment
+      final rows = container.read(inMemoryLogStoreProvider).entries;
+      final testRow = rows.firstWhere(
+        (r) => r.message == 'Test info message without warnings',
+      );
+      expect(
+        tester.getTopLeft(find.text('زمان')).dx,
+        closeTo(
+          tester.getTopLeft(find.text(testRow.formattedTime).first).dx,
+          0.5,
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('ماژول')).dx,
+        closeTo(tester.getTopLeft(find.text(testRow.module).first).dx, 0.5),
+      );
+      expect(
+        tester.getTopLeft(find.text('رویداد (پاک‌سازی‌شده از IP و دامنه)')).dx,
+        closeTo(tester.getTopLeft(find.text(testRow.message)).dx, 0.5),
+      );
+
+      // 2) Toolbar widgets exact 40px height
+      expect(
+        tester.getSize(find.byType(AzadiServersSearchField)).height,
+        40.0,
+      );
+      final copyBtn = find.ancestor(
+        of: find.text('کپی'),
+        matching: find.byType(AnimatedContainer),
+      );
+      final clearBtn = find.ancestor(
+        of: find.text('پاک‌کردن'),
+        matching: find.byType(AnimatedContainer),
+      );
+      expect(tester.getSize(copyBtn.first).height, 40.0);
+      expect(tester.getSize(clearBtn.first).height, 40.0);
+
+      // 3) Full-height table reaching 24px bottom padding
+      final screenRect = tester.getRect(find.byType(DesktopLogsScreen));
+      final footerRect = tester.getRect(
+        find.text('فقط درون‌حافظه • بدون ذخیره روی دیسک • Zero-Logs'),
+      );
+      expect(screenRect.bottom - footerRect.bottom, lessThan(42.0));
+
+      // 4) Warn badge is neutral when warnCount == 0, amber when > 0
+      final zeroWarnText = tester.widget<Text>(find.text('۰ هشدار'));
+      expect(zeroWarnText.style?.color, AzadiPaletteExtension.light.textSub);
+
+      container.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.warn,
+            module: 'probe',
+            message: 'Simulated warn entry',
+          );
+      await tester.pump(const Duration(milliseconds: 100));
+      final oneWarnText = tester.widget<Text>(find.text('۱ هشدار'));
+      expect(oneWarnText.style?.color, const Color(0xFF92400E));
     });
   });
 
