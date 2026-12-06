@@ -1608,8 +1608,20 @@ void main() {
         expect(placeholderCopyRect.right, lessThan(placeholderIpRect.left));
 
         // 2. Connect via AzadiConnectButton -> Connected green shield + palette.textMain + 1:1 DE flag
+        final idleScaleFinder = find.descendant(
+          of: find.byType(AzadiConnectButton),
+          matching: find.byType(AnimatedScale),
+        );
+        expect(
+          find.descendant(
+            of: idleScaleFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.byType(AzadiConnectButton));
-        await tester.pump(const Duration(milliseconds: 150));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 950));
         expect(find.text('متصل و امن'), findsOneWidget);
         final connectedHeadline = tester.widget<Text>(find.text('متصل و امن'));
         expect(
@@ -1643,7 +1655,7 @@ void main() {
         expect(copyBtnRect.right, lessThan(ipValueRect.left));
 
         // 4. Light theme soft dividers (`borderStrong` @ 0.60, not dark black `borderSubtle`)
-        //    and continuous 16px rounded inside stroke outer shell
+        //    and continuous 15.5px rounded 1.5px inside-stroke outer shell
         final shellClip = tester.widget<ClipRRect>(
           find.ancestor(
             of: find.byKey(const Key('tray_popover_shell')),
@@ -1652,15 +1664,18 @@ void main() {
         );
         expect(
           shellClip.borderRadius,
-          const BorderRadius.all(Radius.circular(16)),
+          const BorderRadius.all(Radius.circular(15.5)),
         );
         final shellContainer = tester.widget<Container>(
           find.byKey(const Key('tray_popover_shell')),
         );
         final shellFg = shellContainer.foregroundDecoration! as BoxDecoration;
-        expect(shellFg.borderRadius, const BorderRadius.all(Radius.circular(16)));
+        expect(
+          shellFg.borderRadius,
+          const BorderRadius.all(Radius.circular(15.5)),
+        );
         final shellBorder = shellFg.border! as Border;
-        expect(shellBorder.top.width, 1.0);
+        expect(shellBorder.top.width, 1.5);
         expect(shellBorder.top.strokeAlign, BorderSide.strokeAlignInside);
         expect(
           shellBorder.top.color.toARGB32(),

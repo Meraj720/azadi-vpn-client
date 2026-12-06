@@ -166,7 +166,7 @@ class _DesktopTrayPopoverWindowState
     final upAccent =
         palette.isDark ? AzadiColors.statusInfo : const Color(0xFF0369A1);
 
-    const outerBorderRadius = BorderRadius.all(Radius.circular(16));
+    const outerBorderRadius = BorderRadius.all(Radius.circular(15.5));
 
     return Scaffold(
       backgroundColor: palette.canvas,
@@ -179,7 +179,7 @@ class _DesktopTrayPopoverWindowState
             borderRadius: outerBorderRadius,
             border: Border.all(
               color: palette.borderStrong,
-              width: 1.0,
+              width: 1.5,
               strokeAlign: BorderSide.strokeAlignInside,
             ),
           ),

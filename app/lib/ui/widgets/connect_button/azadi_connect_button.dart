@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/vpn/vpn_state.dart';
 import '../../shared/azadi_tower_painter.dart';
+import '../../shared/azadi_tower_vector.dart';
 
 /// Locked 4-state Squircle Azadi Tower Connect Button matching
 /// `docs/02-visual-identity.md` Section 8 and
@@ -233,43 +234,79 @@ class _AzadiConnectButtonState extends State<AzadiConnectButton>
                     ),
                     curve: Curves.easeOutCubic,
                     filterQuality: FilterQuality.medium,
-                    child: RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: Listenable.merge(<Listenable>[
-                          _loopClock,
-                          _colorCtrl,
-                          _burstCtrl,
-                        ]),
-                        builder: (context, _) {
-                          final elapsedSec =
-                              (_loopClock.lastElapsedDuration?.inMicroseconds ??
-                                      0) /
-                                  1000000.0;
-                          final colorT =
-                              Curves.easeInOut.transform(_colorCtrl.value);
-                          final palette = AzadiTowerPalette.lerp(
-                            _fromPalette,
-                            _toPalette,
-                            colorT,
-                          );
-                          final burstMs =
-                              _reduceMotion ? 900.0 : _burstCtrl.value * 900.0;
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge(<Listenable>[
+                        _colorCtrl,
+                        _burstCtrl,
+                      ]),
+                      builder: (context, staticLayer) {
+                        final isSteadyStatic = _colorCtrl.isCompleted &&
+                            (_reduceMotion ||
+                                widget.status == VpnConnectionStatus.idle);
+                        if (isSteadyStatic) {
+                          return staticLayer!;
+                        }
+                        final useStaticConnectedUnderlay =
+                            _colorCtrl.isCompleted &&
+                                _burstCtrl.isCompleted &&
+                                widget.status ==
+                                    VpnConnectionStatus.connected;
+                        return Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (useStaticConnectedUnderlay) staticLayer!,
+                            AnimatedBuilder(
+                              animation: _loopClock,
+                              builder: (context, _) {
+                                final elapsedSec =
+                                    (_loopClock.lastElapsedDuration
+                                                ?.inMicroseconds ??
+                                            0) /
+                                        1000000.0;
+                                final colorT = Curves.easeInOut
+                                    .transform(_colorCtrl.value);
+                                final palette = AzadiTowerPalette.lerp(
+                                  _fromPalette,
+                                  _toPalette,
+                                  colorT,
+                                );
+                                final burstMs = _reduceMotion
+                                    ? 900.0
+                                    : _burstCtrl.value * 900.0;
 
-                          return CustomPaint(
-                            size: Size.square(stageRadius),
-                            painter: _ConnectButtonBodyPainter(
-                              status: widget.status,
-                              isLight: isLight,
-                              isHovered: _isHovered,
-                              isFocused: _isFocused,
-                              reduceMotion: _reduceMotion,
-                              elapsedSec: elapsedSec,
-                              burstMs: burstMs,
-                              buttonSize: buttonSize,
-                              palette: palette,
+                                return CustomPaint(
+                                  size: Size.square(stageRadius),
+                                  painter: _ConnectButtonBodyPainter(
+                                    status: widget.status,
+                                    isLight: isLight,
+                                    isHovered: _isHovered,
+                                    isFocused: _isFocused,
+                                    reduceMotion: _reduceMotion,
+                                    elapsedSec: elapsedSec,
+                                    burstMs: burstMs,
+                                    buttonSize: buttonSize,
+                                    palette: palette,
+                                    connectedOverlayOnly:
+                                        useStaticConnectedUnderlay,
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
+                          ],
+                        );
+                      },
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.square(stageRadius),
+                          painter: _StaticTowerButtonPainter(
+                            status: widget.status,
+                            isLight: isLight,
+                            isHovered: _isHovered,
+                            isFocused: _isFocused,
+                            buttonSize: buttonSize,
+                            palette: _toPalette,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -493,6 +530,7 @@ class _ConnectButtonBodyPainter extends CustomPainter {
     required this.burstMs,
     required this.buttonSize,
     required this.palette,
+    this.connectedOverlayOnly = false,
   });
 
   final VpnConnectionStatus status;
@@ -504,6 +542,7 @@ class _ConnectButtonBodyPainter extends CustomPainter {
   final double burstMs;
   final double buttonSize;
   final AzadiTowerPalette palette;
+  final bool connectedOverlayOnly;
 
   static const Cubic _easeOutExpo = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Cubic _shakeCurve = Cubic(0.36, 0.07, 0.19, 0.97);
@@ -517,6 +556,32 @@ class _ConnectButtonBodyPainter extends CustomPainter {
       width: buttonSize,
       height: buttonSize,
     );
+
+    if (connectedOverlayOnly) {
+      final frame = _buildTowerFrame();
+      final sx = btnRect.width / 512.0;
+      final sy = btnRect.height / 512.0;
+      canvas.save();
+      canvas.translate(btnRect.left, btnRect.top);
+      canvas.scale(sx, sy);
+      canvas.save();
+      canvas.clipPath(AzadiTowerVector.tunnelClip, doAntiAlias: true);
+      AzadiTowerRenderer.paintSkyBackground(
+        canvas,
+        frame.palette,
+        frame.glowOpacity,
+      );
+      AzadiTowerRenderer.paintTunnelAndHorizon(canvas, frame);
+      canvas.restore();
+      AzadiTowerRenderer.paintWingPulse(canvas, frame);
+      AzadiTowerRenderer.paintCrownAndRibs(
+        canvas,
+        frame,
+        paintBaseRibs: false,
+      );
+      canvas.restore();
+      return;
+    }
 
     // Ambient elevation shadow matching drop-shadow(0 16px 32px ...)
     final baseShadowColor =
@@ -813,6 +878,50 @@ class _ConnectButtonBodyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ConnectButtonBodyPainter oldDelegate) => true;
+}
+
+class _StaticTowerButtonPainter extends CustomPainter {
+  const _StaticTowerButtonPainter({
+    required this.status,
+    required this.isLight,
+    required this.isHovered,
+    required this.isFocused,
+    required this.buttonSize,
+    required this.palette,
+  });
+
+  final VpnConnectionStatus status;
+  final bool isLight;
+  final bool isHovered;
+  final bool isFocused;
+  final double buttonSize;
+  final AzadiTowerPalette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bodyPainter = _ConnectButtonBodyPainter(
+      status: status,
+      isLight: isLight,
+      isHovered: isHovered,
+      isFocused: isFocused,
+      reduceMotion: true,
+      elapsedSec: 0.0,
+      burstMs: 900.0,
+      buttonSize: buttonSize,
+      palette: palette,
+    );
+    bodyPainter.paint(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StaticTowerButtonPainter oldDelegate) {
+    return oldDelegate.status != status ||
+        oldDelegate.isLight != isLight ||
+        oldDelegate.isHovered != isHovered ||
+        oldDelegate.isFocused != isFocused ||
+        oldDelegate.buttonSize != buttonSize ||
+        !identical(oldDelegate.palette, palette);
+  }
 }
 
 abstract final class _ConnectStageMath {

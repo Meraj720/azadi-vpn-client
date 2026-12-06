@@ -470,8 +470,8 @@ void FlutterWindow::UpdateWindowRegion() {
   }
 
   // Windows 10 (or Windows 11 Tray Popover): edge-to-edge when maximized,
-  // rounded GDI region otherwise so corners match Flutter's BorderRadius
-  // (16px for kTrayPopover with 2 * r + 1 diameter, 15px for others).
+  // rounded GDI region otherwise. kTrayPopover uses a 14px radius (2 * r + 1)
+  // so Flutter's 15.5px inset 1.5px stroke clears the GDI 45-degree clip.
   if (::IsZoomed(hwnd)) {
     ::SetWindowRgn(hwnd, nullptr, TRUE);
     return;
@@ -488,7 +488,7 @@ void FlutterWindow::UpdateWindowRegion() {
   const double scale = dpi / 96.0;
   const int diameter =
       (window_mode_ == AzadiWindowMode::kTrayPopover)
-          ? (static_cast<int>(std::lround(16.0 * scale)) * 2 + 1)
+          ? (static_cast<int>(std::lround(14.0 * scale)) * 2 + 1)
           : static_cast<int>(std::lround(30.0 * scale));
   HRGN region = ::CreateRoundRectRgn(0, 0, width + 1, height + 1,
                                      diameter, diameter);

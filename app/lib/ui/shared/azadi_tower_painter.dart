@@ -350,7 +350,7 @@ abstract final class AzadiTowerRenderer {
   static final Map<String, ui.Image> _staticRasterCache = <String, ui.Image>{};
 
   static void _cacheImage(String key, ui.Image image) {
-    if (_staticRasterCache.length >= 24) {
+    if (_staticRasterCache.length >= 48) {
       final oldestKey = _staticRasterCache.keys.first;
       _staticRasterCache.remove(oldestKey);
     }
@@ -451,7 +451,28 @@ abstract final class AzadiTowerRenderer {
     canvas.clipRRect(AzadiTowerVector.outerSquircle, doAntiAlias: true);
 
     paintSkyBackground(canvas, p, frame.glowOpacity);
-    paintTunnelAndHorizon(canvas, frame);
+    final paletteKey = (frame.monumentOffsetX.abs() < 0.0001 &&
+            (frame.monumentScale - 1.0).abs() < 0.0001 &&
+            size.width <= 320.0)
+        ? _steadyPaletteKey(p)
+        : null;
+    final hasSteadyTunnel = paletteKey != null &&
+        frame.horizonScaleX == 1.0 &&
+        frame.horizonOpacity == 1.0 &&
+        frame.tunnelScales.every((s) => (s - 1.0).abs() < 0.0001) &&
+        frame.tunnelBrightness.every((b) => (b - 1.0).abs() < 0.0001) &&
+        frame.tunnelOpacities.every((o) => (o - 1.0).abs() < 0.0001);
+    if (hasSteadyTunnel) {
+      paintStaticCached(
+        canvas,
+        const Size(512, 512),
+        'tunnel_$paletteKey',
+        (c) => paintTunnelAndHorizon(c, frame),
+        targetLogicalSize: size,
+      );
+    } else {
+      paintTunnelAndHorizon(canvas, frame);
+    }
 
     // 4. Azadi Monument (supports springLock scale & appleShake offsetX)
     canvas.save();
@@ -461,12 +482,6 @@ abstract final class AzadiTowerRenderer {
       canvas.scale(frame.monumentScale, frame.monumentScale);
       canvas.translate(-256, -245.5);
     }
-
-    final paletteKey = (frame.monumentOffsetX.abs() < 0.0001 &&
-            (frame.monumentScale - 1.0).abs() < 0.0001 &&
-            size.width <= 320.0)
-        ? _steadyPaletteKey(p)
-        : null;
 
     if (paletteKey != null) {
       paintStaticCached(
@@ -489,7 +504,15 @@ abstract final class AzadiTowerRenderer {
       paintWingPulse(canvas, frame);
       paintMonumentVaultAndMarble(canvas, p);
     }
-    paintCrownAndRibs(canvas, frame);
+    paintCrownAndRibs(
+      canvas,
+      frame,
+      staticRibPaletteKey:
+          (paletteKey != null && frame.ribDrawProgress >= 0.999)
+              ? paletteKey
+              : null,
+      targetLogicalSize: size,
+    );
 
     canvas.restore(); // monument
     canvas.restore(); // outerSquircle clip
@@ -710,8 +733,40 @@ abstract final class AzadiTowerRenderer {
     canvas.drawPath(AzadiTowerVector.frontBody, marblePaint);
   }
 
+  /// Paints the static base leg ribs (`512x512`, clipped inside `frontBody`).
+  static void paintMonumentBaseLegRibs(Canvas canvas, AzadiTowerPalette p) {
+    canvas.save();
+    canvas.clipPath(AzadiTowerVector.frontBody, doAntiAlias: true);
+    final baseRibPaint = _aaPaint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.18, 0.48, 1.0],
+        colors: [
+          p.rib1.withValues(alpha: 0.0),
+          p.rib1.withValues(alpha: 0.45),
+          p.rib2.withValues(alpha: 0.88),
+          p.rib3,
+        ],
+      ).createShader(const Rect.fromLTWH(98, 192, 316, 216))
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    for (final rib in AzadiTowerVector.legRibPaths) {
+      canvas.drawPath(rib, baseRibPaint);
+    }
+    canvas.restore();
+  }
+
   /// Paints the 5 crown windows and animated/pulsing leg ribs (`512x512`).
-  static void paintCrownAndRibs(Canvas canvas, AzadiTowerFrame frame) {
+  static void paintCrownAndRibs(
+    Canvas canvas,
+    AzadiTowerFrame frame, {
+    String? staticRibPaletteKey,
+    Size? targetLogicalSize,
+    bool paintBaseRibs = true,
+  }) {
     final p = frame.palette;
     for (var i = 0; i < AzadiTowerVector.crownWindows.length; i++) {
       final b = frame.crownBrightness[i];
@@ -728,6 +783,63 @@ abstract final class AzadiTowerRenderer {
           ],
         ).createShader(const Rect.fromLTWH(215, 95, 82, 25));
       canvas.drawPath(AzadiTowerVector.crownWindows[i], crownPaint);
+    }
+
+    if (!paintBaseRibs) {
+      if (frame.ribPulseOpacity > 0.001 &&
+          frame.ribPulseStart != null &&
+          frame.ribPulseEnd != null) {
+        canvas.save();
+        canvas.clipPath(AzadiTowerVector.frontBody, doAntiAlias: true);
+        final pulsePaint = _aaPaint()
+          ..color = p.pulseColor.withValues(alpha: frame.ribPulseOpacity)
+          ..strokeWidth = 4.4
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+        for (final rib in AzadiTowerVector.legRibPaths) {
+          _drawPathSegment(
+            canvas,
+            rib,
+            frame.ribPulseStart!,
+            frame.ribPulseEnd!,
+            pulsePaint,
+          );
+        }
+        canvas.restore();
+      }
+      return;
+    }
+
+    if (staticRibPaletteKey != null && frame.ribDrawProgress >= 0.999) {
+      paintStaticCached(
+        canvas,
+        const Size(512, 512),
+        'base_ribs_$staticRibPaletteKey',
+        (c) => paintMonumentBaseLegRibs(c, p),
+        targetLogicalSize: targetLogicalSize,
+      );
+      if (frame.ribPulseOpacity > 0.001 &&
+          frame.ribPulseStart != null &&
+          frame.ribPulseEnd != null) {
+        canvas.save();
+        canvas.clipPath(AzadiTowerVector.frontBody, doAntiAlias: true);
+        final pulsePaint = _aaPaint()
+          ..color = p.pulseColor.withValues(alpha: frame.ribPulseOpacity)
+          ..strokeWidth = 4.4
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+        for (final rib in AzadiTowerVector.legRibPaths) {
+          _drawPathSegment(
+            canvas,
+            rib,
+            frame.ribPulseStart!,
+            frame.ribPulseEnd!,
+            pulsePaint,
+          );
+        }
+        canvas.restore();
+      }
+      return;
     }
 
     canvas.save();
@@ -961,7 +1073,7 @@ class AzadiWordmarkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    if (drawLetters && size.height <= 64.0) {
+    if (drawLetters && size.height <= 112.0) {
       final includeWavesInCache = drawWaves && _hasDefaultWaves;
       const double supersample = 2.0;
       final imgW = math.max(2, (size.width * supersample).round());
