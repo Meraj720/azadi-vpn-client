@@ -558,15 +558,16 @@ class _LinkRow extends StatelessWidget {
             : const Color(0xFF92400E))
         : palette.textMain;
 
+    final hoverBg = highlightAmber
+        ? AzadiColors.statusConnecting.withValues(alpha: 0.10)
+        : palette.softHover;
+
     return AzadiHoverRegion(
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        color: hovered
-            ? (highlightAmber
-                ? AzadiColors.statusConnecting.withValues(alpha: 0.10)
-                : palette.cardHover.withValues(alpha: 0.70))
-            : Colors.transparent,
+        curve: Curves.easeOut,
+        color: hovered ? hoverBg : hoverBg.withValues(alpha: 0.0),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [

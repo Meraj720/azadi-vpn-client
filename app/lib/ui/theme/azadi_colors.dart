@@ -160,11 +160,22 @@ class AzadiPaletteExtension extends ThemeExtension<AzadiPaletteExtension> {
   final Color activeBorder;
   final LinearGradient ctaGradient;
 
-  /// Soft Stitch hover surface (`#1A294B` @ 55% Dark, `#F2EAE0` @ 45% Light)
+  /// Soft Stitch hover surface (`#1A294B` @ 55% Dark, `#F2EAE0` @ 65% Light)
   /// preventing harsh grey Material ink flashes on white `#FFFFFF` Light cards.
   Color get softHover => isDark
       ? const Color(0xFF1A294B).withValues(alpha: 0.55)
-      : const Color(0xFFF2EAE0).withValues(alpha: 0.45);
+      : const Color(0xFFF2EAE0).withValues(alpha: 0.65);
+
+  /// Zero-alpha rest tint matching [softHover]'s RGB channels so Flutter's
+  /// non-premultiplied `Color.lerp` never dips through black/muddy grey
+  /// (`Colors.transparent` = `0x00000000`) on Light-theme hover fades.
+  Color get softHoverRest => softHover.withValues(alpha: 0.0);
+
+  /// 100%-opaque hover surface for elements resting on [cardSurface].
+  Color get cardSurfaceHover => Color.alphaBlend(softHover, cardSurface);
+
+  /// 100%-opaque hover surface for elements resting on [canvas].
+  Color get canvasHover => Color.alphaBlend(softHover, canvas);
 
   static const AzadiPaletteExtension dark = AzadiPaletteExtension(
     isDark: true,

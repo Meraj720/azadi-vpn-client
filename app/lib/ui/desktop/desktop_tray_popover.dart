@@ -582,10 +582,11 @@ class _DesktopTrayPopoverWindowState
                     borderRadius: BorderRadius.circular(6),
                     builder: (context, hovered) => AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
+                      curve: Curves.easeOut,
                       decoration: BoxDecoration(
                         color: hovered
                             ? AzadiColors.statusError.withValues(alpha: 0.12)
-                            : Colors.transparent,
+                            : AzadiColors.statusError.withValues(alpha: 0.0),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -753,11 +754,12 @@ class _TrayQuickRelayOption extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: selected
               ? palette.activeTint
-              : (hovered ? palette.cardHover : Colors.transparent),
+              : (hovered ? palette.softHover : palette.softHoverRest),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(

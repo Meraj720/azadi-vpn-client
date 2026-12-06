@@ -111,7 +111,7 @@ abstract final class AzadiTheme {
             if (states.contains(WidgetState.hovered)) {
               return palette.softHover;
             }
-            return Colors.transparent;
+            return palette.softHoverRest;
           }),
         ),
       ),

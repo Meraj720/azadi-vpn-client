@@ -50,7 +50,7 @@ class AzadiSecondaryActionButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: hovered ? palette.softHover : palette.canvas,
+            color: hovered ? palette.canvasHover : palette.canvas,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: hovered
@@ -904,7 +904,7 @@ class _AzadiCheckUpdatesRowState extends ConsumerState<AzadiCheckUpdatesRow> {
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        color: hovered ? palette.softHover : Colors.transparent,
+        color: hovered ? palette.softHover : palette.softHoverRest,
         child: content,
       ),
     );

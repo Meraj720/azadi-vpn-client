@@ -724,7 +724,7 @@ class _DesktopSettingRow extends StatelessWidget {
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        color: hovered ? palette.softHover : Colors.transparent,
+        color: hovered ? palette.softHover : palette.softHoverRest,
         child: row,
       ),
     );

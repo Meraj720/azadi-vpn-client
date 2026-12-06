@@ -527,7 +527,15 @@ void main() {
       );
       expect(
         AzadiPaletteExtension.light.softHover.toARGB32(),
-        AzadiColors.marble200.withValues(alpha: 0.45).toARGB32(),
+        AzadiColors.marble200.withValues(alpha: 0.65).toARGB32(),
+      );
+      expect(
+        AzadiPaletteExtension.light.softHoverRest.toARGB32(),
+        AzadiColors.marble200.withValues(alpha: 0.0).toARGB32(),
+      );
+      expect(
+        AzadiPaletteExtension.light.cardSurfaceHover.a,
+        1.0,
       );
       expect(find.text('DPI Noise Profile'), findsNothing);
       expect(find.text('Rescan Gateway'), findsNothing);

@@ -577,9 +577,10 @@ class _DesktopLogsScreenState extends ConsumerState<DesktopLogsScreen> {
                               }),
                               builder: (context, hovered) => AnimatedContainer(
                                 duration: const Duration(milliseconds: 150),
+                                curve: Curves.easeOut,
                                 color: hovered
-                                    ? palette.cardHover.withValues(alpha: 0.60)
-                                    : Colors.transparent,
+                                    ? palette.softHover
+                                    : palette.softHoverRest,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 8,

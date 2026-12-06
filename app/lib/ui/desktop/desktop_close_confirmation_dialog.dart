@@ -253,12 +253,13 @@ class _AzadiCloseConfirmationDialogState
                         borderRadius: BorderRadius.circular(8),
                         builder: (context, hovered) => AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOut,
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
                             color: hovered
-                                ? palette.cardHover
-                                : Colors.transparent,
+                                ? palette.softHover
+                                : palette.softHoverRest,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           alignment: Alignment.center,

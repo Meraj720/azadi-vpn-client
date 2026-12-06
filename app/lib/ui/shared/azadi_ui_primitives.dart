@@ -38,6 +38,14 @@ class _AzadiHoverRegionState extends State<AzadiHoverRegion> {
   bool _hovered = false;
 
   @override
+  void didUpdateWidget(covariant AzadiHoverRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _hovered) {
+      _hovered = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     final child = widget.builder(context, _hovered && enabled);
@@ -93,10 +101,10 @@ class AzadiSurfaceCard extends StatelessWidget {
     final radius = BorderRadius.circular(borderRadius);
 
     Widget buildCard(bool hovered) {
-      final resolvedBg =
-          hovered && !highlighted && backgroundColor == null
-              ? palette.softHover
-              : bg;
+      final hoverBg = backgroundColor == null
+          ? palette.cardSurfaceHover
+          : Color.alphaBlend(palette.softHover, bg);
+      final resolvedBg = hovered && !highlighted ? hoverBg : bg;
       final resolvedBorder = hovered && !highlighted
           ? palette.accent.withValues(alpha: 0.50)
           : resolvedRestBorder;
@@ -667,7 +675,7 @@ class AzadiSegmentedControl<T> extends StatelessWidget {
   }) {
     final isSelected = opt.value == selectedValue;
     final bgColor = !isSelected
-        ? Colors.transparent
+        ? palette.softHoverRest
         : (filledActive ? palette.ctaBackground : palette.activeTint);
     final textColor = !isSelected
         ? palette.textSub

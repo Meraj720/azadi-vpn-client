@@ -222,7 +222,9 @@ class _ServersFilterTabItem extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: expanded ? 8 : 16),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? palette.ctaBackground : Colors.transparent,
+          color: selected
+              ? palette.ctaBackground
+              : (hovered ? palette.softHover : palette.softHoverRest),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -1155,7 +1157,7 @@ class _ProLocationTile extends StatelessWidget {
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: hovered ? palette.softHover : palette.canvas,
+          color: hovered ? palette.canvasHover : palette.canvas,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: hovered
@@ -1510,7 +1512,7 @@ class _AzadiAntiCensorshipSettingsCardState
             builder: (context, hovered) => AnimatedContainer(
               duration: const Duration(milliseconds: 150),
               curve: Curves.easeOut,
-              color: hovered ? palette.softHover : Colors.transparent,
+              color: hovered ? palette.softHover : palette.softHoverRest,
               constraints: const BoxConstraints(minHeight: 60),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
@@ -1919,7 +1921,7 @@ class _AntiCensorshipRow extends StatelessWidget {
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        color: hovered ? palette.softHover : Colors.transparent,
+        color: hovered ? palette.softHover : palette.softHoverRest,
         child: body,
       ),
     );

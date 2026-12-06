@@ -219,9 +219,9 @@ class _EmergencyGroupCard extends ConsumerWidget {
             AzadiHoverRegion(
               onTap: () => settingsNotifier.setPreferredRelayId(relay.id),
               builder: (context, hovered) => AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: const Duration(milliseconds: 150),
                 curve: Curves.easeOut,
-                color: hovered ? palette.softHover : Colors.transparent,
+                color: hovered ? palette.softHover : palette.softHoverRest,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
