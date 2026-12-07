@@ -601,9 +601,10 @@ class _DesktopTrayPopoverWindowState
                     ],
                     const SizedBox(height: 12),
 
-                    // Mode Switcher
+                    // Mode Switcher (44px, matching Smart Route & Kill Switch cards below)
                     AzadiSegmentedControl<WindowsConnectionMode>(
-                      height: 36,
+                      key: const Key('tray_popover_mode_bar'),
+                      height: 44,
                       expanded: true,
                       filledActive: false,
                       selectedValue: settings.windowsConnectionMode,
@@ -979,44 +980,49 @@ class _TrayCompactSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    return AzadiSurfaceCard(
-      onTap: () => onChanged(!value),
-      borderColor: palette.borderStrong,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      child: Row(
-        children: [
-          AzadiIcon(
-            icon,
-            size: 15,
-            state: value ? AzadiIconState.active : AzadiIconState.inactive,
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textMain,
+    return SizedBox(
+      height: 44,
+      child: AzadiSurfaceCard(
+        onTap: () => onChanged(!value),
+        borderColor: palette.borderStrong,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Center(
+          child: Row(
+            children: [
+              AzadiIcon(
+                icon,
+                size: 15,
+                state: value ? AzadiIconState.active : AzadiIconState.inactive,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textMain,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 4),
+              AzadiSwitchPill(
+                value: value,
+                onChanged: onChanged,
+                semanticLabel: label,
+                compact: true,
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          AzadiSwitchPill(
-            value: value,
-            onChanged: onChanged,
-            semanticLabel: label,
-            compact: true,
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -1335,6 +1335,18 @@ void main() {
         expect(find.byType(OutlinedButton), findsNothing);
         expect(find.byType(Icon), findsNothing);
 
+        // Header hero logo geometry: 72x72 supersampled AzadiStaticLogoPainter aligned with text block
+        final aboutLogoFinder = find.byKey(const Key('about_hero_logo'));
+        expect(aboutLogoFinder, findsOneWidget);
+        expect(tester.getSize(aboutLogoFinder), const Size(72, 72));
+        final aboutLogoPaint = tester.widget<CustomPaint>(
+          find.descendant(
+            of: aboutLogoFinder,
+            matching: find.byType(CustomPaint),
+          ),
+        );
+        expect(aboutLogoPaint.painter, isA<AzadiStaticLogoPainter>());
+
         // Header button geometry: 40px height, 12px radius
         final checkBtnFinder = find.ancestor(
           of: find.text('Check for Updates'),
@@ -1474,6 +1486,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
 
         expect(find.text('آزادی وی‌پی‌ان'), findsOneWidget);
+        final faAboutLogoFinder = find.byKey(const Key('about_hero_logo'));
+        expect(faAboutLogoFinder, findsOneWidget);
+        expect(tester.getSize(faAboutLogoFinder), const Size(72, 72));
         expect(find.text('نسخه ۱.۰.۰'), findsOneWidget);
         expect(find.text('۱.۰.۰'), findsOneWidget);
         expect(find.text('به‌روز است'), findsOneWidget);
@@ -1708,7 +1723,30 @@ void main() {
               .toARGB32(),
         );
 
-        // 5. Tight vertical balance at 372x480 (no ~80px empty gap above footer) & red Quit preserved
+        // 5. Tight vertical balance at 372x480 (no ~80px empty gap above footer),
+        //    Mode Switcher & Smart Route/Kill Switch cards match exact 44px height & red Quit preserved
+        final modeBarSize =
+            tester.getSize(find.byKey(const Key('tray_popover_mode_bar')));
+        final smartRouteCardSize = tester.getSize(
+          find
+              .ancestor(
+                of: find.text('مسیریابی هوشمند'),
+                matching: find.byType(AzadiSurfaceCard),
+              )
+              .first,
+        );
+        final killSwitchCardSize = tester.getSize(
+          find
+              .ancestor(
+                of: find.text('کیل سوئیچ'),
+                matching: find.byType(AzadiSurfaceCard),
+              )
+              .first,
+        );
+        expect(modeBarSize.height, 44.0);
+        expect(smartRouteCardSize.height, 44.0);
+        expect(killSwitchCardSize.height, 44.0);
+
         final smartRouteRect = tester.getRect(find.text('مسیریابی هوشمند'));
         final quitRect = tester.getRect(find.text('خروج از آزادی وی‌پی‌ان'));
         expect(quitRect.top - smartRouteRect.bottom, lessThan(48.0));
@@ -1799,6 +1837,23 @@ void main() {
         expect(find.text('Auto: Turbo → Global'), findsOneWidget);
         expect(find.text('Smart Route'), findsOneWidget);
         expect(find.text('Kill Switch'), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(const Key('tray_popover_mode_bar'))).height,
+          44.0,
+        );
+        expect(
+          tester
+              .getSize(
+                find
+                    .ancestor(
+                      of: find.text('Smart Route'),
+                      matching: find.byType(AzadiSurfaceCard),
+                    )
+                    .first,
+              )
+              .height,
+          44.0,
+        );
         final quitText = tester.widget<Text>(find.text('Quit Azadi VPN'));
         expect(quitText.style?.color, AzadiColors.statusError);
         expect(find.byType(Icon), findsNothing);

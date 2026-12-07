@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/constants/asset_paths.dart';
 import '../../core/constants/brand_constants.dart';
 import '../../core/constants/endpoint_constants.dart';
 import '../../core/l10n/app_localizations.dart';
@@ -17,6 +15,7 @@ import '../../core/vpn/vpn_controller.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
+import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../theme/azadi_colors.dart';
 import '../widgets/remote/support_report_dialog.dart';
@@ -212,11 +211,16 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        SvgPicture.asset(
-                          AssetPaths.iconConnected,
-                          width: 56,
-                          height: 56,
+                        const SizedBox(
+                          key: Key('about_hero_logo'),
+                          width: 72,
+                          height: 72,
+                          child: CustomPaint(
+                            size: Size.square(72),
+                            painter: AzadiStaticLogoPainter(),
+                          ),
                         ),
                         const SizedBox(width: 16),
                         ConstrainedBox(
