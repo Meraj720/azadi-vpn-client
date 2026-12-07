@@ -3,9 +3,81 @@ package me.azadivpn.app.vpn
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import me.azadivpn.app.vpn.HealthProber
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.Collections
+import java.util.concurrent.TimeUnit
+
+data class AetherStartOptions(
+    val engineKey: String,
+    val preferredSocksPort: Int,
+    val connectTimeoutMs: Int,
+    val probeTimeoutMs: Int,
+    val aetherProtocol: String = "masque_auto",
+    val exitCountryCode: String = "auto",
+    val scanMode: String = "turbo",
+    val dpiNoise: String = "firewall",
+    val tlsFragmentEnabled: Boolean = false,
+    val tlsFragmentSize: String = "8-16",
+    val tlsFragmentDelay: String = "2-10",
+    val echEnabled: Boolean = false,
+    val ipPreference: String = "v4",
+    val upstreamProxyUrl: String = "",
+    val preferredMasqueVariant: String = "quic",
+    val forceGatewayRescan: Boolean = false,
+    val cleanWarpEndpoint: String? = null,
+)
+
+data class CoreProcessStartResult(
+    val latencyMs: Int,
+    val socksPort: Int,
+    val activeVariant: String?,
+)
+
+internal fun findAvailableLoopbackPort(
+    preferredPort: Int,
+    exclude: Set<Int> = emptySet(),
+): Int {
+    val safePreferred = preferredPort.coerceIn(1024, 65535)
+    for (offset in 0..24) {
+        val candidate = safePreferred + offset
+        if (candidate > 65535 || exclude.contains(candidate)) continue
+        try {
+            ServerSocket(candidate, 1, InetAddress.getByName("127.0.0.1")).use {
+                return candidate
+            }
+        } catch (_: Exception) {
+        }
+    }
+    return try {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { sock ->
+            val p = sock.localPort
+            if (!exclude.contains(p) && p in 1024..65535) p else safePreferred
+        }
+    } catch (_: Exception) {
+        safePreferred
+    }
+}
+
+internal fun scrubDiagnosticText(raw: String): String {
+    if (raw.isBlank()) return ""
+    var cleaned = raw
+        .replace(Regex("/data/user/\\d+/[^\\s\"'<>]+"), "<APP_DIR>")
+        .replace(Regex("/(?:Users|home)/[^/\\s\"'<>]+"), "<USER_HOME>")
+        .replace(Regex("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"), "<UUID>")
+        .replace(Regex("https?://[^\\s\"'<>]+", RegexOption.IGNORE_CASE), "<URL>")
+        .replace(Regex("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"), "<IP>")
+        .replace(Regex("(?<![A-Za-z0-9_])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![A-Za-z0-9_])"), "<IP>")
+        .trim()
+    if (cleaned.length > 220) {
+        cleaned = cleaned.takeLast(220)
+    }
+    return cleaned
+}
 
 /**
  * Manages W^X-compliant child processes (`libaether.so`) unpacked into
@@ -16,10 +88,18 @@ class LocalCoreProcessManager(private val context: Context) {
         private const val TAG = "AzadiCore"
         private const val PREFS_NAME = "azadi_core_hints"
         private const val KEY_PREFERRED_MASQUE_VARIANT = "preferred_masque_variant"
+
+        private val FRAGMENT_RANGE_RE = Regex("^\\d{1,4}(-\\d{1,4})?$")
+        private val ALLOWED_SCAN_MODES = setOf("turbo", "balanced", "thorough", "verified", "ironclad")
+        private val ALLOWED_NOISE_PROFILES = setOf("off", "light", "firewall", "balanced", "gfw", "aggressive")
     }
 
     private val processLock = Any()
     private var activeProcess: Process? = null
+
+    @Volatile
+    var lastDiagnostic: String? = null
+        private set
 
     private val hintsPrefs by lazy {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -39,93 +119,119 @@ class LocalCoreProcessManager(private val context: Context) {
 
     fun hasBinary(soName: String): Boolean = binaryFile(soName).isFile
 
-    fun startCore(
-        engineKey: String,
-        socksPort: Int,
-        torBridges: List<String>,
-        connectTimeoutMs: Int,
-        probeTimeoutMs: Int,
-        cleanWarpEndpoint: String? = null,
-        isCancelled: () -> Boolean,
-        onStageUpdate: ((String) -> Unit)? = null,
-    ): Int? {
-        if (engineKey == "aether_masque") {
-            val order = buildMasqueVariantOrder()
-            for ((index, variant) in order.withIndex()) {
-                if (isCancelled()) return null
-                val stageLabel = when (variant) {
-                    "h2" -> "Aether MASQUE (HTTP/2)"
-                    "h2_frag" -> "Aether MASQUE (HTTP/2+Frag)"
-                    else -> "Aether MASQUE"
-                }
-                onStageUpdate?.invoke(stageLabel)
-                val (subKey, waitBudgetMs) = when (variant) {
-                    "h2" -> "aether_masque_h2" to 19000
-                    "h2_frag" -> "aether_masque_h2_frag" to 21000
-                    else -> "aether_masque_quic" to 11000
-                }
-                Log.i(TAG, "attempt variant=$subKey index=$index/${order.size}")
-                val latency = startSingleAttempt(
-                    engineKey = subKey,
-                    socksPort = socksPort,
-                    torBridges = torBridges,
-                    waitTimeoutMs = waitBudgetMs,
-                    probeTimeoutMs = probeTimeoutMs,
-                    cleanWarpEndpoint = cleanWarpEndpoint,
-                    allowQuickReconnect = variant != "h2_frag",
-                    isCancelled = isCancelled,
-                )
-                if (latency != null) {
-                    savePreferredMasqueVariant(variant)
-                    Log.i(TAG, "ready variant=$subKey latency_ms=$latency")
-                    return latency
-                }
-                Log.w(TAG, "failed variant=$subKey")
-            }
-            return null
-        }
-
-        val label = when (engineKey) {
-            "aether_wg" -> "Aether WireGuard"
-            else -> engineKey
-        }
-        onStageUpdate?.invoke(label)
-        Log.i(TAG, "attempt engine=$engineKey")
-        val waitBudgetMs = if (engineKey == "aether_wg") {
-            connectTimeoutMs.coerceIn(3000, 26000)
-        } else {
-            connectTimeoutMs.coerceIn(3000, 60000)
-        }
-        val latency = startSingleAttempt(
-            engineKey = engineKey,
-            socksPort = socksPort,
-            torBridges = torBridges,
-            waitTimeoutMs = waitBudgetMs,
-            probeTimeoutMs = probeTimeoutMs,
-            cleanWarpEndpoint = cleanWarpEndpoint,
-            allowQuickReconnect = true,
-            isCancelled = isCancelled,
-        )
-        if (latency != null) {
-            Log.i(TAG, "ready engine=$engineKey latency_ms=$latency")
-        } else {
-            Log.w(TAG, "failed engine=$engineKey")
-        }
-        return latency
+    fun clearLastDiagnostic() {
+        lastDiagnostic = null
     }
 
-    private fun buildMasqueVariantOrder(): List<String> {
-        val hasIdentity = File(workRoot, "aether-masque-masque.toml").isFile
-        return when (preferredMasqueVariant) {
-            // Only start directly with fragmented TLS after an identity file already exists,
-            // avoiding TLS fragmentation stalls against WARP registration APIs on cold start.
-            "h2_frag" -> if (hasIdentity) {
-                listOf("h2_frag", "h2", "quic")
-            } else {
-                listOf("h2", "h2_frag", "quic")
+    fun startCore(
+        options: AetherStartOptions,
+        isCancelled: () -> Boolean,
+        onStageUpdate: ((String) -> Unit)? = null,
+        onDiagnosticLog: ((String) -> Unit)? = null,
+    ): CoreProcessStartResult? {
+        lastDiagnostic = null
+        val variants = buildVariantChain(options)
+
+        for ((index, variant) in variants.withIndex()) {
+            if (isCancelled()) return null
+
+            val stageLabel = describeVariantStage(options, variant)
+            onStageUpdate?.invoke(stageLabel)
+
+            val waitBudgetMs = resolveVariantWaitBudgetMs(options, variant)
+            val activeSocksPort = findAvailableLoopbackPort(options.preferredSocksPort)
+            Log.i(TAG, "attempt engine=${options.engineKey} variant=$variant index=$index/${variants.size}")
+            onDiagnosticLog?.invoke("Trying $stageLabel [$variant] on port $activeSocksPort...")
+
+            val attempt = startSingleAttempt(
+                options = options,
+                variant = variant,
+                socksPort = activeSocksPort,
+                waitTimeoutMs = waitBudgetMs,
+                isCancelled = isCancelled,
+                onDiagnosticLog = onDiagnosticLog,
+            )
+            if (attempt != null) {
+                if (options.engineKey == "aether_masque" &&
+                    options.aetherProtocol in setOf("masque_auto", "gool", "mim")
+                ) {
+                    val normalizedHint = if (variant == "mim_h2") "h2" else variant
+                    savePreferredMasqueVariant(normalizedHint)
+                }
+                Log.i(TAG, "ready engine=${options.engineKey} variant=$variant latency_ms=${attempt.latencyMs}")
+                return attempt
             }
-            "h2" -> listOf("h2", "h2_frag", "quic")
-            else -> listOf("quic", "h2", "h2_frag")
+            Log.w(TAG, "failed engine=${options.engineKey} variant=$variant")
+        }
+        return null
+    }
+
+    private fun buildVariantChain(options: AetherStartOptions): List<String> {
+        if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
+            return listOf("default")
+        }
+        val effProto = options.aetherProtocol
+        val autoMasque = options.engineKey == "aether_masque" &&
+            effProto in setOf("masque_auto", "gool", "mim")
+
+        val pref = if (options.forceGatewayRescan) {
+            "quic"
+        } else {
+            options.preferredMasqueVariant.takeIf { it in setOf("quic", "h2", "h2_frag") }
+                ?: preferredMasqueVariant
+        }
+
+        if (autoMasque && effProto == "gool") {
+            return if (pref == "h2") listOf("h2", "mim_h2", "quic") else listOf("quic", "h2", "mim_h2")
+        }
+        if (autoMasque && effProto == "mim") {
+            return if (pref == "h2") listOf("h2", "quic") else listOf("quic", "h2")
+        }
+        if (autoMasque) {
+            val hasIdentity = File(workRoot, "aether-masque.toml").isFile
+            return when (pref) {
+                "h2" -> listOf("h2", "h2_frag", "quic")
+                // Only start directly with fragmented TLS after an identity file already exists,
+                // avoiding TLS fragmentation stalls against WARP registration APIs on cold start.
+                "h2_frag" -> if (hasIdentity) listOf("h2_frag", "h2", "quic") else listOf("h2", "h2_frag", "quic")
+                else -> listOf("quic", "h2", "h2_frag")
+            }
+        }
+        if (effProto == "masque_h2") {
+            return listOf("h2")
+        }
+        return listOf("quic")
+    }
+
+    private fun describeVariantStage(options: AetherStartOptions, variant: String): String {
+        if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
+            return "Aether WireGuard"
+        }
+        if (variant == "mim_h2") return "Aether MiM H2"
+        return when (options.aetherProtocol) {
+            "gool" -> if (variant == "quic") "Aether Gool" else "Aether Gool (H2)"
+            "mim" -> if (variant == "quic") "Aether MiM" else "Aether MiM (H2)"
+            "masque_h3" -> "Aether MASQUE H3"
+            "masque_h2" -> "Aether MASQUE H2"
+            else -> when (variant) {
+                "h2" -> "Aether MASQUE (HTTP/2)"
+                "h2_frag" -> "Aether MASQUE (HTTP/2+Frag)"
+                else -> "Aether MASQUE"
+            }
+        }
+    }
+
+    private fun resolveVariantWaitBudgetMs(options: AetherStartOptions, variant: String): Int {
+        if (options.aetherProtocol == "gool" || options.aetherProtocol == "mim") {
+            return 34000
+        }
+        if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
+            return options.connectTimeoutMs.coerceIn(8000, 26000)
+        }
+        return when (variant) {
+            "h2_frag" -> 26000
+            "h2" -> 22000
+            else -> 18000
         }
     }
 
@@ -143,24 +249,25 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     private fun startSingleAttempt(
-        engineKey: String,
+        options: AetherStartOptions,
+        variant: String,
         socksPort: Int,
-        torBridges: List<String>,
         waitTimeoutMs: Int,
-        probeTimeoutMs: Int,
-        cleanWarpEndpoint: String? = null,
-        allowQuickReconnect: Boolean = true,
         isCancelled: () -> Boolean,
-    ): Int? {
+        onDiagnosticLog: ((String) -> Unit)?,
+    ): CoreProcessStartResult? {
         stopActiveProcess()
 
         val cmdEnv = buildCommandAndEnv(
-            engineKey = engineKey,
+            options = options,
+            variant = variant,
             socksPort = socksPort,
-            torBridges = torBridges,
-            cleanWarpEndpoint = cleanWarpEndpoint,
-            allowQuickReconnect = allowQuickReconnect,
-        ) ?: return null
+        ) ?: run {
+            val diag = "${options.engineKey} [$variant] unavailable (SDK < 29 or libaether.so missing)"
+            lastDiagnostic = diag
+            onDiagnosticLog?.invoke(diag)
+            return null
+        }
         val (command, extraEnv) = cmdEnv
 
         val pb = ProcessBuilder(command).apply {
@@ -180,13 +287,21 @@ class LocalCoreProcessManager(private val context: Context) {
             activeProcess = proc
         }
 
-        // Drain stdout/stderr cleanly in a daemon thread without retaining PII or traffic logs.
+        // Ephemeral in-memory ring buffer of last 8 scrubbed stderr/stdout lines (zero disk logs).
+        val stderrTail = Collections.synchronizedList(mutableListOf<String>())
         Thread {
             try {
-                proc.inputStream.use { stream ->
-                    val buffer = ByteArray(1024)
-                    while (stream.read(buffer) != -1) {
-                        // Intentionally discarded for strict zero-logs compliance.
+                BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        val scrubbed = scrubDiagnosticText(line)
+                        if (scrubbed.isEmpty()) continue
+                        synchronized(stderrTail) {
+                            stderrTail.add(scrubbed)
+                            if (stderrTail.size > 8) {
+                                stderrTail.removeAt(0)
+                            }
+                        }
                     }
                 }
             } catch (_: Exception) {
@@ -201,24 +316,40 @@ class LocalCoreProcessManager(private val context: Context) {
             host = "127.0.0.1",
             port = socksPort,
             timeoutMs = waitTimeoutMs,
-            perAttemptTimeoutMs = probeTimeoutMs.coerceIn(3000, 5000),
+            perAttemptTimeoutMs = options.probeTimeoutMs.coerceIn(4000, 6500),
             isProcessAlive = { isProcessAlive(proc) },
             isCancelled = isCancelled,
         )
         if (latencyMs == null || isCancelled() || !isProcessAlive(proc)) {
-            if (!isProcessAlive(proc)) {
-                val exit = try {
-                    proc.exitValue()
-                } catch (_: Exception) {
-                    -1
+            val exited = !isProcessAlive(proc)
+            if (!isCancelled()) {
+                val exitLabel = if (exited) {
+                    try {
+                        proc.exitValue().toString()
+                    } catch (_: Exception) {
+                        "-1"
+                    }
+                } else {
+                    "timeout(${waitTimeoutMs}ms)"
                 }
-                Log.w(TAG, "process exited early engine=$engineKey code=$exit")
+                val lastErr = synchronized(stderrTail) {
+                    stderrTail.lastOrNull() ?: "no stderr output"
+                }
+                val summary = summarizeSafeCmd(command)
+                val diag = "${describeVariantStage(options, variant)} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel | stderr=$lastErr"
+                lastDiagnostic = diag
+                onDiagnosticLog?.invoke(diag)
+                Log.w(TAG, diag)
             }
             stopActiveProcess()
             return null
         }
 
-        return latencyMs
+        return CoreProcessStartResult(
+            latencyMs = latencyMs,
+            socksPort = socksPort,
+            activeVariant = variant,
+        )
     }
 
     fun isActiveProcessAlive(): Boolean {
@@ -237,7 +368,7 @@ class LocalCoreProcessManager(private val context: Context) {
         try {
             proc.destroy()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!proc.waitFor(450, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (!proc.waitFor(450, TimeUnit.MILLISECONDS)) {
                     proc.destroyForcibly()
                 }
             } else {
@@ -255,126 +386,139 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     private fun buildCommandAndEnv(
-        engineKey: String,
+        options: AetherStartOptions,
+        variant: String,
         socksPort: Int,
-        torBridges: List<String>,
-        cleanWarpEndpoint: String? = null,
-        allowQuickReconnect: Boolean = true,
     ): Pair<List<String>, Map<String, String>>? {
-        val cleanEp = cleanWarpEndpoint?.trim()?.takeIf {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
+            return null
+        }
+
+        val cleanEp = options.cleanWarpEndpoint?.trim()?.takeIf {
             it.isNotEmpty() && !it.any(Char::isWhitespace) && it.contains(':')
         }
-        return when (engineKey) {
-            "aether_masque_quic", "aether_masque_h2", "aether_masque_h2_frag" -> {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
-                    return null
-                }
-                val configToml = File(workRoot, "aether-masque.toml")
-                val useH2 = engineKey != "aether_masque_quic"
-                val useFragment = engineKey == "aether_masque_h2_frag"
-                val cmd = buildList {
-                    add(binaryFile("libaether.so").absolutePath)
-                    add("--masque")
-                    if (useH2) {
-                        add("--h2")
-                        if (useFragment) {
-                            add("--fragment")
-                        }
-                    }
-                    if (cleanEp != null) {
-                        add(if (useH2) "--h2-peer" else "--peer")
-                        add(cleanEp)
-                    }
-                    add("-4")
-                    add("--turbo")
-                    add("--noize")
-                    add(if (useH2) "gfw" else "firewall")
-                    add("--startup-secs")
-                    add(if (useH2) "17" else "9")
-                    add("--bind")
-                    add("127.0.0.1:$socksPort")
-                    add("--config")
-                    add(configToml.absolutePath)
-                    add(if (allowQuickReconnect) "--quick-reconnect" else "--no-quick-reconnect")
-                    add("--validate-secs")
-                    add(if (useH2) "8" else "7")
-                }
-                cmd to emptyMap()
-            }
 
-            "aether_wg" -> {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
-                    return null
-                }
-                val configToml = File(workRoot, "aether-wg.toml")
-                val cmd = buildList {
-                    add(binaryFile("libaether.so").absolutePath)
-                    add("--wg")
-                    if (cleanEp != null) {
-                        add("--peer")
-                        add(cleanEp)
-                    }
-                    add("-4")
-                    add("--turbo")
-                    add("--noize")
-                    add("balanced")
-                    add("--bind")
-                    add("127.0.0.1:$socksPort")
-                    add("--config")
-                    add(configToml.absolutePath)
-                    add("--quick-reconnect")
-                    add("--validate-secs")
-                    add("8")
-                }
-                cmd to emptyMap()
-            }
-
-            "tor" -> {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                    !hasBinary("libaether.so") ||
-                    !hasBinary("liblyrebird.so")
-                ) {
-                    return null
-                }
-                val torDir = File(workRoot, "tor-state").apply {
-                    mkdirs()
-                    setReadable(false, false)
-                    setWritable(false, false)
-                    setExecutable(false, false)
-                    setReadable(true, true)
-                    setWritable(true, true)
-                    setExecutable(true, true)
-                }
-                val bridgeFile = File(workRoot, "tor-bridges.txt")
-                bridgeFile.writeText(torBridges.joinToString("\n"), StandardCharsets.UTF_8)
-
-                val lyrebirdPath = binaryFile("liblyrebird.so").absolutePath
-                val ptSpec = listOf(
-                    "obfs4=$lyrebirdPath",
-                    "snowflake=$lyrebirdPath",
-                    "webtunnel=$lyrebirdPath",
-                    "meek_lite=$lyrebirdPath",
-                ).joinToString(";")
-
-                val cmd = listOf(
-                    binaryFile("libaether.so").absolutePath,
-                    "--tor-only",
-                    "--bind", "127.0.0.1:$socksPort",
-                    "--tor-dir", torDir.absolutePath,
-                    "--tor-bridge-file", bridgeFile.absolutePath,
-                )
-                val env = mapOf(
-                    "AETHER_TOR_PT" to ptSpec,
-                    "AETHER_TOR_PT_DIR" to context.applicationInfo.nativeLibraryDir,
-                    "AETHER_TOR_BRIDGES" to "auto",
-                    "AETHER_TOR_STALL_SECS" to "18",
-                    "AETHER_TOR_DIRECT_SECS" to "30",
-                )
-                cmd to env
-            }
-
-            else -> null
+        val effProto = when {
+            options.engineKey == "aether_wg" -> "wireguard"
+            variant == "mim_h2" -> "mim"
+            else -> options.aetherProtocol
         }
+
+        val useH2 = variant != "quic" || effProto == "masque_h2"
+        val useFragment = options.tlsFragmentEnabled || variant == "h2_frag"
+        val fragSize = options.tlsFragmentSize.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "8-16"
+        val fragDelay = options.tlsFragmentDelay.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "2-10"
+        val scanMode = options.scanMode.trim().lowercase().takeIf { ALLOWED_SCAN_MODES.contains(it) } ?: "turbo"
+        val baseNoise = options.dpiNoise.trim().lowercase().takeIf { ALLOWED_NOISE_PROFILES.contains(it) } ?: "firewall"
+        val effNoise = if (useH2 && baseNoise == "firewall") "gfw" else baseNoise
+        val ipFlag = when (options.ipPreference.trim().lowercase()) {
+            "both" -> "--dual"
+            "v6" -> "-6"
+            else -> "-4"
+        }
+
+        val protoArgs = when (effProto) {
+            "wireguard" -> listOf("--wg")
+            "gool" -> if (useH2) listOf("--gool", "--h2") else listOf("--gool")
+            "mim" -> if (useH2) listOf("--mim", "--h2") else listOf("--mim")
+            "masque_h3" -> listOf("--masque", "--h3")
+            else -> if (useH2) listOf("--masque", "--h2") else listOf("--masque")
+        }
+
+        val scanArgs = if (scanMode == "turbo") listOf("--turbo") else listOf("--scan", scanMode)
+
+        val exitCountry = options.exitCountryCode.trim().uppercase()
+        val effExitCountry = if (exitCountry.isNotEmpty() && exitCountry != "AUTO") {
+            exitCountry
+        } else if (effProto == "gool" || effProto == "mim") {
+            "!IR"
+        } else {
+            "auto"
+        }
+
+        val cfgTag = if (effProto in setOf("masque_auto", "masque_h3", "masque_h2")) {
+            "masque"
+        } else if (effProto == "wireguard") {
+            "wg"
+        } else {
+            effProto
+        }
+        val configToml = File(workRoot, "aether-$cfgTag.toml")
+
+        val safeUpstream = sanitizeUpstreamUrl(options.upstreamProxyUrl)
+
+        val cmd = buildList {
+            add(binaryFile("libaether.so").absolutePath)
+            addAll(protoArgs)
+            add(ipFlag)
+            addAll(scanArgs)
+            add("--noize")
+            add(effNoise)
+            if (effProto != "wireguard") {
+                add("--startup-secs")
+                add(if (useH2) "17" else "9")
+            }
+            if (useFragment) {
+                add("--fragment")
+                add("--fragment-size")
+                add(fragSize)
+                add("--fragment-delay")
+                add(fragDelay)
+            }
+            if (options.echEnabled) {
+                add("--ech")
+                add("auto")
+                add("--enable-ech-grease")
+            }
+            if (cleanEp != null) {
+                add(if (useH2) "--h2-peer" else "--peer")
+                add(cleanEp)
+            }
+            add("--bind")
+            add("127.0.0.1:$socksPort")
+            if (effExitCountry != "auto") {
+                add("--exit-loc")
+                add(effExitCountry)
+            }
+            if (safeUpstream.isNotEmpty()) {
+                add("--upstream")
+                add(safeUpstream)
+            }
+            add("--config")
+            add(configToml.absolutePath)
+            add(if (options.forceGatewayRescan || variant == "h2_frag") "--no-quick-reconnect" else "--quick-reconnect")
+            add("--validate-secs")
+            add(if (useH2) "8" else "7")
+        }
+
+        return cmd to emptyMap()
+    }
+
+    private fun sanitizeUpstreamUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.code < 0x20 || it == '"' }) {
+            return ""
+        }
+        val lower = trimmed.lowercase()
+        if (!lower.startsWith("socks5://") && !lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return ""
+        }
+        return trimmed
+    }
+
+    private fun summarizeSafeCmd(command: List<String>): String {
+        val out = mutableListOf<String>()
+        for (i in command.indices) {
+            val token = command[i]
+            when {
+                i == 0 -> out.add(File(token).name)
+                i > 0 && command[i - 1] == "--config" -> out.add(File(token).name)
+                i > 0 && command[i - 1] == "--upstream" -> out.add("<upstream>")
+                i > 0 && (command[i - 1] == "--peer" || command[i - 1] == "--h2-peer") -> out.add("<peer>")
+                else -> out.add(token)
+            }
+        }
+        return out.joinToString(" ")
     }
 
     private fun caCertDirectories(): String? {

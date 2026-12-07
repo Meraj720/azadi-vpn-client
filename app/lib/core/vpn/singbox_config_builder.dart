@@ -241,10 +241,12 @@ class SingBoxConfigInput {
     required this.geoipIrRulePath,
     required this.geositeIrRulePath,
     this.allowIpv6 = false,
+    this.captureIpv6InTun = false,
     this.mtu = 1280,
     this.debugLogging = false,
     this.inboundMode = SingBoxInboundMode.tun,
     this.localProxyPort = 10808,
+    this.loopbackMixedPort,
     this.tunInterfaceName,
     this.strictRoute = false,
     this.processNamesBypass = const <String>[],
@@ -258,6 +260,7 @@ class SingBoxConfigInput {
     this.splitTunnelingDomains = const <String>[],
     this.splitTunnelingIps = const <String>[],
     this.splitTunnelingExcludeLan = true,
+    this.handleAppsInPlatformVpn = false,
   });
 
   final String socksHost;
@@ -267,10 +270,12 @@ class SingBoxConfigInput {
   final String geoipIrRulePath;
   final String geositeIrRulePath;
   final bool allowIpv6;
+  final bool captureIpv6InTun;
   final int mtu;
   final bool debugLogging;
   final SingBoxInboundMode inboundMode;
   final int localProxyPort;
+  final int? loopbackMixedPort;
   final String? tunInterfaceName;
   final bool strictRoute;
   final List<String> processNamesBypass;
@@ -284,6 +289,7 @@ class SingBoxConfigInput {
   final List<String> splitTunnelingDomains;
   final List<String> splitTunnelingIps;
   final bool splitTunnelingExcludeLan;
+  final bool handleAppsInPlatformVpn;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -305,9 +311,18 @@ abstract final class SingBoxConfigBuilder {
     final isSplitOnly = isSplitEnabled && splitMode == 'only';
     final isSplitBypass = isSplitEnabled && !isSplitOnly;
 
-    final safeSplitApps = isSplitEnabled
+    final safeSplitApps = (isSplitEnabled && !input.handleAppsInPlatformVpn)
         ? VpnOptionValidators.sanitizeProcessNames(input.splitTunnelingApps)
         : const <String>[];
+    final hasPlatformSelectedApps = isSplitOnly &&
+        input.handleAppsInPlatformVpn &&
+        VpnOptionValidators.sanitizeAndroidPackageNames(
+          input.splitTunnelingApps,
+        ).isNotEmpty;
+    final routeFinalDirect = isSplitOnly && !hasPlatformSelectedApps;
+    final hasLoopbackInbound = input.inboundMode == SingBoxInboundMode.tun &&
+        input.loopbackMixedPort != null &&
+        input.loopbackMixedPort! > 0;
     final safeSplitDomains = isSplitEnabled
         ? VpnOptionValidators.sanitizeDomainRules(input.splitTunnelingDomains)
         : const <String>[];
@@ -317,7 +332,7 @@ abstract final class SingBoxConfigBuilder {
             .toList(growable: false)
         : const <String>[];
 
-    final srsReady = !isSplitOnly &&
+    final srsReady = !routeFinalDirect &&
         input.smartRouteEnabled &&
         input.geoipIrRulePath.isNotEmpty &&
         input.geositeIrRulePath.isNotEmpty;
@@ -365,7 +380,12 @@ abstract final class SingBoxConfigBuilder {
     ];
 
     final dnsRules = <Map<String, Object?>>[
-      if (isSplitOnly) ...<Map<String, Object?>>[
+      if (hasLoopbackInbound && routeFinalDirect)
+        <String, Object?>{
+          'inbound': <String>['loopback-in'],
+          'server': 'dns-remote',
+        },
+      if (routeFinalDirect) ...<Map<String, Object?>>[
         if (safeSplitDomains.isNotEmpty)
           <String, Object?>{
             'domain_suffix': safeSplitDomains,
@@ -393,7 +413,7 @@ abstract final class SingBoxConfigBuilder {
 
     final tunAddresses = <String>[
       '172.19.0.1/30',
-      if (input.allowIpv6) 'fdfe:dcba:9876::1/126',
+      if (input.allowIpv6 || input.captureIpv6InTun) 'fdfe:dcba:9876::1/126',
     ];
 
     final routeRules = <Map<String, Object?>>[
@@ -414,7 +434,12 @@ abstract final class SingBoxConfigBuilder {
           'ip_is_private': true,
           'outbound': 'direct',
         },
-      if (isSplitOnly) ...<Map<String, Object?>>[
+      if (hasLoopbackInbound && routeFinalDirect)
+        <String, Object?>{
+          'inbound': <String>['loopback-in'],
+          'outbound': 'proxy',
+        },
+      if (routeFinalDirect) ...<Map<String, Object?>>[
         if (safeSplitApps.isNotEmpty)
           <String, Object?>{
             'process_name': safeSplitApps,
@@ -511,7 +536,7 @@ abstract final class SingBoxConfigBuilder {
           },
         ],
       'rules': routeRules,
-      'final': isSplitOnly ? 'direct' : 'proxy',
+      'final': routeFinalDirect ? 'direct' : 'proxy',
     };
 
     return <String, Object?>{
@@ -530,11 +555,18 @@ abstract final class SingBoxConfigBuilder {
       'dns': <String, Object?>{
         'servers': dnsServers,
         if (dnsRules.isNotEmpty) 'rules': dnsRules,
-        'final': isSplitOnly ? 'dns-direct' : 'dns-remote',
+        'final': routeFinalDirect ? 'dns-direct' : 'dns-remote',
         'strategy': input.allowIpv6 ? 'prefer_ipv4' : 'ipv4_only',
       },
       'inbounds': <Map<String, Object?>>[
         inboundConfig,
+        if (hasLoopbackInbound)
+          <String, Object?>{
+            'type': 'mixed',
+            'tag': 'loopback-in',
+            'listen': '127.0.0.1',
+            'listen_port': input.loopbackMixedPort!.clamp(1024, 65535),
+          },
       ],
       'outbounds': <Map<String, Object?>>[
         primaryOutbound,

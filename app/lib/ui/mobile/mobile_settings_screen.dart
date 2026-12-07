@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,7 @@ import '../../core/constants/endpoint_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/announcement_service.dart';
 import '../../core/remote_config/remote_config_service.dart';
+import '../../core/telemetry/in_memory_log_store.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
@@ -37,6 +39,7 @@ class MobileSettingsScreen extends ConsumerWidget {
     final notifier = ref.read(settingsProvider.notifier);
     final audio = ref.read(audioServiceProvider);
     final remoteState = ref.watch(remoteConfigProvider);
+    final logsState = ref.watch(inMemoryLogStoreProvider);
 
     void playTap() =>
         audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
@@ -324,6 +327,29 @@ class MobileSettingsScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     _MobileSettingRow(
+                      icon: AzadiIconId.infoCircle,
+                      title: isFa ? 'گزارش‌های اتصال' : 'Connection Logs',
+                      subtitle: isFa
+                          ? 'مشاهده و کپی خطاهای هسته (بدون ثبت IP)'
+                          : 'View & copy scrubbed core logs',
+                      onTap: () {
+                        playTap();
+                        _showMobileConnectionLogsSheet(
+                          context,
+                          isFa: isFa,
+                        );
+                      },
+                      trailing: _ValueChevron(
+                        label: AzadiFormatters.localizeDigits(
+                          '${logsState.entries.length}',
+                          isFa: isFa,
+                        ),
+                        monospace: true,
+                        accentValue: logsState.errorCount > 0,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
                       icon: AzadiIconId.supportChat,
                       title: l10n.reportIssueTitle,
                       subtitle: l10n.reportIssueSubtitle,
@@ -452,6 +478,245 @@ class MobileSettingsScreen extends ConsumerWidget {
         thickness: 1,
         color: p.borderStrong.withValues(alpha: 0.60),
       );
+}
+
+Future<void> _showMobileConnectionLogsSheet(
+  BuildContext context, {
+  required bool isFa,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.azadiColors.cardSurface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (_) => _MobileConnectionLogsSheet(isFa: isFa),
+  );
+}
+
+class _MobileConnectionLogsSheet extends ConsumerStatefulWidget {
+  const _MobileConnectionLogsSheet({required this.isFa});
+
+  final bool isFa;
+
+  @override
+  ConsumerState<_MobileConnectionLogsSheet> createState() =>
+      _MobileConnectionLogsSheetState();
+}
+
+class _MobileConnectionLogsSheetState
+    extends ConsumerState<_MobileConnectionLogsSheet> {
+  bool _copied = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    final logsState = ref.watch(inMemoryLogStoreProvider);
+    final entries = logsState.entries.reversed.toList(growable: false);
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
+
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.isFa ? 'گزارش‌های اتصال' : 'Connection Logs',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: palette.textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.isFa
+                              ? 'فقط درون‌حافظه • بدون ذخیره روی دیسک • Zero-Logs'
+                              : 'Memory-only • No disk logs • Scrubbed',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: palette.textSub,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AzadiSecondaryActionButton(
+                    label: _copied
+                        ? (widget.isFa ? 'کپی شد' : 'Copied!')
+                        : (widget.isFa ? 'کپی لاگ‌ها' : 'Copy Logs'),
+                    onPressed: entries.isEmpty
+                        ? null
+                        : () async {
+                            final text = ref
+                                .read(inMemoryLogStoreProvider.notifier)
+                                .formatEntriesForClipboard(logsState.entries);
+                            await Clipboard.setData(ClipboardData(text: text));
+                            if (!mounted) return;
+                            setState(() => _copied = true);
+                            Future<void>.delayed(
+                              const Duration(seconds: 2),
+                              () {
+                                if (mounted) {
+                                  setState(() => _copied = false);
+                                }
+                              },
+                            );
+                          },
+                  ),
+                  const SizedBox(width: 8),
+                  AzadiHoverRegion(
+                    onTap: () =>
+                        ref.read(inMemoryLogStoreProvider.notifier).clear(),
+                    borderRadius: BorderRadius.circular(8),
+                    builder: (context, hovered) => Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: hovered
+                            ? palette.softHover
+                            : palette.cardHover,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: palette.borderStrong),
+                      ),
+                      alignment: Alignment.center,
+                      child: AzadiIcon(
+                        AzadiIconId.trash,
+                        size: 15,
+                        color: palette.textSub,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AzadiHoverRegion(
+                    onTap: () => Navigator.of(context).pop(),
+                    borderRadius: BorderRadius.circular(8),
+                    builder: (context, hovered) => Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: hovered
+                            ? palette.softHover
+                            : palette.softHoverRest,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: AzadiIcon(
+                        AzadiIconId.close,
+                        size: 15,
+                        color: palette.textSub,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: palette.borderStrong.withValues(alpha: 0.7),
+            ),
+            Expanded(
+              child: entries.isEmpty
+                  ? Center(
+                      child: Text(
+                        widget.isFa
+                            ? 'لاگی ثبت نشده است.'
+                            : 'No connection logs yet.',
+                        style: TextStyle(fontSize: 13, color: palette.textSub),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(14),
+                      itemCount: entries.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final entry = entries[index];
+                        final levelColor = switch (entry.level) {
+                          AzadiLogLevel.error => AzadiColors.statusError,
+                          AzadiLogLevel.warn => AzadiColors.statusConnecting,
+                          AzadiLogLevel.ok => AzadiColors.statusConnected,
+                          AzadiLogLevel.info => palette.accent,
+                          AzadiLogLevel.debug => palette.textSub,
+                        };
+                        return Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: palette.canvasDeep,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: palette.borderSubtle.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      entry.formattedTime,
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 10.5,
+                                        color: palette.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      entry.levelBadge,
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: levelColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      entry.module,
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 10.5,
+                                        color: palette.textSub,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                SelectableText(
+                                  entry.message,
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontSize: 11.5,
+                                    height: 1.35,
+                                    color: palette.textMain,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MobileSectionHeader extends StatelessWidget {

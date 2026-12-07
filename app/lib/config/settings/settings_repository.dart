@@ -155,7 +155,7 @@ class SettingsRepository {
       splitTunnelingMode: VpnOptionValidators.normalizeSplitTunnelingMode(
         _prefs.getString(_keySplitTunnelingMode),
       ),
-      splitTunnelingApps: VpnOptionValidators.sanitizeProcessNames(
+      splitTunnelingApps: VpnOptionValidators.sanitizeSplitTunnelingAppsForPlatform(
         _prefs.getStringList(_keySplitTunnelingApps) ?? const <String>[],
       ),
       splitTunnelingDomains: VpnOptionValidators.sanitizeDomainRules(
@@ -333,7 +333,7 @@ class SettingsRepository {
   Future<void> saveSplitTunnelingApps(List<String> apps) async {
     await _prefs.setStringList(
       _keySplitTunnelingApps,
-      VpnOptionValidators.sanitizeProcessNames(apps),
+      VpnOptionValidators.sanitizeSplitTunnelingAppsForPlatform(apps),
     );
   }
 

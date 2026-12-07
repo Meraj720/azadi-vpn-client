@@ -283,7 +283,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }) async {
     final normalizedMode =
         VpnOptionValidators.normalizeSplitTunnelingMode(mode);
-    final sanitizedApps = VpnOptionValidators.sanitizeProcessNames(apps);
+    final sanitizedApps =
+        VpnOptionValidators.sanitizeSplitTunnelingAppsForPlatform(apps);
     final sanitizedDomains = VpnOptionValidators.sanitizeDomainRules(domains);
     final sanitizedIps = VpnOptionValidators.sanitizeIpCidrRules(ips);
     state = state.copyWith(

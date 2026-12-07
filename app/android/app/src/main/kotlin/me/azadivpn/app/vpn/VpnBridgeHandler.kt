@@ -3,7 +3,11 @@ package me.azadivpn.app.vpn
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -15,13 +19,22 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
  * Handles `me.azadivpn.app/vpn` and `me.azadivpn.app/vpn_status` Flutter channels,
  * `VpnService.prepare()` consent handoff, Android 13+ notification permissions,
- * Smart Route `.srs` rule unpacking, and OS VPN settings shortcuts.
+ * Smart Route `.srs` rule unpacking, cached `Dispatchers.IO` app/icon loading
+ * for Split Tunneling, and OS VPN settings shortcuts.
  */
 class VpnBridgeHandler(private val activity: Activity) {
     companion object {
@@ -30,10 +43,17 @@ class VpnBridgeHandler(private val activity: Activity) {
 
         private const val REQUEST_CODE_VPN_PREPARE = 4401
         private const val REQUEST_CODE_POST_NOTIFICATIONS = 4402
+        private const val ICON_SIZE_PX = 48
+
+        @Volatile
+        private var cachedInstalledApps: List<Map<String, Any>>? = null
+
+        private val iconPngCache = ConcurrentHashMap<String, ByteArray>()
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val workerExecutor = Executors.newSingleThreadExecutor()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var pendingVpnPermissionResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
@@ -77,6 +97,7 @@ class VpnBridgeHandler(private val activity: Activity) {
         pendingVpnPermissionResult = null
         pendingNotificationResult = null
         VpnSessionCoordinator.setEventSink(null)
+        ioScope.cancel()
         workerExecutor.shutdownNow()
     }
 
@@ -144,6 +165,70 @@ class VpnBridgeHandler(private val activity: Activity) {
                 result.success(null)
             }
 
+            "getInstalledApps" -> {
+                val forceRefresh = call.argument<Boolean>("forceRefresh") ?: false
+                if (!forceRefresh) {
+                    val cached = cachedInstalledApps
+                    if (cached != null) {
+                        result.success(cached)
+                        return
+                    }
+                }
+                ioScope.launch {
+                    try {
+                        val apps = queryLaunchableApps()
+                        cachedInstalledApps = apps
+                        withContext(Dispatchers.Main) {
+                            result.success(apps)
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            result.error("INSTALLED_APPS_FAILED", e.message ?: "Failed to query installed apps", null)
+                        }
+                    }
+                }
+            }
+
+            "getAppIcon" -> {
+                val pkg = call.argument<String>("packageName")?.trim().orEmpty()
+                if (pkg.isEmpty()) {
+                    result.success(null)
+                    return
+                }
+                iconPngCache[pkg]?.let { cached ->
+                    result.success(cached)
+                    return
+                }
+                ioScope.launch {
+                    val png = loadOrRenderAppIconPng(pkg)
+                    withContext(Dispatchers.Main) {
+                        result.success(png)
+                    }
+                }
+            }
+
+            "getAppIcons" -> {
+                val packages = call.argument<List<String>>("packageNames") ?: emptyList()
+                if (packages.isEmpty()) {
+                    result.success(emptyMap<String, ByteArray>())
+                    return
+                }
+                ioScope.launch {
+                    val out = HashMap<String, ByteArray>(packages.size)
+                    for (rawPkg in packages) {
+                        val pkg = rawPkg.trim()
+                        if (pkg.isEmpty()) continue
+                        val bytes = loadOrRenderAppIconPng(pkg)
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            out[pkg] = bytes
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        result.success(out)
+                    }
+                }
+            }
+
             "prepareRuleSets" -> {
                 workerExecutor.execute {
                     try {
@@ -163,10 +248,25 @@ class VpnBridgeHandler(private val activity: Activity) {
                 val hevYaml = call.argument<String>("hevSocks5Yaml").orEmpty()
                 val socksPort = call.argument<Int>("socksPort") ?: 0
                 val mtu = call.argument<Int>("mtu") ?: 1280
-                val torBridges = call.argument<List<String>>("torBridges") ?: emptyList()
+                val allowIpv6 = call.argument<Boolean>("allowIpv6") ?: false
                 val connectTimeoutMs = call.argument<Int>("connectTimeoutMs") ?: 15000
                 val probeTimeoutMs = call.argument<Int>("probeTimeoutMs") ?: 7000
+                val aetherProtocol = call.argument<String>("aetherProtocol") ?: "masque_auto"
+                val exitCountryCode = call.argument<String>("exitCountryCode") ?: "auto"
+                val scanMode = call.argument<String>("scanMode") ?: "turbo"
+                val dpiNoise = call.argument<String>("dpiNoise") ?: "firewall"
+                val tlsFragmentEnabled = call.argument<Boolean>("tlsFragmentEnabled") ?: false
+                val tlsFragmentSize = call.argument<String>("tlsFragmentSize") ?: "8-16"
+                val tlsFragmentDelay = call.argument<String>("tlsFragmentDelay") ?: "2-10"
+                val echEnabled = call.argument<Boolean>("echEnabled") ?: false
+                val ipPreference = call.argument<String>("ipPreference") ?: "v4"
+                val upstreamProxyUrl = call.argument<String>("upstreamProxyUrl") ?: ""
+                val preferredMasqueVariant = call.argument<String>("preferredMasqueVariant") ?: "quic"
+                val forceGatewayRescan = call.argument<Boolean>("forceGatewayRescan") ?: false
                 val cleanWarpEndpoint = call.argument<String>("cleanWarpEndpoint")
+                val splitTunnelingEnabled = call.argument<Boolean>("splitTunnelingEnabled") ?: false
+                val splitTunnelingMode = call.argument<String>("splitTunnelingMode") ?: "bypass"
+                val splitTunnelingApps = call.argument<List<String>>("splitTunnelingApps") ?: emptyList()
 
                 if (engineKey.isBlank() || singboxJson.isBlank()) {
                     result.error("INVALID_ARGUMENT", "Missing engineKey or singboxConfigJson", null)
@@ -184,10 +284,25 @@ class VpnBridgeHandler(private val activity: Activity) {
                                 hevSocks5Yaml = hevYaml,
                                 socksPort = socksPort,
                                 mtu = mtu,
-                                torBridges = torBridges,
+                                allowIpv6 = allowIpv6,
                                 connectTimeoutMs = connectTimeoutMs,
                                 probeTimeoutMs = probeTimeoutMs,
+                                aetherProtocol = aetherProtocol,
+                                exitCountryCode = exitCountryCode,
+                                scanMode = scanMode,
+                                dpiNoise = dpiNoise,
+                                tlsFragmentEnabled = tlsFragmentEnabled,
+                                tlsFragmentSize = tlsFragmentSize,
+                                tlsFragmentDelay = tlsFragmentDelay,
+                                echEnabled = echEnabled,
+                                ipPreference = ipPreference,
+                                upstreamProxyUrl = upstreamProxyUrl,
+                                preferredMasqueVariant = preferredMasqueVariant,
+                                forceGatewayRescan = forceGatewayRescan,
                                 cleanWarpEndpoint = cleanWarpEndpoint,
+                                splitTunnelingEnabled = splitTunnelingEnabled,
+                                splitTunnelingMode = splitTunnelingMode,
+                                splitTunnelingApps = splitTunnelingApps,
                             ),
                         )
                         mainHandler.post {
@@ -197,6 +312,9 @@ class VpnBridgeHandler(private val activity: Activity) {
                                     "transportLabel" to outcome.transportLabel,
                                     "latencyMs" to outcome.latencyMs,
                                     "usedHevFallback" to outcome.usedHevFallback,
+                                    "activeVariant" to outcome.activeVariant,
+                                    "clashApiPort" to outcome.clashApiPort,
+                                    "loopbackProxyPort" to outcome.loopbackProxyPort,
                                 ),
                             )
                         }
@@ -206,8 +324,9 @@ class VpnBridgeHandler(private val activity: Activity) {
                             "PROBE_TIMEOUT" -> "PROBE_TIMEOUT"
                             else -> "HANDSHAKE_FAILED"
                         }
+                        val diag = VpnSessionCoordinator.getLastDiagnosticMessage()
                         mainHandler.post {
-                            result.error(code, e.message ?: "VPN connection failed", null)
+                            result.error(code, e.message ?: "VPN connection failed", diag)
                         }
                     }
                 }
@@ -224,6 +343,87 @@ class VpnBridgeHandler(private val activity: Activity) {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    private fun queryLaunchableApps(): List<Map<String, Any>> {
+        val pm = activity.applicationContext.packageManager
+        val selfPkg = activity.applicationContext.packageName
+        val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(
+                launcherIntent,
+                PackageManager.ResolveInfoFlags.of(0L),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(launcherIntent, 0)
+        }
+
+        val seen = HashMap<String, Map<String, Any>>(resolveInfos.size)
+        for (ri in resolveInfos) {
+            val appInfo = ri.activityInfo?.applicationInfo ?: continue
+            val pkg = appInfo.packageName ?: continue
+            if (pkg.isBlank() || pkg == selfPkg || seen.containsKey(pkg)) continue
+
+            val nonLocalized = appInfo.nonLocalizedLabel?.toString()?.trim()
+            val label = if (!nonLocalized.isNullOrEmpty()) {
+                nonLocalized
+            } else {
+                try {
+                    ri.loadLabel(pm).toString().trim().ifEmpty { pkg }
+                } catch (_: Exception) {
+                    pkg
+                }
+            }
+
+            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            seen[pkg] = hashMapOf(
+                "packageName" to pkg,
+                "appName" to label,
+                "isSystemApp" to isSystem,
+            )
+        }
+
+        return seen.values.sortedWith(
+            compareBy<Map<String, Any>>(
+                { it["isSystemApp"] as Boolean },
+                { (it["appName"] as String).lowercase() },
+            ),
+        )
+    }
+
+    private fun loadOrRenderAppIconPng(packageName: String): ByteArray? {
+        iconPngCache[packageName]?.let { return it }
+        return try {
+            val pm = activity.applicationContext.packageManager
+            val drawable = pm.getApplicationIcon(packageName)
+            val bitmap = if (drawable is BitmapDrawable &&
+                drawable.bitmap != null &&
+                drawable.bitmap.width == ICON_SIZE_PX &&
+                drawable.bitmap.height == ICON_SIZE_PX
+            ) {
+                drawable.bitmap
+            } else {
+                val bmp = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                drawable.setBounds(0, 0, ICON_SIZE_PX, ICON_SIZE_PX)
+                drawable.draw(canvas)
+                bmp
+            }
+            val stream = ByteArrayOutputStream(2048)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            val bytes = stream.toByteArray()
+            if (bytes.isNotEmpty()) {
+                iconPngCache[packageName] = bytes
+                bytes
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

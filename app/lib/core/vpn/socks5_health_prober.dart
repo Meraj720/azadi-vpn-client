@@ -1,0 +1,644 @@
+﻿import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../constants/endpoint_constants.dart';
+
+/// Probes live internet connectivity over a local SOCKS5 loopback proxy via
+/// RFC 1928 domain-name tunneling + TLS + HTTPS 204 without leaking local DNS.
+abstract final class Socks5HealthProber {
+  static Future<bool> waitForTcpPort({
+    String host = '127.0.0.1',
+    required int port,
+    int hostTimeoutMs = 8000,
+    FutureOr<bool> Function()? isProcessAlive,
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(Duration(milliseconds: hostTimeoutMs));
+    while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled?.call() == true) return false;
+      if (isProcessAlive != null && !(await isProcessAlive())) return false;
+      try {
+        final socket = await Socket.connect(
+          host,
+          port,
+          timeout: const Duration(milliseconds: 350),
+        );
+        await socket.close();
+        socket.destroy();
+        return true;
+      } on Object {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+    return false;
+  }
+
+  static Future<bool> _isTcpPortOpenNow({
+    required String host,
+    required int port,
+  }) async {
+    try {
+      final socket = await Socket.connect(
+        host,
+        port,
+        timeout: const Duration(milliseconds: 350),
+      );
+      await socket.close();
+      socket.destroy();
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Repeatedly probes SOCKS5 + HTTPS 204 until end-to-end tunnel traffic
+  /// succeeds (since Aether binds its local TCP listener before `socks::serve`
+  /// finishes tunnel validation) or the deadline / child exit / cancel fires.
+  ///
+  /// If the loopback SOCKS5 TCP port opened before `timeoutMs` and the core is
+  /// still alive and listening when `timeoutMs` expires, grants at most one
+  /// `tcpGraceExtensionMs` (+5000 ms by default) extension for the in-flight
+  /// HTTP 204 check so a newly connected tunnel is not killed at the last
+  /// second. Never extends if the TCP port never opened or the core exited.
+  static Future<int?> waitForSocks5Ready({
+    String socksHost = '127.0.0.1',
+    required int socksPort,
+    required int timeoutMs,
+    int perAttemptTimeoutMs = 4500,
+    int tcpGraceExtensionMs = 5000,
+    List<String> probeUrls = EndpointConstants.healthProbeUrls,
+    FutureOr<bool> Function()? isProcessAlive,
+    bool Function()? isCancelled,
+  }) async {
+    var deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
+    var graceExtended = false;
+
+    // Wait briefly for the loopback TCP listener before running TLS+HTTP probes
+    // so closed-port connection refused retries do not waste seconds per URL.
+    if (socksHost == '127.0.0.1') {
+      final tcpReady = await waitForTcpPort(
+        host: socksHost,
+        port: socksPort,
+        hostTimeoutMs: timeoutMs,
+        isProcessAlive: isProcessAlive,
+        isCancelled: isCancelled,
+      );
+      if (!tcpReady) return null;
+    }
+
+    while (true) {
+      if (isCancelled?.call() == true) return null;
+      if (isProcessAlive != null && !(await isProcessAlive())) return null;
+      var remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
+      if (remainingMs <= 0) {
+        if (!graceExtended && tcpGraceExtensionMs > 0) {
+          final stillListening = socksHost != '127.0.0.1' ||
+              await _isTcpPortOpenNow(host: socksHost, port: socksPort);
+          if (stillListening &&
+              isCancelled?.call() != true &&
+              (isProcessAlive == null || await isProcessAlive())) {
+            graceExtended = true;
+            deadline =
+                DateTime.now().add(Duration(milliseconds: tcpGraceExtensionMs));
+            remainingMs = tcpGraceExtensionMs;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+
+      final latency = await probeViaSocks5(
+        socksHost: socksHost,
+        socksPort: socksPort,
+        probeUrls: probeUrls,
+        timeoutMs: remainingMs < perAttemptTimeoutMs
+            ? remainingMs
+            : perAttemptTimeoutMs,
+        isCancelled: isCancelled,
+      );
+      if (latency != null) {
+        return latency;
+      }
+      if (isCancelled?.call() == true) return null;
+      if (isProcessAlive != null && !(await isProcessAlive())) return null;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    return null;
+  }
+
+  /// Verifies end-to-end HTTPS 204 connectivity directly through an active TUN
+  /// interface (strictly bypassing any system proxy and enforcing strict TLS).
+  static Future<int?> waitForTunDirect204Ready({
+    required int timeoutMs,
+    int perAttemptTimeoutMs = 4000,
+    List<String> probeUrls = EndpointConstants.healthProbeUrls,
+    Future<bool> Function()? isTunnelAlive,
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
+    while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled?.call() == true) return null;
+      if (isTunnelAlive != null && !await isTunnelAlive()) return null;
+      final remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
+      if (remainingMs <= 0) break;
+
+      final latency = await probeTunDirect204(
+        probeUrls: probeUrls,
+        timeoutMs: remainingMs < perAttemptTimeoutMs
+            ? remainingMs
+            : perAttemptTimeoutMs,
+        isCancelled: isCancelled,
+      );
+      if (latency != null) {
+        return latency;
+      }
+      if (isCancelled?.call() == true) return null;
+      if (isTunnelAlive != null && !await isTunnelAlive()) return null;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return null;
+  }
+
+  /// Measures a lightweight warm HTTPS 204 round-trip latency over an already
+  /// established tunnel so Home screen displays true tunnel RTT instead of
+  /// cold-start TLS/handshake duration.
+  static Future<int?> measureWarmTunnelLatencyMs({
+    int? socksPort,
+    bool isTunMode = false,
+  }) async {
+    Future<int?> runSingle() {
+      if (!isTunMode && socksPort != null && socksPort > 0) {
+        return probeViaSocks5(
+          socksPort: socksPort,
+          probeUrls: const <String>['https://cp.cloudflare.com/generate_204'],
+          timeoutMs: 3000,
+        );
+      }
+      return probeTunDirect204(
+        probeUrls: const <String>['https://cp.cloudflare.com/generate_204'],
+        timeoutMs: 3000,
+      );
+    }
+
+    // Warm up connection path, then take the average of up to 2 warm samples.
+    final first = await runSingle();
+    final samples = <int>[?first];
+    final second = await runSingle();
+    if (second != null) samples.add(second);
+    final third = await runSingle();
+    if (third != null) samples.add(third);
+
+    if (samples.isEmpty) return null;
+    if (samples.length > 1) {
+      // Drop the first cold sample if warm follow-ups succeeded.
+      samples.removeAt(0);
+    }
+    final sum = samples.fold<int>(0, (a, b) => a + b);
+    return (sum / samples.length).round().clamp(1, 9999);
+  }
+
+  static Future<int?> probeTunDirect204({
+    List<String> probeUrls = EndpointConstants.healthProbeUrls,
+    int timeoutMs = 4000,
+    bool Function()? isCancelled,
+  }) async {
+    final urls =
+        probeUrls.isEmpty ? EndpointConstants.healthProbeUrls : probeUrls;
+    final splitMs = timeoutMs ~/ urls.length;
+    final minAttemptMs = timeoutMs < 2500 ? timeoutMs : 2500;
+    final perAttemptTimeout = Duration(
+      milliseconds: splitMs.clamp(minAttemptMs, timeoutMs),
+    );
+
+    final client = HttpClient()
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionTimeout = perAttemptTimeout;
+    try {
+      for (final rawUrl in urls) {
+        if (isCancelled?.call() == true) return null;
+        final uri = Uri.tryParse(rawUrl);
+        if (uri == null || uri.host.isEmpty) continue;
+        final sw = Stopwatch()..start();
+        try {
+          final req = await client.getUrl(uri).timeout(perAttemptTimeout);
+          req.headers.set(HttpHeaders.userAgentHeader, 'AzadiVPN-Probe/1.0');
+          req.headers.set(HttpHeaders.connectionHeader, 'close');
+          final resp = await req.close().timeout(perAttemptTimeout);
+          await resp.drain<void>().catchError((Object _) {});
+          sw.stop();
+          if (resp.statusCode == 204 ||
+              (resp.statusCode >= 200 && resp.statusCode < 300)) {
+            return sw.elapsedMilliseconds < 1 ? 1 : sw.elapsedMilliseconds;
+          }
+        } on Object {
+          // Try next probe URL cleanly.
+        } finally {
+          sw.stop();
+        }
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<int?> probeViaSocks5({
+    String socksHost = '127.0.0.1',
+    required int socksPort,
+    List<String> probeUrls = EndpointConstants.healthProbeUrls,
+    int timeoutMs = EndpointConstants.healthProbeTimeoutMs,
+    bool Function()? isCancelled,
+  }) async {
+    final urls =
+        probeUrls.isEmpty ? EndpointConstants.healthProbeUrls : probeUrls;
+    final splitMs = timeoutMs ~/ urls.length;
+    final minAttemptMs = timeoutMs < 3500 ? timeoutMs : 3500;
+    final perAttemptTimeout = Duration(
+      milliseconds: splitMs.clamp(minAttemptMs, timeoutMs),
+    );
+
+    for (final rawUrl in urls) {
+      if (isCancelled?.call() == true) return null;
+      final uri = Uri.tryParse(rawUrl);
+      if (uri == null || uri.host.isEmpty) continue;
+      final port = uri.hasPort ? uri.port : (uri.scheme == 'https' ? 443 : 80);
+
+      final outcome = await _probeSingleUrl(
+        socksHost: socksHost,
+        socksPort: socksPort,
+        targetHost: uri.host,
+        targetPort: port,
+        targetPath: uri.path.isEmpty ? '/generate_204' : uri.path,
+        useTls: uri.scheme == 'https',
+        timeout: perAttemptTimeout,
+        isCancelled: isCancelled,
+      );
+      if (outcome.latencyMs != null) {
+        return outcome.latencyMs;
+      }
+      // If the local SOCKS5 listener itself refused/timed out, retrying other
+      // probe URLs on the same dead loopback socket would only waste time.
+      if (outcome.localConnectFailed) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  static Future<({int? latencyMs, bool localConnectFailed})> _probeSingleUrl({
+    required String socksHost,
+    required int socksPort,
+    required String targetHost,
+    required int targetPort,
+    required String targetPath,
+    required bool useTls,
+    required Duration timeout,
+    bool Function()? isCancelled,
+  }) async {
+    RawSocket? rawSocket;
+    RawSecureSocket? tlsSocket;
+    _RawSocketReader? rawReader;
+    _RawSocketReader? activeReader;
+    final stopwatch = Stopwatch()..start();
+    final deadline = DateTime.now().add(timeout);
+
+    Duration remainingTimeout() {
+      final rem = deadline.difference(DateTime.now());
+      return rem.isNegative ? Duration.zero : rem;
+    }
+
+    try {
+      try {
+        rawSocket =
+            await RawSocket.connect(socksHost, socksPort, timeout: timeout);
+      } on Object {
+        return (latencyMs: null, localConnectFailed: true);
+      }
+      if (isCancelled?.call() == true) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      rawReader = _RawSocketReader(rawSocket);
+
+      // SOCKS5 greeting: VER=5, NMETHODS=1, NO AUTH (0x00).
+      final greetingSent = await rawReader.writeAll(
+        const <int>[0x05, 0x01, 0x00],
+        remainingTimeout(),
+        isCancelled: isCancelled,
+      );
+      if (!greetingSent) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      final methodReply = await rawReader.readExact(2, remainingTimeout(),
+          isCancelled: isCancelled);
+      if (methodReply == null ||
+          methodReply[0] != 0x05 ||
+          methodReply[1] != 0x00) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      // SOCKS5 CONNECT with domain ATYP=0x03 so DNS stays inside tunnel.
+      final hostBytes = utf8.encode(targetHost);
+      if (hostBytes.length > 255) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+      final connectReq = <int>[
+        0x05,
+        0x01,
+        0x00,
+        0x03,
+        hostBytes.length,
+        ...hostBytes,
+        (targetPort >> 8) & 0xFF,
+        targetPort & 0xFF,
+      ];
+      final connectSent = await rawReader.writeAll(
+        connectReq,
+        remainingTimeout(),
+        isCancelled: isCancelled,
+      );
+      if (!connectSent) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      final connectReplyHead = await rawReader.readExact(4, remainingTimeout(),
+          isCancelled: isCancelled);
+      if (connectReplyHead == null ||
+          connectReplyHead[0] != 0x05 ||
+          connectReplyHead[1] != 0x00) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      final addrType = connectReplyHead[3];
+      final extraBytes = switch (addrType) {
+        0x01 => 4 + 2,
+        0x04 => 16 + 2,
+        0x03 => null,
+        _ => -1,
+      };
+      if (extraBytes == -1) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+      if (extraBytes != null) {
+        if (await rawReader.readExact(extraBytes, remainingTimeout(),
+                isCancelled: isCancelled) ==
+            null) {
+          return (latencyMs: null, localConnectFailed: false);
+        }
+      } else {
+        final lenBuf = await rawReader.readExact(1, remainingTimeout(),
+            isCancelled: isCancelled);
+        if (lenBuf == null ||
+            await rawReader.readExact(lenBuf[0] + 2, remainingTimeout(),
+                    isCancelled: isCancelled) ==
+                null) {
+          return (latencyMs: null, localConnectFailed: false);
+        }
+      }
+
+      if (useTls) {
+        final sub = rawReader.detachForTlsUpgrade();
+        rawReader = null;
+        final rem = remainingTimeout();
+        if (rem <= Duration.zero || isCancelled?.call() == true) {
+          return (latencyMs: null, localConnectFailed: false);
+        }
+        tlsSocket = await RawSecureSocket.secure(
+          rawSocket,
+          subscription: sub,
+          host: targetHost,
+        ).timeout(rem);
+        if (isCancelled?.call() == true) {
+          return (latencyMs: null, localConnectFailed: false);
+        }
+        activeReader = _RawSocketReader(tlsSocket);
+      } else {
+        activeReader = rawReader;
+      }
+
+      final req = 'GET $targetPath HTTP/1.1\r\n'
+          'Host: $targetHost\r\n'
+          'User-Agent: AzadiVPN-Probe/1.0\r\n'
+          'Connection: close\r\n\r\n';
+      final reqSent = await activeReader.writeAll(
+        latin1.encode(req),
+        remainingTimeout(),
+        isCancelled: isCancelled,
+      );
+      if (!reqSent) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
+      final line = await activeReader.readStatusLine(
+        remainingTimeout(),
+        isCancelled: isCancelled,
+      );
+      if (line == null) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+      final statusMatch = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(line);
+      if (statusMatch == null) {
+        return (latencyMs: null, localConnectFailed: false);
+      }
+      final statusCode = int.tryParse(statusMatch.group(1) ?? '');
+      if (statusCode == 204 ||
+          (statusCode != null && statusCode >= 200 && statusCode < 300)) {
+        stopwatch.stop();
+        return (
+          latencyMs: stopwatch.elapsedMilliseconds < 1
+              ? 1
+              : stopwatch.elapsedMilliseconds,
+          localConnectFailed: false,
+        );
+      }
+      return (latencyMs: null, localConnectFailed: false);
+    } on Object {
+      return (latencyMs: null, localConnectFailed: false);
+    } finally {
+      stopwatch.stop();
+      await activeReader?.dispose();
+      await rawReader?.dispose();
+      try {
+        tlsSocket?.shutdown(SocketDirection.both);
+      } on Object {
+        // Ignore shutdown errors on closing socket.
+      }
+      try {
+        await tlsSocket?.close();
+      } on Object {
+        // Ignore close errors.
+      }
+      try {
+        await rawSocket?.close();
+      } on Object {
+        // Ignore close errors.
+      }
+    }
+  }
+}
+
+class _RawSocketReader {
+  _RawSocketReader(this._socket) {
+    _socket.readEventsEnabled = true;
+    _socket.writeEventsEnabled = false;
+    _sub = _socket.listen(
+      _onEvent,
+      onError: (_) {
+        _closed = true;
+        _notifyWaiters();
+      },
+      onDone: () {
+        _closed = true;
+        _notifyWaiters();
+      },
+      cancelOnError: true,
+    );
+  }
+
+  final RawSocket _socket;
+  late StreamSubscription<RawSocketEvent> _sub;
+  final List<int> _buffer = <int>[];
+  bool _closed = false;
+  bool _detached = false;
+  Completer<void>? _eventSignal;
+
+  void _onEvent(RawSocketEvent event) {
+    if (event == RawSocketEvent.read) {
+      final chunk = _socket.read();
+      if (chunk != null && chunk.isNotEmpty) {
+        _buffer.addAll(chunk);
+      }
+      _notifyWaiters();
+    } else if (event == RawSocketEvent.write) {
+      _socket.writeEventsEnabled = false;
+      _notifyWaiters();
+    } else if (event == RawSocketEvent.readClosed ||
+        event == RawSocketEvent.closed) {
+      _closed = true;
+      _notifyWaiters();
+    }
+  }
+
+  void _notifyWaiters() {
+    final c = _eventSignal;
+    if (c != null && !c.isCompleted) {
+      c.complete();
+    }
+    _eventSignal = null;
+  }
+
+  Future<bool> _waitForEvent(Duration timeout) async {
+    if (timeout <= Duration.zero) return false;
+    final c = _eventSignal ??= Completer<void>();
+    try {
+      await c.future.timeout(timeout);
+      return true;
+    } on TimeoutException {
+      if (identical(_eventSignal, c)) {
+        _eventSignal = null;
+      }
+      return false;
+    }
+  }
+
+  Future<bool> writeAll(
+    List<int> bytes,
+    Duration timeout, {
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    var offset = 0;
+    while (offset < bytes.length) {
+      if (_closed || isCancelled?.call() == true) return false;
+      final written = _socket.write(bytes, offset, bytes.length - offset);
+      if (written > 0) {
+        offset += written;
+        continue;
+      }
+      final rem = deadline.difference(DateTime.now());
+      if (rem <= Duration.zero) return false;
+      _socket.writeEventsEnabled = true;
+      if (!await _waitForEvent(rem)) return false;
+    }
+    return true;
+  }
+
+  Future<Uint8List?> readExact(
+    int count,
+    Duration timeout, {
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (_buffer.length < count) {
+      final available = _socket.available();
+      if (available > 0) {
+        final chunk = _socket.read(available);
+        if (chunk != null && chunk.isNotEmpty) {
+          _buffer.addAll(chunk);
+          continue;
+        }
+      }
+      if (_closed || isCancelled?.call() == true) return null;
+      final rem = deadline.difference(DateTime.now());
+      if (rem <= Duration.zero) return null;
+      _socket.readEventsEnabled = true;
+      if (!await _waitForEvent(rem)) return null;
+    }
+    final out = Uint8List.fromList(_buffer.sublist(0, count));
+    _buffer.removeRange(0, count);
+    return out;
+  }
+
+  Future<String?> readStatusLine(
+    Duration timeout, {
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      if (isCancelled?.call() == true) return null;
+      if (_buffer.isNotEmpty) {
+        final text = latin1.decode(_buffer, allowInvalid: true);
+        final idx = text.indexOf('\r\n');
+        if (idx != -1) {
+          return text.substring(0, idx);
+        }
+        if (_closed) {
+          return text.split('\r\n').first;
+        }
+      } else if (_closed) {
+        return null;
+      }
+      final available = _socket.available();
+      if (available > 0) {
+        final chunk = _socket.read(available);
+        if (chunk != null && chunk.isNotEmpty) {
+          _buffer.addAll(chunk);
+          continue;
+        }
+      }
+      final rem = deadline.difference(DateTime.now());
+      if (rem <= Duration.zero) return null;
+      _socket.readEventsEnabled = true;
+      if (!await _waitForEvent(rem)) return null;
+    }
+  }
+
+  StreamSubscription<RawSocketEvent> detachForTlsUpgrade() {
+    _detached = true;
+    _socket.readEventsEnabled = false;
+    _socket.writeEventsEnabled = false;
+    return _sub;
+  }
+
+  Future<void> dispose() async {
+    _notifyWaiters();
+    if (!_detached) {
+      await _sub.cancel().catchError((Object _) {});
+    }
+  }
+}

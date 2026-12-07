@@ -138,6 +138,41 @@ class GeoRulesUpdaterService {
     return (rulesDir: '', geoipPath: '', geositePath: '');
   }
 
+  /// Resolves the highest-priority valid `.srs` pair on Android:
+  /// 1. Runtime auto-updated rules (`<AppSupport>/AzadiVPN/rules`) if valid
+  /// 2. Bundled rule-set files unpacked from Android APK assets
+  static Future<({String geoipPath, String geositePath, bool usedUpdated})>
+      resolveAndroidRules({
+    required String bundledGeoipPath,
+    required String bundledGeositePath,
+    Directory? overrideRuntimeRulesDir,
+  }) async {
+    if (!kIsWeb &&
+        (overrideRuntimeRulesDir != null ||
+            !Platform.environment.containsKey('FLUTTER_TEST'))) {
+      try {
+        final dir = overrideRuntimeRulesDir ?? await defaultRuntimeRulesDir();
+        final geoip = File('${dir.path}${Platform.pathSeparator}geoip-ir.srs');
+        final geosite =
+            File('${dir.path}${Platform.pathSeparator}geosite-ir.srs');
+        if (isValidSrsFile(geoip) && isValidSrsFile(geosite)) {
+          return (
+            geoipPath: geoip.path,
+            geositePath: geosite.path,
+            usedUpdated: true,
+          );
+        }
+      } on Object {
+        // Fall back cleanly to bundled APK asset paths.
+      }
+    }
+    return (
+      geoipPath: bundledGeoipPath,
+      geositePath: bundledGeositePath,
+      usedUpdated: false,
+    );
+  }
+
   /// Checks whether the 7-day cadence has elapsed and atomically updates both
   /// `geoip-ir.srs` and `geosite-ir.srs` when `isVpnConnected == true`.
   Future<bool> updateIfDue({

@@ -251,6 +251,10 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
   Future<void> _lookupTunnelExitIpOnce() async {
     if (!_activeConnected) return;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    final loopbackPort = ref.read(activeLoopbackProxyPortProvider);
+    if (loopbackPort != null && loopbackPort > 0) {
+      client.findProxy = (_) => 'PROXY 127.0.0.1:$loopbackPort';
+    }
     try {
       for (final rawUrl in EndpointConstants.connectedExitIpLookupUrls) {
         if (!_activeConnected) return;
@@ -328,10 +332,31 @@ class ActiveClashApiPortNotifier extends Notifier<int> {
 }
 
 /// Tracks the active local Clash API port (defaults to 18290, or dynamic free
-/// fallback if 18290 was occupied by another app on Windows).
+/// fallback if 18290 was occupied by another app on Windows/Android).
 final activeClashApiPortProvider =
     NotifierProvider<ActiveClashApiPortNotifier, int>(
   ActiveClashApiPortNotifier.new,
+);
+
+class ActiveLoopbackProxyPortNotifier extends Notifier<int?> {
+  @override
+  int? build() => null;
+
+  void setPort(int? port) {
+    if (port == null || port < 1024 || port > 65535) {
+      state = null;
+    } else {
+      state = port;
+    }
+  }
+}
+
+/// Tracks the active local `sing-box` loopback mixed proxy port on Android
+/// (`127.0.0.1:<port>`) so exit-IP lookups and warm tunnel probes traverse the
+/// VPN tunnel even though `me.azadivpn.app` is excluded from Android TUN.
+final activeLoopbackProxyPortProvider =
+    NotifierProvider<ActiveLoopbackProxyPortNotifier, int?>(
+  ActiveLoopbackProxyPortNotifier.new,
 );
 
 final liveTrafficMonitorProvider =

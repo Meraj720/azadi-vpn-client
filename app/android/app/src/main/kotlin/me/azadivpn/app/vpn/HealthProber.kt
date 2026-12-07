@@ -71,21 +71,59 @@ object HealthProber {
         return false
     }
 
+    private fun isTcpPortOpenNow(host: String, port: Int): Boolean {
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), 350)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun waitForSocks5Ready(
         host: String,
         port: Int,
         timeoutMs: Int,
         perAttemptTimeoutMs: Int = 4500,
+        tcpGraceExtensionMs: Int = 5000,
         isProcessAlive: () -> Boolean,
         isCancelled: () -> Boolean,
     ): Int? {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
+        var deadline = System.currentTimeMillis() + timeoutMs
+        var graceExtended = false
+
+        if (host == "127.0.0.1") {
+            val tcpReady = waitForTcpPort(
+                host = host,
+                port = port,
+                timeoutMs = timeoutMs,
+                isProcessAlive = isProcessAlive,
+                isCancelled = isCancelled,
+            )
+            if (!tcpReady) return null
+        }
+
+        while (true) {
             if (isCancelled() || !isProcessAlive()) {
                 return null
             }
-            val remaining = (deadline - System.currentTimeMillis()).toInt()
-            if (remaining <= 0) break
+            var remaining = (deadline - System.currentTimeMillis()).toInt()
+            if (remaining <= 0) {
+                if (!graceExtended && tcpGraceExtensionMs > 0) {
+                    val stillListening = host != "127.0.0.1" || isTcpPortOpenNow(host, port)
+                    if (stillListening && !isCancelled() && isProcessAlive()) {
+                        graceExtended = true
+                        deadline = System.currentTimeMillis() + tcpGraceExtensionMs
+                        remaining = tcpGraceExtensionMs
+                    } else {
+                        break
+                    }
+                } else {
+                    break
+                }
+            }
             val latency = probeViaSocks5(
                 host = host,
                 port = port,
@@ -99,11 +137,12 @@ object HealthProber {
                 return null
             }
             val sleepMs = minOf(250L, max(0L, deadline - System.currentTimeMillis()))
-            if (sleepMs <= 0L) break
-            try {
-                Thread.sleep(sleepMs)
-            } catch (_: InterruptedException) {
-                return null
+            if (sleepMs > 0L) {
+                try {
+                    Thread.sleep(sleepMs)
+                } catch (_: InterruptedException) {
+                    return null
+                }
             }
         }
         return null

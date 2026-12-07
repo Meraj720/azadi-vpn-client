@@ -1,3 +1,8 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, kIsWeb, TargetPlatform;
+
 /// Free-plan routing modes for Stage 1:
 /// - `smartConnect` (`Smart Connect` — default): tries `Turbo` (`Aether MASQUE Direct`)
 ///   first and automatically falls back to `Global` (`VLESS + Reality`) when available.
@@ -277,6 +282,9 @@ abstract final class VpnOptionValidators {
     r'^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\.exe$',
     caseSensitive: false,
   );
+  static final RegExp _androidPackageRe = RegExp(
+    r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$',
+  );
   static final RegExp _dnsLabelRe = RegExp(
     r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
   );
@@ -286,6 +294,10 @@ abstract final class VpnOptionValidators {
     'aether.exe',
     'azadivpnservice.exe',
     'sing-box.exe',
+  };
+
+  static const Set<String> protectedAndroidPackageNames = <String>{
+    'me.azadivpn.app',
   };
 
   static const int maxSplitTunnelingApps = 128;
@@ -351,6 +363,55 @@ abstract final class VpnOptionValidators {
       }
     }
     return List<String>.unmodifiable(out);
+  }
+
+  /// Validates an Android application package name (e.g. `com.whatsapp`),
+  /// excluding Azadi VPN's own package (`me.azadivpn.app`).
+  static String? normalizeAndroidPackageName(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty ||
+        trimmed.length > 128 ||
+        !_androidPackageRe.hasMatch(trimmed)) {
+      return null;
+    }
+    if (protectedAndroidPackageNames.contains(trimmed.toLowerCase())) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  static List<String> sanitizeAndroidPackageNames(Iterable<String> rawList) {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final raw in rawList) {
+      final clean = normalizeAndroidPackageName(raw);
+      if (clean == null) continue;
+      final key = clean.toLowerCase();
+      if (seen.add(key)) {
+        out.add(clean);
+        if (out.length >= maxSplitTunnelingApps) break;
+      }
+    }
+    return List<String>.unmodifiable(out);
+  }
+
+  static bool get isAndroidPlatform {
+    if (kIsWeb) return false;
+    final override = debugDefaultTargetPlatformOverride;
+    if (override != null) {
+      return override == TargetPlatform.android;
+    }
+    return Platform.isAndroid;
+  }
+
+  static List<String> sanitizeSplitTunnelingAppsForPlatform(
+    Iterable<String> rawList, {
+    bool? isAndroid,
+  }) {
+    final targetAndroid = isAndroid ?? isAndroidPlatform;
+    return targetAndroid
+        ? sanitizeAndroidPackageNames(rawList)
+        : sanitizeProcessNames(rawList);
   }
 
   /// Validates and normalizes domain suffix rules such as `example.com` or `.ir`.

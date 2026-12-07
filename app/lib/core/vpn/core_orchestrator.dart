@@ -249,12 +249,16 @@ class CoreOrchestrator {
     String dnsServer = EndpointConstants.tunnelDohHost,
     int? clashApiPort = EndpointConstants.clashApiPort,
     int? customMtu,
+    bool allowIpv6 = false,
+    bool captureIpv6InTun = false,
+    int? loopbackMixedPort,
     bool splitTunnelingEnabled = false,
     String splitTunnelingMode = 'bypass',
     List<String> splitTunnelingApps = const <String>[],
     List<String> splitTunnelingDomains = const <String>[],
     List<String> splitTunnelingIps = const <String>[],
     bool splitTunnelingExcludeLan = true,
+    bool handleAppsInPlatformVpn = false,
   }) async {
     _cancelled = false;
 
@@ -324,10 +328,12 @@ class CoreOrchestrator {
               smartRouteEnabled: smartRouteEnabled,
               geoipIrRulePath: geoipIrRulePath,
               geositeIrRulePath: geositeIrRulePath,
-              allowIpv6: false,
+              allowIpv6: allowIpv6,
+              captureIpv6InTun: captureIpv6InTun,
               mtu: effectiveMtu,
               inboundMode: inboundMode,
               localProxyPort: localProxyPort,
+              loopbackMixedPort: loopbackMixedPort,
               tunInterfaceName: tunInterfaceName,
               strictRoute: strictRoute,
               processNamesBypass: processNamesBypass,
@@ -339,6 +345,7 @@ class CoreOrchestrator {
               splitTunnelingDomains: splitTunnelingDomains,
               splitTunnelingIps: splitTunnelingIps,
               splitTunnelingExcludeLan: splitTunnelingExcludeLan,
+              handleAppsInPlatformVpn: handleAppsInPlatformVpn,
             ),
           );
           try {
@@ -376,10 +383,12 @@ class CoreOrchestrator {
           smartRouteEnabled: smartRouteEnabled,
           geoipIrRulePath: geoipIrRulePath,
           geositeIrRulePath: geositeIrRulePath,
-          allowIpv6: false,
+          allowIpv6: allowIpv6,
+          captureIpv6InTun: captureIpv6InTun,
           mtu: effectiveMtu,
           inboundMode: inboundMode,
           localProxyPort: localProxyPort,
+          loopbackMixedPort: loopbackMixedPort,
           tunInterfaceName: tunInterfaceName,
           strictRoute: strictRoute,
           processNamesBypass: processNamesBypass,
@@ -391,13 +400,14 @@ class CoreOrchestrator {
           splitTunnelingDomains: splitTunnelingDomains,
           splitTunnelingIps: splitTunnelingIps,
           splitTunnelingExcludeLan: splitTunnelingExcludeLan,
+          handleAppsInPlatformVpn: handleAppsInPlatformVpn,
         ),
       );
 
       final hevYaml = SingBoxConfigBuilder.buildHevSocks5Yaml(
         socksPort: socksPort,
         mtu: effectiveMtu,
-        allowIpv6: false,
+        allowIpv6: allowIpv6,
       );
 
       try {

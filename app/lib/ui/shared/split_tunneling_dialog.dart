@@ -11,6 +11,8 @@ import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/vpn/vpn_controller.dart';
+import '../../platform/android/android_vpn_bridge.dart';
+import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../../platform/windows/windows_apps_scanner.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
@@ -93,6 +95,7 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
   final Set<String> _customAppLowers = <String>{};
   final Map<String, Uint8List> _iconPngCache = <String, Uint8List>{};
   Map<String, String> _pendingServiceIconPaths = const <String, String>{};
+  List<String> _pendingAndroidServicePackages = const <String>[];
 
   int _activeTab = 0; // 0 = Apps, 1 = Domains & IPs
   bool _loadingApps = false;
@@ -110,6 +113,8 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
   String? _exeError;
   String? _domainIpError;
 
+  bool get _isAndroid => VpnOptionValidators.isAndroidPlatform;
+
   @override
   void initState() {
     super.initState();
@@ -122,15 +127,46 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     _domains = initial.splitTunnelingDomains.toList(growable: true);
     _ips = initial.splitTunnelingIps.toList(growable: true);
     _excludeLan = initial.splitTunnelingExcludeLan;
-    final scanner = ref.read(windowsAppsScannerProvider);
-    final cachedApps = scanner.cachedApps;
-    if (cachedApps != null && cachedApps.isNotEmpty) {
-      _discoveredApps = cachedApps;
-      _appsLoaded = true;
-      _iconPngCache.addAll(scanner.cachedIcons);
-      _markMissingSelectedAsCustom(cachedApps);
+    if (_isAndroid) {
+      final bridge = ref.read(androidVpnBridgeProvider);
+      _iconPngCache.addAll(bridge.cachedIcons);
+      final cachedAndroid = bridge.cachedInstalledApps;
+      if (cachedAndroid != null && cachedAndroid.isNotEmpty) {
+        final mapped = _mapAndroidApps(cachedAndroid);
+        _discoveredApps = mapped;
+        _appsLoaded = true;
+        _markMissingSelectedAsCustom(mapped);
+        _scheduleAndroidIconLoading(mapped);
+      }
+      _loadDiscoveredApps(
+        silentRefresh: cachedAndroid != null && cachedAndroid.isNotEmpty,
+      );
+    } else {
+      final scanner = ref.read(windowsAppsScannerProvider);
+      final cachedApps = scanner.cachedApps;
+      if (cachedApps != null && cachedApps.isNotEmpty) {
+        _discoveredApps = cachedApps;
+        _appsLoaded = true;
+        _iconPngCache.addAll(scanner.cachedIcons);
+        _markMissingSelectedAsCustom(cachedApps);
+      }
+      _loadDiscoveredApps(
+        silentRefresh: cachedApps != null && cachedApps.isNotEmpty,
+      );
     }
-    _loadDiscoveredApps(silentRefresh: cachedApps != null && cachedApps.isNotEmpty);
+  }
+
+  List<WindowsInstalledApp> _mapAndroidApps(List<AndroidInstalledApp> apps) {
+    return apps
+        .map(
+          (a) => WindowsInstalledApp(
+            exeName: a.packageName,
+            displayName: a.appName,
+            isRunning: false,
+            isBackgroundService: a.isSystemApp,
+          ),
+        )
+        .toList(growable: false);
   }
 
   void _markMissingSelectedAsCustom(List<WindowsInstalledApp> apps) {
@@ -156,6 +192,21 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
       setState(() => _loadingApps = true);
     }
     try {
+      if (_isAndroid) {
+        final androidApps =
+            await ref.read(androidVpnBridgeProvider).getInstalledApps();
+        if (!mounted) return;
+        final mapped = _mapAndroidApps(androidApps);
+        _markMissingSelectedAsCustom(mapped);
+        setState(() {
+          _discoveredApps = mapped;
+          _loadingApps = false;
+          _appsLoaded = true;
+        });
+        _scheduleAndroidIconLoading(mapped);
+        return;
+      }
+
       final apps = await ref
           .read(windowsAppsScannerProvider)
           .scanInstalledAndRunningApps();
@@ -190,6 +241,57 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
         _loadingApps = false;
         _appsLoaded = true;
       });
+    }
+  }
+
+  void _scheduleAndroidIconLoading(List<WindowsInstalledApp> apps) {
+    final priority = <String>[];
+    final secondary = <String>[];
+    final systemPkgs = <String>[];
+    for (final app in apps) {
+      final pkg = app.exeName;
+      final lower = pkg.toLowerCase();
+      if (_iconPngCache.containsKey(lower)) continue;
+      if (app.isBackgroundService && !_isAppSelected(lower)) {
+        systemPkgs.add(pkg);
+      } else if (priority.length < 24 || _isAppSelected(lower)) {
+        priority.add(pkg);
+      } else {
+        secondary.add(pkg);
+      }
+    }
+    _pendingAndroidServicePackages = systemPkgs;
+    if (priority.isNotEmpty || secondary.isNotEmpty) {
+      unawaited(_loadAndroidPriorityThenSecondary(priority, secondary));
+    }
+  }
+
+  Future<void> _loadAndroidPriorityThenSecondary(
+    List<String> priority,
+    List<String> secondary,
+  ) async {
+    if (priority.isNotEmpty) {
+      await _loadAndroidIconsBatch(priority);
+    }
+    if (mounted && secondary.isNotEmpty) {
+      await _loadAndroidIconsBatch(secondary);
+    }
+  }
+
+  Future<void> _loadAndroidIconsBatch(List<String> packages) async {
+    final missing = packages
+        .where((p) => p.isNotEmpty && !_iconPngCache.containsKey(p.toLowerCase()))
+        .toList(growable: false);
+    if (missing.isEmpty) return;
+    try {
+      final loaded =
+          await ref.read(androidVpnBridgeProvider).loadAppIconsPng(missing);
+      if (!mounted || loaded.isEmpty) return;
+      setState(() {
+        _iconPngCache.addAll(loaded);
+      });
+    } on Object {
+      // Fall back cleanly to brand vector icon if extraction fails.
     }
   }
 
@@ -241,7 +343,9 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
 
   void _toggleApp(String exeName) {
     _playTap();
-    final clean = VpnOptionValidators.normalizeProcessName(exeName);
+    final clean = _isAndroid
+        ? VpnOptionValidators.normalizeAndroidPackageName(exeName)
+        : VpnOptionValidators.normalizeProcessName(exeName);
     if (clean == null) return;
     final lower = clean.toLowerCase();
     setState(() {
@@ -368,7 +472,10 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
     _playTap();
 
     final prev = ref.read(settingsProvider);
-    final sanitizedApps = VpnOptionValidators.sanitizeProcessNames(_selectedApps);
+    final sanitizedApps = VpnOptionValidators.sanitizeSplitTunnelingAppsForPlatform(
+      _selectedApps,
+      isAndroid: _isAndroid,
+    );
     final sanitizedDomains = VpnOptionValidators.sanitizeDomainRules(_domains);
     final sanitizedIps = VpnOptionValidators.sanitizeIpCidrRules(_ips);
 
@@ -464,8 +571,15 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
 
   static String _stemTitle(String exeName) {
     final lower = exeName.toLowerCase();
-    final stem =
-        lower.endsWith('.exe') ? exeName.substring(0, exeName.length - 4) : exeName;
+    if (lower.endsWith('.exe')) {
+      final stem = exeName.substring(0, exeName.length - 4);
+      if (stem.isEmpty) return exeName;
+      return stem[0].toUpperCase() + stem.substring(1);
+    }
+    final dotIdx = exeName.lastIndexOf('.');
+    final stem = dotIdx >= 0 && dotIdx + 1 < exeName.length
+        ? exeName.substring(dotIdx + 1)
+        : exeName;
     if (stem.isEmpty) return exeName;
     return stem[0].toUpperCase() + stem.substring(1);
   }
@@ -1009,17 +1123,19 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            _StitchPlusActionButton(
-              label: l10n.splitTunnelingAddExeButton,
-              onPressed: () {
-                _playTap();
-                setState(() {
-                  _showManualExeBar = !_showManualExeBar;
-                  _exeError = null;
-                });
-              },
-            ),
+            if (!_isAndroid) ...<Widget>[
+              const SizedBox(width: 8),
+              _StitchPlusActionButton(
+                label: l10n.splitTunnelingAddExeButton,
+                onPressed: () {
+                  _playTap();
+                  setState(() {
+                    _showManualExeBar = !_showManualExeBar;
+                    _exeError = null;
+                  });
+                },
+              ),
+            ],
           ],
         ),
         if (_showManualExeBar) ...[
@@ -1179,8 +1295,14 @@ class _SplitTunnelingDialogState extends ConsumerState<SplitTunnelingDialog> {
                   _playTap();
                   final next = !_showBackgroundServices;
                   setState(() => _showBackgroundServices = next);
-                  if (next && _pendingServiceIconPaths.isNotEmpty) {
-                    unawaited(_loadIconsBatch(_pendingServiceIconPaths));
+                  if (next) {
+                    if (_isAndroid && _pendingAndroidServicePackages.isNotEmpty) {
+                      final toLoad = _pendingAndroidServicePackages;
+                      _pendingAndroidServicePackages = const <String>[];
+                      unawaited(_loadAndroidIconsBatch(toLoad));
+                    } else if (_pendingServiceIconPaths.isNotEmpty) {
+                      unawaited(_loadIconsBatch(_pendingServiceIconPaths));
+                    }
                   }
                 },
                 borderRadius: BorderRadius.circular(6),

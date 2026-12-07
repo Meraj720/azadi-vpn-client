@@ -13,18 +13,46 @@ class AndroidPreparedRuleSets {
   final String dataDir;
 }
 
+class AndroidInstalledApp {
+  const AndroidInstalledApp({
+    required this.packageName,
+    required this.appName,
+    this.isSystemApp = false,
+  });
+
+  final String packageName;
+  final String appName;
+  final bool isSystemApp;
+
+  factory AndroidInstalledApp.fromMap(Map<Object?, Object?> map) {
+    final pkg = map['packageName'] as String? ?? '';
+    final name = map['appName'] as String? ?? '';
+    return AndroidInstalledApp(
+      packageName: pkg,
+      appName: name.isNotEmpty ? name : pkg,
+      isSystemApp: map['isSystemApp'] as bool? ?? false,
+    );
+  }
+}
+
 class AndroidCoreConnectResult {
   const AndroidCoreConnectResult({
     required this.engineKey,
     required this.transportLabel,
     required this.latencyMs,
     this.usedHevFallback = false,
+    this.activeVariant,
+    this.clashApiPort = 0,
+    this.loopbackProxyPort = 0,
   });
 
   final String engineKey;
   final String transportLabel;
   final int latencyMs;
   final bool usedHevFallback;
+  final String? activeVariant;
+  final int clashApiPort;
+  final int loopbackProxyPort;
 }
 
 class AndroidVpnStatusEvent {
@@ -35,6 +63,8 @@ class AndroidVpnStatusEvent {
     this.latencyMs,
     this.errorCode,
     this.isReconnecting = false,
+    this.diagnosticMessage,
+    this.diagnosticLevel,
   });
 
   final String status;
@@ -43,6 +73,8 @@ class AndroidVpnStatusEvent {
   final int? latencyMs;
   final String? errorCode;
   final bool isReconnecting;
+  final String? diagnosticMessage;
+  final String? diagnosticLevel;
 
   factory AndroidVpnStatusEvent.fromMap(Map<Object?, Object?> map) {
     return AndroidVpnStatusEvent(
@@ -52,6 +84,8 @@ class AndroidVpnStatusEvent {
       latencyMs: (map['latencyMs'] as num?)?.toInt(),
       errorCode: map['errorCode'] as String?,
       isReconnecting: map['isReconnecting'] as bool? ?? false,
+      diagnosticMessage: map['diagnosticMessage'] as String?,
+      diagnosticLevel: map['diagnosticLevel'] as String?,
     );
   }
 }
@@ -60,10 +94,12 @@ class AndroidVpnBridgeException implements Exception {
   const AndroidVpnBridgeException({
     required this.code,
     required this.message,
+    this.diagnosticMessage,
   });
 
   final String code;
   final String message;
+  final String? diagnosticMessage;
 
   @override
   String toString() => 'AndroidVpnBridgeException($code: $message)';
@@ -76,8 +112,21 @@ class AndroidVpnBridge {
   static const EventChannel _eventChannel =
       EventChannel('me.azadivpn.app/vpn_status');
 
+  static List<AndroidInstalledApp>? _sessionAppsCache;
+  static DateTime? _sessionCacheTime;
+  static final Map<String, Uint8List> _sessionIconCache = <String, Uint8List>{};
+  static const Duration _sessionCacheTtl = Duration(seconds: 45);
+
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  List<AndroidInstalledApp>? get cachedInstalledApps =>
+      runtimeType == AndroidVpnBridge ? _sessionAppsCache : null;
+
+  Map<String, Uint8List> get cachedIcons =>
+      runtimeType == AndroidVpnBridge
+          ? Map<String, Uint8List>.unmodifiable(_sessionIconCache)
+          : const <String, Uint8List>{};
 
   Stream<AndroidVpnStatusEvent> get statusEvents {
     if (!_isAndroid) {
@@ -157,6 +206,116 @@ class AndroidVpnBridge {
     }
   }
 
+  Future<List<AndroidInstalledApp>> getInstalledApps({
+    bool forceRefresh = false,
+  }) async {
+    if (!_isAndroid) return const <AndroidInstalledApp>[];
+    if (runtimeType == AndroidVpnBridge &&
+        !forceRefresh &&
+        _sessionAppsCache != null &&
+        _sessionCacheTime != null &&
+        DateTime.now().difference(_sessionCacheTime!) < _sessionCacheTtl) {
+      return _sessionAppsCache!;
+    }
+    try {
+      final raw = await _methodChannel.invokeListMethod<Object?>(
+        'getInstalledApps',
+        <String, Object?>{'forceRefresh': forceRefresh},
+      );
+      if (raw == null) return const <AndroidInstalledApp>[];
+      final apps = raw
+          .whereType<Map<Object?, Object?>>()
+          .map(AndroidInstalledApp.fromMap)
+          .where((a) => a.packageName.isNotEmpty)
+          .toList(growable: false);
+      if (runtimeType == AndroidVpnBridge) {
+        _sessionAppsCache = apps;
+        _sessionCacheTime = DateTime.now();
+      }
+      return apps;
+    } on MissingPluginException {
+      return const <AndroidInstalledApp>[];
+    } on PlatformException {
+      return const <AndroidInstalledApp>[];
+    }
+  }
+
+  Future<Uint8List?> getAppIcon(String packageName) async {
+    if (!_isAndroid || packageName.trim().isEmpty) return null;
+    final key = packageName.trim().toLowerCase();
+    if (runtimeType == AndroidVpnBridge) {
+      final cached = _sessionIconCache[key];
+      if (cached != null) return cached;
+    }
+    try {
+      final bytes = await _methodChannel.invokeMethod<Uint8List>(
+        'getAppIcon',
+        <String, Object?>{'packageName': packageName.trim()},
+      );
+      if (bytes != null && bytes.isNotEmpty && runtimeType == AndroidVpnBridge) {
+        _sessionIconCache[key] = bytes;
+      }
+      return bytes;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<Map<String, Uint8List>> loadAppIconsPng(
+    List<String> packageNames,
+  ) async {
+    if (!_isAndroid || packageNames.isEmpty) {
+      return const <String, Uint8List>{};
+    }
+    final out = <String, Uint8List>{};
+    final missing = <String>[];
+    for (final pkg in packageNames) {
+      final trimmed = pkg.trim();
+      if (trimmed.isEmpty) continue;
+      final key = trimmed.toLowerCase();
+      final cached =
+          runtimeType == AndroidVpnBridge ? _sessionIconCache[key] : null;
+      if (cached != null && cached.isNotEmpty) {
+        out[key] = cached;
+      } else {
+        missing.add(trimmed);
+      }
+    }
+    if (missing.isEmpty) return out;
+
+    const batchSize = 24;
+    for (var i = 0; i < missing.length; i += batchSize) {
+      final end = (i + batchSize < missing.length)
+          ? i + batchSize
+          : missing.length;
+      final batch = missing.sublist(i, end);
+      try {
+        final result = await _methodChannel.invokeMapMethod<String, Object?>(
+          'getAppIcons',
+          <String, Object?>{'packageNames': batch},
+        );
+        if (result == null) continue;
+        for (final entry in result.entries) {
+          final val = entry.value;
+          if (val is Uint8List && val.isNotEmpty) {
+            final key = entry.key.toLowerCase();
+            out[key] = val;
+            if (runtimeType == AndroidVpnBridge) {
+              _sessionIconCache[key] = val;
+            }
+          }
+        }
+      } on MissingPluginException {
+        break;
+      } on PlatformException {
+        // Keep loading remaining batches cleanly.
+      }
+    }
+    return out;
+  }
+
   Future<AndroidPreparedRuleSets> prepareRuleSets() async {
     if (!_isAndroid) {
       return const AndroidPreparedRuleSets(
@@ -186,11 +345,26 @@ class AndroidVpnBridge {
     required String hevSocks5Yaml,
     required int socksPort,
     required int mtu,
-    required List<String> torBridges,
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool smartRouteEnabled,
+    bool allowIpv6 = false,
+    String aetherProtocol = 'masque_auto',
+    String exitCountryCode = 'auto',
+    String scanMode = 'turbo',
+    String dpiNoise = 'firewall',
+    bool tlsFragmentEnabled = false,
+    String tlsFragmentSize = '8-16',
+    String tlsFragmentDelay = '2-10',
+    bool echEnabled = false,
+    String ipPreference = 'v4',
+    String upstreamProxyUrl = '',
+    String preferredMasqueVariant = 'quic',
+    bool forceGatewayRescan = false,
     String? cleanWarpEndpoint,
+    bool splitTunnelingEnabled = false,
+    String splitTunnelingMode = 'bypass',
+    List<String> splitTunnelingApps = const <String>[],
   }) async {
     try {
       final result = await _methodChannel.invokeMapMethod<String, Object?>(
@@ -201,12 +375,27 @@ class AndroidVpnBridge {
           'hevSocks5Yaml': hevSocks5Yaml,
           'socksPort': socksPort,
           'mtu': mtu,
-          'torBridges': torBridges,
+          'allowIpv6': allowIpv6,
           'connectTimeoutMs': connectTimeoutMs,
           'probeTimeoutMs': probeTimeoutMs,
           'smartRouteEnabled': smartRouteEnabled,
+          'aetherProtocol': aetherProtocol,
+          'exitCountryCode': exitCountryCode,
+          'scanMode': scanMode,
+          'dpiNoise': dpiNoise,
+          'tlsFragmentEnabled': tlsFragmentEnabled,
+          'tlsFragmentSize': tlsFragmentSize,
+          'tlsFragmentDelay': tlsFragmentDelay,
+          'echEnabled': echEnabled,
+          'ipPreference': ipPreference,
+          'upstreamProxyUrl': upstreamProxyUrl,
+          'preferredMasqueVariant': preferredMasqueVariant,
+          'forceGatewayRescan': forceGatewayRescan,
           if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
             'cleanWarpEndpoint': cleanWarpEndpoint,
+          'splitTunnelingEnabled': splitTunnelingEnabled,
+          'splitTunnelingMode': splitTunnelingMode,
+          'splitTunnelingApps': splitTunnelingApps,
         },
       );
       if (result == null) {
@@ -221,11 +410,17 @@ class AndroidVpnBridge {
             result['transportLabel'] as String? ?? engineKey,
         latencyMs: (result['latencyMs'] as num?)?.toInt() ?? 0,
         usedHevFallback: result['usedHevFallback'] as bool? ?? false,
+        activeVariant: result['activeVariant'] as String?,
+        clashApiPort: (result['clashApiPort'] as num?)?.toInt() ?? 0,
+        loopbackProxyPort: (result['loopbackProxyPort'] as num?)?.toInt() ?? 0,
       );
     } on PlatformException catch (e) {
+      final details = e.details?.toString().trim();
       throw AndroidVpnBridgeException(
         code: e.code,
         message: e.message ?? 'Native VPN handshake error',
+        diagnosticMessage:
+            (details != null && details.isNotEmpty) ? details : null,
       );
     }
   }

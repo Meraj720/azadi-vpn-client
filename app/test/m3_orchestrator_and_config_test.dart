@@ -10,8 +10,11 @@ import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
+import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
+import 'package:azadi_vpn/core/vpn/geo_rules_updater_service.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/socks5_health_prober.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
@@ -20,6 +23,8 @@ import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/windows/windows_apps_scanner.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
+import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
+import 'package:azadi_vpn/ui/shared/split_tunneling_dialog.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/widgets/connect_button/azadi_connect_button.dart';
 import 'package:flutter/foundation.dart';
@@ -47,6 +52,24 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   bool vpnSettingsOpened = false;
   int sdkInt = 35;
   final List<String> connectedEngineKeys = [];
+  final List<Map<String, Object?>> connectCalls = [];
+  List<AndroidInstalledApp> installedApps = const <AndroidInstalledApp>[
+    AndroidInstalledApp(
+      packageName: 'com.whatsapp',
+      appName: 'WhatsApp',
+      isSystemApp: false,
+    ),
+    AndroidInstalledApp(
+      packageName: 'org.telegram.messenger',
+      appName: 'Telegram',
+      isSystemApp: false,
+    ),
+    AndroidInstalledApp(
+      packageName: 'com.android.settings',
+      appName: 'Settings',
+      isSystemApp: true,
+    ),
+  ];
   final StreamController<AndroidVpnStatusEvent> eventsController =
       StreamController<AndroidVpnStatusEvent>.broadcast();
 
@@ -74,6 +97,30 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   }
 
   @override
+  Future<List<AndroidInstalledApp>> getInstalledApps({
+    bool forceRefresh = false,
+  }) async {
+    return installedApps;
+  }
+
+  @override
+  Future<Map<String, Uint8List>> loadAppIconsPng(
+    List<String> packageNames,
+  ) async {
+    final samplePng = WindowsAppsScanner.encodeRgbaToPng(
+      Uint8List.fromList(<int>[
+        20, 184, 166, 255, 255, 255, 255, 255, //
+        17, 28, 53, 255, 0, 0, 0, 0, //
+      ]),
+      2,
+      2,
+    );
+    return <String, Uint8List>{
+      for (final p in packageNames) p.toLowerCase(): samplePng,
+    };
+  }
+
+  @override
   Future<AndroidPreparedRuleSets> prepareRuleSets() async {
     return const AndroidPreparedRuleSets(
       geoipIrPath: '/data/user/0/me.azadivpn.app/files/rules/geoip-ir.srs',
@@ -89,17 +136,53 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
     required String hevSocks5Yaml,
     required int socksPort,
     required int mtu,
-    required List<String> torBridges,
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool smartRouteEnabled,
+    bool allowIpv6 = false,
+    String aetherProtocol = 'masque_auto',
+    String exitCountryCode = 'auto',
+    String scanMode = 'turbo',
+    String dpiNoise = 'firewall',
+    bool tlsFragmentEnabled = false,
+    String tlsFragmentSize = '8-16',
+    String tlsFragmentDelay = '2-10',
+    bool echEnabled = false,
+    String ipPreference = 'v4',
+    String upstreamProxyUrl = '',
+    String preferredMasqueVariant = 'quic',
+    bool forceGatewayRescan = false,
     String? cleanWarpEndpoint,
+    bool splitTunnelingEnabled = false,
+    String splitTunnelingMode = 'bypass',
+    List<String> splitTunnelingApps = const <String>[],
   }) async {
     connectedEngineKeys.add(engineKey);
+    connectCalls.add(<String, Object?>{
+      'engineKey': engineKey,
+      'singboxConfigJson': singboxConfigJson,
+      'mtu': mtu,
+      'allowIpv6': allowIpv6,
+      'aetherProtocol': aetherProtocol,
+      'scanMode': scanMode,
+      'dpiNoise': dpiNoise,
+      'tlsFragmentEnabled': tlsFragmentEnabled,
+      'echEnabled': echEnabled,
+      'ipPreference': ipPreference,
+      'preferredMasqueVariant': preferredMasqueVariant,
+      'forceGatewayRescan': forceGatewayRescan,
+      'splitTunnelingEnabled': splitTunnelingEnabled,
+      'splitTunnelingMode': splitTunnelingMode,
+      'splitTunnelingApps': splitTunnelingApps,
+    });
     return AndroidCoreConnectResult(
       engineKey: engineKey,
-      transportLabel: 'Aether MASQUE',
+      transportLabel:
+          engineKey == 'global_reality' ? 'VLESS + Reality' : 'Aether MASQUE',
       latencyMs: 52,
+      activeVariant: engineKey == 'aether_masque' ? 'h2' : null,
+      clashApiPort: 18290,
+      loopbackProxyPort: 18192,
     );
   }
 
@@ -894,6 +977,463 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    });
+
+    test('validates Android package names & builds Android sing-box 1.14.5 config cleanly', () {
+      expect(
+        VpnOptionValidators.normalizeAndroidPackageName('com.whatsapp'),
+        'com.whatsapp',
+      );
+      expect(
+        VpnOptionValidators.normalizeAndroidPackageName('org.telegram.messenger'),
+        'org.telegram.messenger',
+      );
+      expect(
+        VpnOptionValidators.normalizeAndroidPackageName('me.azadivpn.app'),
+        isNull,
+      );
+      expect(
+        VpnOptionValidators.normalizeAndroidPackageName('invalid_single_seg'),
+        isNull,
+      );
+
+      // Android Smart Route + IPv6 capture-and-reject + loopback-in + per-app only mode
+      final built = SingBoxConfigBuilder.buildMap(
+        const SingBoxConfigInput(
+          socksPort: EndpointConstants.aetherSocksPort,
+          smartRouteEnabled: true,
+          geoipIrRulePath: '/rules/geoip-ir.srs',
+          geositeIrRulePath: '/rules/geosite-ir.srs',
+          allowIpv6: false,
+          captureIpv6InTun: true,
+          mtu: 1360,
+          loopbackMixedPort: 18192,
+          splitTunnelingEnabled: true,
+          splitTunnelingMode: 'only',
+          splitTunnelingApps: <String>['com.whatsapp'],
+          handleAppsInPlatformVpn: true,
+        ),
+      );
+      final inbounds = built['inbounds'] as List<Object?>;
+      expect(inbounds.length, 2);
+      final tunIn = inbounds.first as Map<String, Object?>;
+      expect(tunIn['mtu'], 1360);
+      expect(
+        (tunIn['address'] as List<Object?>),
+        contains('fdfe:dcba:9876::1/126'),
+      );
+      final loopbackIn = inbounds[1] as Map<String, Object?>;
+      expect(loopbackIn['type'], 'mixed');
+      expect(loopbackIn['tag'], 'loopback-in');
+      expect(loopbackIn['listen_port'], 18192);
+
+      final dns = built['dns'] as Map<String, Object?>;
+      expect(dns['final'], 'dns-remote');
+      final dnsServers = (dns['servers'] as List).cast<Map<String, Object?>>();
+      final dnsDirect = dnsServers.firstWhere((s) => s['tag'] == 'dns-direct');
+      expect(dnsDirect.containsKey('detour'), isFalse);
+
+      final route = built['route'] as Map<String, Object?>;
+      expect(route['final'], 'proxy');
+      final rules = (route['rules'] as List).cast<Map<String, Object?>>();
+      expect(rules[0]['action'], 'sniff');
+      expect(rules[1]['protocol'], 'dns');
+      expect(rules[1]['action'], 'hijack-dns');
+      expect(rules.any((r) => r.containsKey('process_name')), isFalse);
+    });
+
+    test('GeoRulesUpdaterService.resolveAndroidRules prefers valid updated .srs and falls back cleanly', () async {
+      final tmpDir = await Directory.systemTemp.createTemp('azadi_android_srs_');
+      addTearDown(() async {
+        if (tmpDir.existsSync()) {
+          await tmpDir.delete(recursive: true);
+        }
+      });
+
+      final fallback = await GeoRulesUpdaterService.resolveAndroidRules(
+        bundledGeoipPath: '/bundled/geoip-ir.srs',
+        bundledGeositePath: '/bundled/geosite-ir.srs',
+        overrideRuntimeRulesDir: tmpDir,
+      );
+      expect(fallback.usedUpdated, isFalse);
+      expect(fallback.geoipPath, '/bundled/geoip-ir.srs');
+
+      final validSrs = <int>[0x53, 0x52, 0x53, 0x02, ...List<int>.filled(300, 1)];
+      await File('${tmpDir.path}${Platform.pathSeparator}geoip-ir.srs')
+          .writeAsBytes(validSrs, flush: true);
+      await File('${tmpDir.path}${Platform.pathSeparator}geosite-ir.srs')
+          .writeAsBytes(validSrs, flush: true);
+
+      final updated = await GeoRulesUpdaterService.resolveAndroidRules(
+        bundledGeoipPath: '/bundled/geoip-ir.srs',
+        bundledGeositePath: '/bundled/geosite-ir.srs',
+        overrideRuntimeRulesDir: tmpDir,
+      );
+      expect(updated.usedUpdated, isTrue);
+      expect(updated.geoipPath, endsWith('geoip-ir.srs'));
+      expect(updated.geositePath, endsWith('geosite-ir.srs'));
+    });
+
+    test('AndroidVpnEngineAdapter syncs MTU, IPv6, Aether flags, Split Tunneling, callbacks, and Global error', () async {
+      final bridge = _FakeAndroidVpnBridge();
+      addTearDown(bridge.dispose);
+
+      int? clashPort;
+      int? loopbackPort;
+      String? variant;
+      final diagnostics = <String>[];
+
+      final adapter = AndroidVpnEngineAdapter(
+        bridge: bridge,
+        readSettings: () => const AppSettings(
+          vpnDisclosureAccepted: true,
+          routeMode: AzadiRouteMode.autoDirect,
+          customMtu: 1380,
+          ipPreference: AetherIpPreference.both,
+          tlsFragmentEnabled: true,
+          echEnabled: true,
+          splitTunnelingEnabled: true,
+          splitTunnelingMode: 'bypass',
+          splitTunnelingApps: <String>['com.whatsapp', 'me.azadivpn.app'],
+        ),
+        onClashApiPort: (p) => clashPort = p,
+        onLoopbackProxyPort: (p) => loopbackPort = p,
+        onMasqueVariantSucceeded: (v) => variant = v,
+        onDiagnosticLog: diagnostics.add,
+      );
+
+      final res = await adapter.connect();
+      expect(res.latencyMs, 52);
+      expect(clashPort, 18290);
+      expect(loopbackPort, 18192);
+      expect(variant, 'h2');
+      expect(bridge.connectCalls.length, 1);
+      final call = bridge.connectCalls.first;
+      expect(call['mtu'], 1380);
+      expect(call['allowIpv6'], isTrue);
+      expect(call['ipPreference'], 'both');
+      expect(call['tlsFragmentEnabled'], isTrue);
+      expect(call['echEnabled'], isTrue);
+      expect(call['splitTunnelingEnabled'], isTrue);
+      expect(call['splitTunnelingMode'], 'bypass');
+      expect(call['splitTunnelingApps'], <String>['com.whatsapp']);
+
+      // Global mode with no nodes throws globalNodeUnavailable cleanly.
+      final globalAdapter = AndroidVpnEngineAdapter(
+        bridge: bridge,
+        readSettings: () => const AppSettings(
+          vpnDisclosureAccepted: true,
+          routeMode: AzadiRouteMode.globalReality,
+        ),
+      );
+      await expectLater(
+        globalAdapter.connect(),
+        throwsA(
+          isA<VpnOrchestrationAbortException>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            VpnErrorCode.globalNodeUnavailable,
+          ),
+        ),
+      );
+    });
+
+    testWidgets('SplitTunnelingDialog on Android lists PackageManager apps, hides system apps by default, and saves package names', (tester) async {
+      tester.view.physicalSize = const Size(540, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final vpnBridge = _FakeAndroidVpnBridge();
+      addTearDown(vpnBridge.dispose);
+
+      try {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_RecordingAudioBridge()),
+              androidVpnBridgeProvider.overrideWithValue(vpnBridge),
+            ],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(
+                body: SplitTunnelingDialog(compact: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.text('WhatsApp'), findsOneWidget);
+        expect(find.text('Telegram'), findsOneWidget);
+        // Real Android app icons rendered via Image.memory
+        expect(find.byType(Image), findsAtLeastNWidgets(2));
+        // System app hidden by default
+        expect(find.text('com.android.settings'), findsNothing);
+        expect(find.text('Add .exe'), findsNothing);
+
+        // Enable Split Tunneling
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AzadiSwitchPill &&
+                w.semanticLabel == 'Enable Split Tunneling',
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // Toggle Show background/system apps (1) -> Settings appears
+        await tester.tap(find.text('Show background services (1)'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('com.android.settings'), findsOneWidget);
+
+        // Select WhatsApp and Save
+        await tester.tap(find.text('WhatsApp'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(find.text('Save Changes'));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final saved = SettingsRepository(prefs).load();
+        expect(saved.splitTunnelingEnabled, isTrue);
+        expect(saved.splitTunnelingApps, <String>['com.whatsapp']);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('MobileSettingsScreen opens Connection Logs sheet with Copy Logs and zero Material Icons', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final vpnBridge = _FakeAndroidVpnBridge();
+      addTearDown(vpnBridge.dispose);
+
+      try {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider
+                .overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider
+                .overrideWithValue(_RecordingAudioBridge()),
+            androidVpnBridgeProvider.overrideWithValue(vpnBridge),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        container.read(inMemoryLogStoreProvider.notifier).add(
+              level: AzadiLogLevel.error,
+              module: 'core',
+              message: 'Aether MASQUE [h2] failed | exitCode=1 | stderr=test diag',
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: MobileSettingsScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final logsRow = find.text('Connection Logs');
+        await tester.scrollUntilVisible(logsRow, 250);
+        await tester.tap(logsRow);
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(find.text('Copy Logs'), findsOneWidget);
+        expect(
+          find.textContaining('Aether MASQUE [h2] failed'),
+          findsOneWidget,
+        );
+        expect(find.byType(Icon), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    test('Socks5HealthProber extends deadline once when TCP is open, never when closed', () async {
+      // 1. Port closed: must fail quickly without +5000ms grace extension.
+      final tempServer = await ServerSocket.bind('127.0.0.1', 0);
+      final closedPort = tempServer.port;
+      await tempServer.close();
+
+      final closedSw = Stopwatch()..start();
+      final closedResult = await Socks5HealthProber.waitForSocks5Ready(
+        socksPort: closedPort,
+        timeoutMs: 350,
+        perAttemptTimeoutMs: 300,
+        tcpGraceExtensionMs: 5000,
+        probeUrls: const <String>['http://example.invalid/generate_204'],
+      );
+      closedSw.stop();
+      expect(closedResult, isNull);
+      expect(closedSw.elapsedMilliseconds, lessThan(1500));
+
+      // 2. Port open: attempt 1 fails with 503 after timeoutMs elapses;
+      // grace extension grants +5000ms once and attempt 2 succeeds with 204.
+      var socksHandshakeCount = 0;
+      final mockSocks = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(() => mockSocks.close());
+
+      final sub = mockSocks.listen((client) {
+        final buffer = <int>[];
+        var stage = 0;
+        var currentAttempt = 0;
+        client.listen((chunk) async {
+          buffer.addAll(chunk);
+          if (stage == 0 && buffer.length >= 3) {
+            buffer.clear();
+            stage = 1;
+            client.add(const <int>[0x05, 0x00]);
+          } else if (stage == 1 && buffer.length >= 7) {
+            final domainLen = buffer[4];
+            if (buffer.length >= 5 + domainLen + 2) {
+              buffer.clear();
+              stage = 2;
+              socksHandshakeCount++;
+              currentAttempt = socksHandshakeCount;
+              client.add(const <int>[
+                0x05,
+                0x00,
+                0x00,
+                0x01,
+                127,
+                0,
+                0,
+                1,
+                0,
+                80,
+              ]);
+            }
+          } else if (stage == 2 &&
+              utf8.decode(buffer, allowMalformed: true).contains('\r\n\r\n')) {
+            buffer.clear();
+            stage = 3;
+            if (currentAttempt == 1) {
+              // Hold past initial timeoutMs (300ms) so deadline expires once.
+              await Future<void>.delayed(const Duration(milliseconds: 450));
+              try {
+                client.add(
+                  ascii.encode(
+                    'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n',
+                  ),
+                );
+                await client.close();
+              } on Object {
+                // Probe timed out on client side.
+              }
+            } else {
+              client.add(
+                ascii.encode(
+                  'HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n',
+                ),
+              );
+              await client.close();
+            }
+          }
+        });
+      });
+      addTearDown(() => sub.cancel());
+
+      final openLatency = await Socks5HealthProber.waitForSocks5Ready(
+        socksPort: mockSocks.port,
+        timeoutMs: 300,
+        perAttemptTimeoutMs: 500,
+        tcpGraceExtensionMs: 5000,
+        probeUrls: const <String>['http://example.invalid/generate_204'],
+      );
+      expect(openLatency, isNotNull);
+      expect(socksHandshakeCount, greaterThanOrEqualTo(2));
+
+      // 3. Port open but tunnel keeps returning 503: extends at most ONCE
+      // and then returns null once timeoutMs + tcpGraceExtensionMs elapses.
+      final always503 = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(() => always503.close());
+      final sub503 = always503.listen((client) {
+        final buffer = <int>[];
+        var stage = 0;
+        client.listen((chunk) async {
+          buffer.addAll(chunk);
+          if (stage == 0 && buffer.length >= 3) {
+            buffer.clear();
+            stage = 1;
+            client.add(const <int>[0x05, 0x00]);
+          } else if (stage == 1 && buffer.length >= 7) {
+            final domainLen = buffer[4];
+            if (buffer.length >= 5 + domainLen + 2) {
+              buffer.clear();
+              stage = 2;
+              client.add(const <int>[
+                0x05,
+                0x00,
+                0x00,
+                0x01,
+                127,
+                0,
+                0,
+                1,
+                0,
+                80,
+              ]);
+            }
+          } else if (stage == 2 &&
+              utf8.decode(buffer, allowMalformed: true).contains('\r\n\r\n')) {
+            buffer.clear();
+            stage = 3;
+            client.add(
+              ascii.encode(
+                'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n',
+              ),
+            );
+            await client.close();
+          }
+        });
+      });
+      addTearDown(() => sub503.cancel());
+
+      final failSw = Stopwatch()..start();
+      final failResult = await Socks5HealthProber.waitForSocks5Ready(
+        socksPort: always503.port,
+        timeoutMs: 250,
+        perAttemptTimeoutMs: 200,
+        tcpGraceExtensionMs: 400,
+        probeUrls: const <String>['http://example.invalid/generate_204'],
+      );
+      failSw.stop();
+      expect(failResult, isNull);
+      expect(failSw.elapsedMilliseconds, greaterThanOrEqualTo(550));
+      expect(failSw.elapsedMilliseconds, lessThan(1800));
     });
   });
 }

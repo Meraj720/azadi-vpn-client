@@ -111,6 +111,30 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       bridge: ref.read(androidVpnBridgeProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      onClashApiPort: (port) =>
+          ref.read(activeClashApiPortProvider.notifier).setPort(port),
+      onLoopbackProxyPort: (port) =>
+          ref.read(activeLoopbackProxyPortProvider.notifier).setPort(port),
+      onMasqueVariantSucceeded: (variant) => unawaited(
+        ref
+            .read(settingsProvider.notifier)
+            .setLastSuccessfulMasqueVariant(variant),
+      ),
+      onInfoLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.info,
+            module: 'core',
+            message: msg,
+          ),
+      onWarningLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.warn,
+            module: 'route',
+            message: msg,
+          ),
+      onDiagnosticLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
+            level: AzadiLogLevel.error,
+            module: 'core',
+            message: msg,
+          ),
     );
   }
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
