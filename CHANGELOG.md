@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## **Added & Updated**
 
+* **Windows Phase — Step 4-B: System Tray Memory Trim & Release Profiling (`app.dart`, `flutter_window.cpp`, `m6_ui_layouts_and_alignment_test.dart`):**
+  * **Dart Image Cache Eviction & Win32 Working Set Trim:** Cleared `PaintingBinding.instance.imageCache` whenever `windowVisibilityProvider` becomes `false` on desktop (`app.dart`), and added immediate + `600ms` deferred `SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1)` inside `FlutterWindow::HideWindowToTray()` (running `kTrayTrimTimerId` prior to `HandleTopLevelWindowProc` and cancelling on `RestoreAndFocusWindow`/`RevealSplashWindow`/`enterTrayPopover`/`OnDestroy`).
+  * **Release Verification:** `99` passing tests, `0` analyzer issues; verified live on `azadi_vpn.exe` Release build (`0.000%` steady Idle CPU, `AzadiVpnService.exe 2.84 MB / 0% CPU`, `WorkingSet64` trimmed `-96.1%` from `156.67 MB` open to `6.11 MB` hidden in System Tray with instant restore).
+
 * **Android Phase — Step 4-A: Battery, CPU & RAM Optimization (`mobile_home_screen.dart`, `vpn_controller.dart`, `app.dart`, `LocalCoreProcessManager.kt`, `AzadiVpnService.kt`, `m6_ui_layouts_and_alignment_test.dart`):**
   * **Android Background Timer & Radio Watchdog Pause:** Wired `MobileHomeScreen._tickTimer` (`1s` session clock) and Android-only `VpnController._healthWatchdogTimer` (`25s` SOCKS5+TLS `generate_204` probe) to `windowVisibilityProvider` so both pause immediately when backgrounded (`AppLifecycleState.paused`/`hidden`) and resume on `AppLifecycleState.resumed` (re-syncing elapsed duration and triggering one lightweight health check while leaving Windows tray watchdog untouched).
   * **Event-Driven Core Watchdog (`0` Polling Wakeups):** Replaced `Thread.sleep(1000)` polling in `AzadiVpnService.startCoreWatchdogIfNeeded()` with blocking `LocalCoreProcessManager.waitForActiveProcessExit()` (`Process.waitFor()`) for zero CPU wakeups while `libaether.so` runs and instant unexpected-exit detection.

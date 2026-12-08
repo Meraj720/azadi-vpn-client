@@ -2676,6 +2676,7 @@ void main() {
           container.read(liveTrafficMonitorProvider.notifier).isTelemetryPollingActive,
           isFalse,
         );
+        expect(PaintingBinding.instance.imageCache.currentSize, 0);
 
         // Show window again -> TickerMode and telemetry polling resume cleanly.
         unawaited(windowBridge.showWindow());

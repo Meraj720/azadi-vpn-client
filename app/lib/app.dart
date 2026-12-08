@@ -390,6 +390,12 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(windowVisibilityProvider, (prev, visible) {
+      if (prev != false && !visible && _isDesktopLayout) {
+        PaintingBinding.instance.imageCache.clear();
+      }
+    });
+
     final settings = ref.watch(settingsProvider);
     final isWindowVisible = ref.watch(windowVisibilityProvider);
     final locale = settings.locale;

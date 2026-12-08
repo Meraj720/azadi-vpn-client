@@ -39,6 +39,7 @@ constexpr const wchar_t kRunSubKey[] =
 constexpr const wchar_t kStartupValueName[] = L"AzadiVPN";
 constexpr const wchar_t kMainWindowProp[] = L"AzadiVpnMainWindow";
 constexpr UINT_PTR kSplashWarmupSafetyTimerId = 4102;
+constexpr UINT_PTR kTrayTrimTimerId = 4103;
 
 bool ReadTaskbarLightThemeFromRegistry() {
   DWORD value = 0;
@@ -222,6 +223,7 @@ void FlutterWindow::SetupWindowChannel() {
           return;
         }
         if (method == "enterTrayPopover") {
+          ::KillTimer(GetHandle(), kTrayTrimTimerId);
           ClearWarmupLayeredState();
           window_shown_ = true;
           ApplyWindowMode(AzadiWindowMode::kTrayPopover);
@@ -247,6 +249,7 @@ void FlutterWindow::SetupWindowChannel() {
             // Popover was just dismissed by focus loss from clicking the tray icon;
             // keep it closed instead of bouncing back open immediately.
           } else {
+            ::KillTimer(hwnd, kTrayTrimTimerId);
             ClearWarmupLayeredState();
             window_shown_ = true;
             ApplyWindowMode(AzadiWindowMode::kTrayPopover);
@@ -555,6 +558,7 @@ void FlutterWindow::RevealSplashWindow() {
   if (hwnd == nullptr) {
     return;
   }
+  ::KillTimer(hwnd, kTrayTrimTimerId);
   ClearWarmupLayeredState();
   window_shown_ = true;
 
@@ -573,6 +577,7 @@ void FlutterWindow::RevealSplashWindow() {
 void FlutterWindow::RestoreAndFocusWindow() {
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) return;
+  ::KillTimer(hwnd, kTrayTrimTimerId);
   if (hidden_warmup_active_) {
     RevealSplashWindow();
   }
@@ -634,6 +639,11 @@ void FlutterWindow::HideWindowToTray() {
     }
     ::ShowWindow(hwnd, SW_HIDE);
     NotifyWindowVisibilityChanged(false);
+    // Trim immediately and again once Dart finishes clearing imageCache and
+    // pausing TickerMode so pages faulted during hide are also released.
+    ::SetProcessWorkingSetSize(::GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                               static_cast<SIZE_T>(-1));
+    ::SetTimer(hwnd, kTrayTrimTimerId, 600, nullptr);
   }
 }
 
@@ -697,6 +707,7 @@ void FlutterWindow::OnDestroy() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
     ::KillTimer(hwnd, kSplashWarmupSafetyTimerId);
+    ::KillTimer(hwnd, kTrayTrimTimerId);
     ::RemovePropW(hwnd, kMainWindowProp);
   }
   window_channel_.reset();
@@ -724,6 +735,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     const ULONGLONG now = ::GetTickCount64();
     if (now - last_popover_shown_tick_ >= 150) {
       HideWindowToTray();
+      return 0;
+    }
+  }
+
+  if (message == WM_TIMER) {
+    if (wparam == kSplashWarmupSafetyTimerId) {
+      RevealSplashWindow();
+      return 0;
+    }
+    if (wparam == kTrayTrimTimerId) {
+      ::KillTimer(hwnd, kTrayTrimTimerId);
+      if (::IsWindowVisible(hwnd) == FALSE) {
+        ::SetProcessWorkingSetSize(::GetCurrentProcess(),
+                                   static_cast<SIZE_T>(-1),
+                                   static_cast<SIZE_T>(-1));
+      }
       return 0;
     }
   }
@@ -813,13 +840,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         const double scale = dpi / 96.0;
         mmi->ptMinTrackSize.x = static_cast<LONG>(std::lround(960 * scale));
         mmi->ptMinTrackSize.y = static_cast<LONG>(std::lround(640 * scale));
-        return 0;
-      }
-      break;
-
-    case WM_TIMER:
-      if (wparam == kSplashWarmupSafetyTimerId) {
-        RevealSplashWindow();
         return 0;
       }
       break;

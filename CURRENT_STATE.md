@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-08`  
-* **Current Phase:** **Android Phase — Step 4-A Complete (Background Battery/CPU Watchdog Pause, Blocking `Process.waitFor()`, & Image Cache Trimming — Live Connected Phone Verified)** — Next: Remaining Live DNS/IPv6 Leak & Handoff Checks and M7 Release Packaging  
+* **Current Phase:** **Windows & Android Step 4-A/4-B Complete (Android Background Battery/CPU/RAM + Windows `156.67 MB -> 6.11 MB` Tray WorkingSet Trim, `0.000%` Idle CPU)** — Next: Remaining Live DNS/IPv6 Leak & Handoff Checks and M7 Release Packaging  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -25,7 +25,7 @@
 - [x] **M1 — Project Scaffold, Theme, Fonts, 48 Icons, Audio Engine & Localization** (`ed8787b`)  
 - [x] **M2 — Animated Squircle Connect Button, 1.7s Splash Screen & Riverpod State Machine** (`e9b9b50`)  
 - [x] **M3 — Android Multi-Core VPN Engine (`VpnService` \+ `libbox` \+ `Aether` \+ `Global VLESS Reality` \+ `hev-socks5-tunnel`)** (`6817bf8` \+ Android Step 1, Step 3 & Step 4-A sync — **Live Connected Phone Profiled**)  
-- [x] **M4 — Windows Multi-Core VPN Engine (`AzadiVpnService.exe` \+ `Wintun` \+ System/Local Proxy \+ `sing-box VLESS Reality` \+ 8-Icon Tray)** (`a15d551`)  
+- [x] **M4 — Windows Multi-Core VPN Engine (`AzadiVpnService.exe` \+ `Wintun` \+ System/Local Proxy \+ `sing-box VLESS Reality` \+ 8-Icon Tray)** (`a15d551` \+ Step 4-B Tray RAM trim)  
 - [x] **M5 — Local Offline Admin Tool, Remote Control Plane & Zero-IP Telemetry Worker** (`3e9a70a`)  
 - [x] **M6 — Final UI/UX Screen Layouts & Visual Polish (`Desktop 960×640 + 372×560 Tray Popover` & `Android 3-Tab Mobile`)** (`9e09e76`)  
 - [ ] **M7 — Full QA, Leak Testing & Google Play / Windows Release**
@@ -42,5 +42,5 @@
 
 # **4\. Known Deferred Items & Open Blockers**
 
-* **Live Hardware QA Status:** Windows desktop live QA is signed off. Android Step 1 (Smart Connect/Turbo/Global core sync, `sing-box 1.14.5` `.ir` Smart Route, full-speed Irancell mobile data, and fast Split Tunneling with real app icons), Step 3 (Stitch mobile UI polish, Back/Resume VPN state hydration, Adaptive/Splash vector clipping & notification icon), and Step 4-A (Idle `93–96 MB` PSS, Connected `256 MB` PSS, `libaether.so` `15–17 MB` RSS, `0` WakeLocks, and `tun0` stable after 30s background) are verified live on physical hardware (`Xiaomi 2201116PG`, Android 13); remaining DNS/IPv6 leak tests and Wi-Fi <-> Cellular handoff checks are next.  
+* **Live Hardware QA Status:** Windows desktop live QA is signed off, including Step 4-B release profiling (`0.000%` steady Idle CPU, `AzadiVpnService.exe 2.84 MB / 0% CPU`, `azadi_vpn.exe WorkingSet64` trimmed `-96.1%` from `156.67 MB` open to `6.11 MB` hidden in System Tray with lag-free restore). Android Step 1 (Smart Connect/Turbo/Global core sync, `sing-box 1.14.5` `.ir` Smart Route, full-speed Irancell mobile data, and fast Split Tunneling with real app icons), Step 3 (Stitch mobile UI polish, Back/Resume VPN state hydration, Adaptive/Splash vector clipping & notification icon), and Step 4-A (Idle `93–96 MB` PSS, Connected `256 MB` PSS, `libaether.so` `15–17 MB` RSS, `0` WakeLocks, and `tun0` stable after 30s background) are verified live on physical hardware (`Xiaomi 2201116PG`, Android 13); remaining DNS/IPv6 leak tests and Wi-Fi <-> Cellular handoff checks are next.  
 * **Ops Cloud Deploy Pending:** Live Cloudflare Pages/Worker deployment belongs in private `azadi-vpn-ops`. Remaining release signing and installers belong to Milestone 7 (M7).
