@@ -357,6 +357,15 @@ class LocalCoreProcessManager(private val context: Context) {
         return isProcessAlive(proc)
     }
 
+    /**
+     * Blocks until the active child core process terminates (0 CPU wakeups while running).
+     * Returns the process exit code, or null if no active process is tracked.
+     */
+    fun waitForActiveProcessExit(): Int? {
+        val proc = synchronized(processLock) { activeProcess } ?: return null
+        return proc.waitFor()
+    }
+
     fun stopActiveProcess() {
         HealthProber.cancelActiveProbe()
         val proc = synchronized(processLock) {

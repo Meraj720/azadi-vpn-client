@@ -128,6 +128,49 @@ class _FakeHydratableConnectedVpnAdapter
   Future<void> disconnect() async {}
 }
 
+class _FakeAndroidLifecycleWatchdogAdapter
+    implements
+        VpnEngineAdapter,
+        StatusHydratableAdapter,
+        SmartReconnectCapableAdapter {
+  VpnEngineStatusUpdate? hydratedStatus;
+  int healthCheckCalls = 0;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => const Stream.empty();
+
+  @override
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async => hydratedStatus;
+
+  @override
+  Future<bool> checkTunnelHealth({required bool allowLongerTimeout}) async {
+    healthCheckCalls++;
+    return true;
+  }
+
+  @override
+  void prepareGatewayRescan() {}
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE',
+      latencyMs: 38,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
+}
+
 class _FakeConnectedVpnAdapter implements VpnEngineAdapter {
   @override
   bool get isConfigured => true;
@@ -1508,6 +1551,130 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('Protected & Encrypted'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Android background pauses MobileHomeScreen 1s clock and VpnController 25s health watchdog, resuming cleanly on foreground while leaving Windows untouched',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.skipSplashScreen': true,
+          'appearance.localeCode': 'en',
+          'appearance.themeMode': 'dark',
+          'vpn.disclosureAccepted': true,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final adapter = _FakeAndroidLifecycleWatchdogAdapter();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              vpnEngineAdapterProvider.overrideWithValue(adapter),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MaterialApp)),
+        );
+        final vpnNotifier = container.read(vpnControllerProvider.notifier);
+        await vpnNotifier.handlePrimaryTap();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(container.read(vpnControllerProvider).isConnected, isTrue);
+        expect(vpnNotifier.isHealthWatchdogActiveForTesting, isTrue);
+        expect(
+          (tester.state(find.byType(MobileHomeScreen)) as dynamic)
+              .isSessionClockActiveForTesting,
+          isTrue,
+        );
+
+        // Backgrounding on Android pauses both the 1s clock and 25s health watchdog.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(container.read(windowVisibilityProvider), isFalse);
+        expect(vpnNotifier.isHealthWatchdogActiveForTesting, isFalse);
+        expect(
+          (tester.state(find.byType(MobileHomeScreen)) as dynamic)
+              .isSessionClockActiveForTesting,
+          isFalse,
+        );
+
+        final checksBeforeSleep = adapter.healthCheckCalls;
+        await tester.pump(const Duration(seconds: 26));
+        expect(adapter.healthCheckCalls, checksBeforeSleep);
+
+        // Returning to foreground resumes both timers and triggers a lightweight check.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(container.read(windowVisibilityProvider), isTrue);
+        expect(vpnNotifier.isHealthWatchdogActiveForTesting, isTrue);
+        expect(
+          (tester.state(find.byType(MobileHomeScreen)) as dynamic)
+              .isSessionClockActiveForTesting,
+          isTrue,
+        );
+        expect(adapter.healthCheckCalls, greaterThan(checksBeforeSleep));
+
+        await vpnNotifier.disconnect();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Verify Windows keeps its 25s health watchdog running even when hidden to tray.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        await tester.binding.setSurfaceSize(const Size(1140, 740));
+        final winBridge = _FakeDesktopWindowBridge();
+        addTearDown(winBridge.dispose);
+        final winAdapter = _FakeAndroidLifecycleWatchdogAdapter();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('windows-watchdog-scope'),
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              windowBridgeProvider.overrideWithValue(winBridge),
+              vpnEngineAdapterProvider.overrideWithValue(winAdapter),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        final winContainer = ProviderScope.containerOf(
+          tester.element(find.byType(MaterialApp)),
+        );
+        final winVpn = winContainer.read(vpnControllerProvider.notifier);
+        await winVpn.handlePrimaryTap();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(winVpn.isHealthWatchdogActiveForTesting, isTrue);
+
+        unawaited(winBridge.hideToTray());
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(winContainer.read(windowVisibilityProvider), isFalse);
+        expect(winVpn.isHealthWatchdogActiveForTesting, isTrue);
       },
     );
 

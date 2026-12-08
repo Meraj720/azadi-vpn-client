@@ -331,6 +331,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (!_isDesktopLayout) {
+        PaintingBinding.instance.imageCache.clear();
         ref.read(windowBridgeProvider).setWindowVisible(false);
       }
     }

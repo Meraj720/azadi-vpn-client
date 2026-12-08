@@ -998,24 +998,19 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         if (activeEngineKey == "emergency_nodes" || activeEngineKey == "global_reality") return
         val coreManager = VpnSessionCoordinator.getCoreManager(this)
         processWatchdogThread = Thread {
-            while (!isStopping.get() && !Thread.currentThread().isInterrupted) {
-                if (!coreManager.isActiveProcessAlive()) {
-                    if (!isStopping.get()) {
-                        VpnSessionCoordinator.emitStatusEvent(
-                            status = "error",
-                            errorCode = "CORE_UNAVAILABLE",
-                            diagnosticMessage = coreManager.lastDiagnostic
-                                ?: "$activeTransportLabel core process exited unexpectedly",
-                        )
-                        teardownAndStop(emitIdleEvent = false)
-                    }
-                    break
+            try {
+                // Event-driven waitpid via Process.waitFor() (0 wakeups/sec while core stays alive).
+                coreManager.waitForActiveProcessExit()
+                if (!isStopping.get() && !Thread.currentThread().isInterrupted) {
+                    VpnSessionCoordinator.emitStatusEvent(
+                        status = "error",
+                        errorCode = "CORE_UNAVAILABLE",
+                        diagnosticMessage = coreManager.lastDiagnostic
+                            ?: "$activeTransportLabel core process exited unexpectedly",
+                    )
+                    teardownAndStop(emitIdleEvent = false)
                 }
-                try {
-                    Thread.sleep(1000)
-                } catch (_: InterruptedException) {
-                    break
-                }
+            } catch (_: InterruptedException) {
             }
         }.apply {
             name = "azadi-core-watchdog"

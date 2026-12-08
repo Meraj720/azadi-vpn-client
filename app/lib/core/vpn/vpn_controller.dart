@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/settings/app_settings.dart';
 import '../../config/settings/settings_provider.dart';
 import '../../platform/android/android_vpn_engine_adapter.dart';
+import '../../platform/window/window_bridge.dart';
 import '../../platform/windows/windows_vpn_engine_adapter.dart';
 import '../audio/audio_service.dart';
 import '../audio/sound_effect.dart';
@@ -213,6 +214,22 @@ class VpnController extends Notifier<VpnSessionState> {
             (currentAdapter as KillSwitchCapableAdapter)
                 .setKillSwitchEnabled(next),
           );
+        }
+      },
+    );
+
+    ref.listen<bool>(
+      windowVisibilityProvider,
+      (prev, visible) {
+        if (prev == visible ||
+            kIsWeb ||
+            defaultTargetPlatform != TargetPlatform.android) {
+          return;
+        }
+        if (!visible) {
+          _pauseHealthWatchdogForAndroidBackground();
+        } else {
+          _resumeHealthWatchdogForAndroidForeground();
         }
       },
     );
@@ -715,6 +732,10 @@ class VpnController extends Notifier<VpnSessionState> {
     }
   }
 
+  @visibleForTesting
+  bool get isHealthWatchdogActiveForTesting =>
+      _healthWatchdogTimer != null && _healthWatchdogTimer!.isActive;
+
   void _startHealthWatchdog({
     required int attemptId,
     required VpnEngineAdapter adapter,
@@ -722,9 +743,34 @@ class VpnController extends Notifier<VpnSessionState> {
     _healthWatchdogTimer?.cancel();
     _healthWatchdogTimer = null;
     if (adapter is! SmartReconnectCapableAdapter) return;
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        !ref.read(windowVisibilityProvider)) {
+      return;
+    }
     _healthWatchdogTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       unawaited(runHealthCheckTickForTesting(expectedAttemptId: attemptId));
     });
+  }
+
+  void _pauseHealthWatchdogForAndroidBackground() {
+    _healthWatchdogTimer?.cancel();
+    _healthWatchdogTimer = null;
+  }
+
+  void _resumeHealthWatchdogForAndroidForeground() {
+    if (_disposed || _cancelRequested || !state.isConnected) return;
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (adapter is! SmartReconnectCapableAdapter) return;
+    if (_healthWatchdogTimer == null) {
+      _startHealthWatchdog(
+        attemptId: _connectAttemptSeq,
+        adapter: adapter,
+      );
+    }
+    unawaited(
+      runHealthCheckTickForTesting(expectedAttemptId: _connectAttemptSeq),
+    );
   }
 
   /// Exposed for deterministic unit verification of Smart Reconnect thresholds.
