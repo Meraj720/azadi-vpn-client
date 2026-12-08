@@ -33,6 +33,7 @@ import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_servers_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_settings_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_shell.dart';
+import 'package:azadi_vpn/ui/screens/splash_screen.dart';
 import 'package:azadi_vpn/ui/shared/azadi_dialogs.dart';
 import 'package:azadi_vpn/ui/shared/azadi_formatters.dart';
 import 'package:azadi_vpn/ui/shared/azadi_tower_painter.dart';
@@ -82,11 +83,49 @@ class _FakeDesktopWindowBridge extends PlatformWindowBridge {
 
 class _RecordingAndroidVpnBridge extends AndroidVpnBridge {
   bool openedSettings = false;
+  int moveTaskToBackCalls = 0;
 
   @override
   Future<void> openAndroidVpnSettings() async {
     openedSettings = true;
   }
+
+  @override
+  Future<bool> moveTaskToBack({bool nonRoot = true}) async {
+    moveTaskToBackCalls++;
+    return true;
+  }
+}
+
+class _FakeHydratableConnectedVpnAdapter
+    implements VpnEngineAdapter, StatusHydratableAdapter {
+  VpnEngineStatusUpdate? hydratedStatus;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => const Stream.empty();
+
+  @override
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async => hydratedStatus;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    onProgress?.call('Aether MASQUE');
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE',
+      latencyMs: 42,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {}
 }
 
 class _FakeConnectedVpnAdapter implements VpnEngineAdapter {
@@ -934,8 +973,543 @@ void main() {
       // Opens Bottom Sheet picker for Language
       await tester.tap(find.text('Language'));
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('English (Inter • LTR)'), findsOneWidget);
+      expect(find.text('English interface'), findsOneWidget);
     });
+
+    testWidgets(
+      'MobileHomeScreen & MobileShell match Stitch EN Dark (430x932) & FA Light (360x780) without InkWell or overflow, and Android Splash starts visible',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        // 1. Android 1.7s Splash starts seamlessly (icon visible at 0ms) & finishes cleanly.
+        await tester.binding.setSurfaceSize(const Size(360, 780));
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.skipSplashScreen': false,
+          'appearance.localeCode': 'fa',
+          'appearance.themeMode': 'light',
+          'vpn.disclosureAccepted': true,
+        });
+        final prefsFa = await SharedPreferences.getInstance();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefsFa)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              androidVpnBridgeProvider
+                  .overrideWithValue(_RecordingAndroidVpnBridge()),
+              vpnEngineAdapterProvider.overrideWithValue(
+                _FakeConnectedVpnAdapter(),
+              ),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(AzadiSplashOverlay), findsOneWidget);
+        expect(find.text('آماده‌سازی هسته امن...'), findsOneWidget);
+        // Complete 1700ms splash + 450ms fade handoff
+        await tester.pump(const Duration(milliseconds: 1750));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(AzadiSplashOverlay), findsNothing);
+        expect(find.byType(MobileHomeScreen), findsOneWidget);
+
+        // Zero Material InkWell / Icons.* inside MobileHomeScreen & MobileShell bottom nav on FA Light compact (360x780)
+        expect(
+          find.descendant(
+            of: find.byType(MobileHomeScreen),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.text('خانه'),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+        expect(find.byType(Icon), findsNothing);
+        expect(find.text('مسیریابی هوشمند'), findsOneWidget);
+        expect(find.text('کیل سوئیچ'), findsOneWidget);
+        expect(find.text('خودکار: Turbo به Global'), findsOneWidget);
+
+        // Transparent AzadiWordmarkPainter (153x24) in borderless header
+        final wordmark = find.byKey(const Key('mobile_home_brand_wordmark'));
+        expect(wordmark, findsOneWidget);
+        expect(tester.getSize(wordmark).height, closeTo(24.0, 2.0));
+
+        // SystemUiOverlayStyle synced to Light theme
+        final lightAnnotated = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.descendant(
+            of: find.byType(MobileShell),
+            matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          ).first,
+        );
+        expect(lightAnnotated.value.statusBarColor, Colors.transparent);
+        expect(lightAnnotated.value.statusBarIconBrightness, Brightness.dark);
+        expect(
+          lightAnnotated.value.systemNavigationBarColor,
+          AzadiPaletteExtension.light.canvasDeep,
+        );
+        expect(
+          lightAnnotated.value.systemNavigationBarIconBrightness,
+          Brightness.dark,
+        );
+
+        // RTL IP alignment: value stays right next to "آدرس IP" on the right
+        final faIpLabelRect = tester.getRect(find.text('آدرس IP'));
+        final faIpValueRect = tester.getRect(find.text('--.--.--.--'));
+        expect(
+          (faIpLabelRect.left - faIpValueRect.right).abs(),
+          lessThan(20.0),
+        );
+
+        // Connect in FA Light -> Persian "اتصال امن برقرار است" + tabular timer + shield
+        await tester.tap(find.bySemanticsLabel('اتصال به Azadi VPN'));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('اتصال امن برقرار است'), findsOneWidget);
+
+        // 2. EN Dark at 430x932 -> "Protected & Encrypted" with white textMain + zero InkWell
+        await tester.binding.setSurfaceSize(const Size(430, 932));
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.skipSplashScreen': true,
+          'appearance.localeCode': 'en',
+          'appearance.themeMode': 'dark',
+          'vpn.disclosureAccepted': true,
+        });
+        final prefsEn = await SharedPreferences.getInstance();
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('m6_mobile_en_dark'),
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefsEn)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              androidVpnBridgeProvider
+                  .overrideWithValue(_RecordingAndroidVpnBridge()),
+              vpnEngineAdapterProvider.overrideWithValue(
+                _FakeConnectedVpnAdapter(),
+              ),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.text('Tap Azadi to Connect'), findsOneWidget);
+        expect(find.text('Auto: Turbo → Global'), findsOneWidget);
+
+        // SystemUiOverlayStyle synced to Dark theme
+        final darkAnnotated = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.descendant(
+            of: find.byType(MobileShell),
+            matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          ).first,
+        );
+        expect(darkAnnotated.value.statusBarColor, Colors.transparent);
+        expect(darkAnnotated.value.statusBarIconBrightness, Brightness.light);
+        expect(
+          darkAnnotated.value.systemNavigationBarColor,
+          AzadiPaletteExtension.dark.canvasDeep,
+        );
+        expect(
+          darkAnnotated.value.systemNavigationBarIconBrightness,
+          Brightness.light,
+        );
+
+        await tester.tap(find.bySemanticsLabel('Connect to Azadi VPN'));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Protected & Encrypted'), findsOneWidget);
+        final headline = tester.widget<Text>(
+          find.text('Protected & Encrypted'),
+        );
+        expect(headline.style?.color, AzadiPaletteExtension.dark.textMain);
+        expect(
+          find.descendant(
+            of: find.byType(MobileHomeScreen),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+        expect(find.byType(Icon), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'MobileServersScreen, MobileSettingsScreen & SplitTunnelingDialog match Stitch EN Dark (430x932) & FA Light (360x780) without InkWell, OutlinedButton or overflow',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        for (final variant in <({
+          String locale,
+          String themeMode,
+          Size size,
+        })>[
+          (locale: 'fa', themeMode: 'light', size: const Size(360, 780)),
+          (locale: 'en', themeMode: 'dark', size: const Size(430, 932)),
+        ]) {
+          final isFa = variant.locale == 'fa';
+          await tester.binding.setSurfaceSize(variant.size);
+          SharedPreferences.setMockInitialValues(<String, Object>{
+            'appearance.skipSplashScreen': true,
+            'appearance.localeCode': variant.locale,
+            'appearance.themeMode': variant.themeMode,
+            'vpn.disclosureAccepted': true,
+          });
+          final prefs = await SharedPreferences.getInstance();
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey<String>('m6_3b_${variant.locale}_${variant.themeMode}'),
+              overrides: [
+                settingsRepositoryProvider
+                    .overrideWithValue(SettingsRepository(prefs)),
+                platformAudioBridgeProvider
+                    .overrideWithValue(_SilentAudioBridge()),
+                androidVpnBridgeProvider
+                    .overrideWithValue(_RecordingAndroidVpnBridge()),
+                vpnEngineAdapterProvider.overrideWithValue(
+                  _FakeConnectedVpnAdapter(),
+                ),
+              ],
+              child: const AzadiApp(),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 150));
+
+          // 1. Navigate to Servers tab -> Free default, Pro, Favorites
+          await tester.tap(find.text(isFa ? 'سرورها' : 'Servers'));
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(find.byType(MobileServersScreen), findsOneWidget);
+          expect(
+            find.text(isFa ? 'اتصال هوشمند' : 'Smart Connect'),
+            findsOneWidget,
+          );
+          expect(find.text('Turbo'), findsOneWidget);
+          expect(find.text('Global'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(MobileServersScreen),
+              matching: find.byType(InkWell),
+            ),
+            findsNothing,
+          );
+          expect(find.byType(OutlinedButton), findsNothing);
+          expect(find.byType(Icon), findsNothing);
+          expect(tester.takeException(), isNull);
+
+          // Check Favorites empty state uses AzadiHoverRegion (not OutlinedButton)
+          await tester.tap(find.text(isFa ? 'علاقه‌مندی' : 'Favorites'));
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(find.byType(OutlinedButton), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(MobileServersScreen),
+              matching: find.byType(InkWell),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Check Pro tab country tiles (1:1 flags + zero overflow at 360px)
+          await tester.tap(find.text(isFa ? 'پرو' : 'Pro'));
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(find.byType(CountryFlagIcon), findsWidgets);
+          expect(tester.takeException(), isNull);
+
+          // 2. Navigate to Settings tab -> single-line Stitch picker rows + Bottom Sheets, zero InkWell/OutlinedButton
+          await tester.tap(find.text(isFa ? 'تنظیمات' : 'Settings'));
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(find.byType(MobileSettingsScreen), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(MobileSettingsScreen),
+              matching: find.byType(AzadiSegmentedControl<ThemeMode>),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(MobileSettingsScreen),
+              matching: find.byType(AzadiSegmentedControl<String>),
+            ),
+            findsNothing,
+          );
+          expect(find.text(isFa ? 'ظاهر' : 'Appearance'), findsOneWidget);
+          expect(find.text(isFa ? 'زبان' : 'Language'), findsOneWidget);
+          expect(find.text(isFa ? 'روشن' : 'Dark'), findsOneWidget);
+          expect(find.text(isFa ? 'فارسی' : 'English'), findsOneWidget);
+          expect(find.text('Color theme mode'), findsNothing);
+          expect(find.text('App locale & RTL/LTR'), findsNothing);
+          if (isFa) {
+            expect(find.text('اتصال همیشگی و کیل سوئیچ'), findsOneWidget);
+          }
+          expect(find.byType(OutlinedButton), findsNothing);
+          expect(find.byType(Icon), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(MobileSettingsScreen),
+              matching: find.byType(InkWell),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Appearance picker Bottom Sheet -> opens with 3 options, applies selection and closes
+          await tester.tap(find.text(isFa ? 'ظاهر' : 'Appearance'));
+          await tester.pumpAndSettle(const Duration(milliseconds: 150));
+          expect(find.text(isFa ? 'سیستم' : 'System'), findsOneWidget);
+          expect(
+            find.text(isFa ? 'تیره (سرمه‌ای شب)' : 'Dark (Midnight Lapis)'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isFa ? 'روشن (مرمر جوشقان)' : 'Light (Joshaghan Marble)'),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.text(isFa ? 'تیره (سرمه‌ای شب)' : 'Light (Joshaghan Marble)'),
+          );
+          await tester.pumpAndSettle(const Duration(milliseconds: 150));
+          expect(find.text(isFa ? 'سیستم' : 'System'), findsNothing);
+          expect(find.text(isFa ? 'تیره' : 'Light'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Language picker Bottom Sheet -> opens with 3 options (System/EN/FA), switches & closes
+          await tester.tap(find.text(isFa ? 'زبان' : 'Language'));
+          await tester.pumpAndSettle(const Duration(milliseconds: 150));
+          expect(find.text(isFa ? 'سیستم' : 'System'), findsOneWidget);
+          expect(
+            find.text(isFa ? 'هماهنگ با زبان دستگاه' : 'Follow device language'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isFa ? 'رابط کاربری انگلیسی' : 'English interface'),
+            findsOneWidget,
+          );
+          expect(find.text(isFa ? 'زبان فارسی' : 'Persian'), findsOneWidget);
+          expect(find.text('English (Inter • LTR)'), findsNothing);
+          expect(find.text('فارسی (IRANYekan • RTL)'), findsNothing);
+          await tester.tap(
+            find.text(isFa ? 'زبان فارسی' : 'English interface'),
+          );
+          await tester.pumpAndSettle(const Duration(milliseconds: 150));
+          expect(
+            find.text(isFa ? 'زبان فارسی' : 'English interface'),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          // 3. Open Split Tunneling full-screen mobile page -> back header, status badge, mode cards, footer
+          final splitRow = find.text(
+            isFa ? 'تونل تقسیم‌شده (Split Tunneling)' : 'Split Tunneling',
+          );
+          final settingsScrollable = find.descendant(
+            of: find.byType(MobileSettingsScreen),
+            matching: find.byType(Scrollable),
+          ).first;
+          await tester.scrollUntilVisible(
+            splitRow,
+            220,
+            scrollable: settingsScrollable,
+          );
+          await tester.ensureVisible(splitRow);
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.tap(splitRow);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.byType(SplitTunnelingDialog), findsOneWidget);
+          expect(find.byType(Dialog), findsNothing);
+          expect(find.byType(OutlinedButton), findsNothing);
+          expect(find.byType(Icon), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(SplitTunnelingDialog),
+              matching: find.byType(InkWell),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(SplitTunnelingDialog),
+              matching: find.text(isFa ? 'تونل تقسیم‌شده' : 'Split Tunneling'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isFa ? 'اپ‌های سیستمی (۰)' : 'Show system apps (0)'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isFa ? 'پین در بالا' : 'Pinned at top'),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(SplitTunnelingDialog),
+              matching: find.text(isFa ? 'خاموش' : 'Off'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(isFa ? 'ذخیره تغییرات' : 'Save Changes'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Enable master switch -> header pill becomes Active / فعال, then check Domains & IPs tab
+          await tester.tap(
+            find.descendant(
+              of: find.byType(SplitTunnelingDialog),
+              matching: find.byType(AzadiSwitchPill),
+            ).first,
+          );
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(
+            find.descendant(
+              of: find.byType(SplitTunnelingDialog),
+              matching: find.text(isFa ? 'فعال' : 'Active'),
+            ),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.text(isFa ? 'دامنه‌ها و آی‌پی‌ها' : 'Domains & IPs'),
+          );
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(
+            find.text(
+              isFa
+                  ? 'استثنا کردن شبکه محلی (LAN)'
+                  : 'Exclude Local Network (LAN)',
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'MobileShell PopScope pops sub-routes first, returns Servers/Settings to Home, calls moveTaskToBack on Home, and AzadiApp hydrates on AppLifecycleState.resumed',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() async {
+          await tester.binding.setSurfaceSize(null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'appearance.skipSplashScreen': true,
+          'appearance.localeCode': 'en',
+          'appearance.themeMode': 'dark',
+          'vpn.disclosureAccepted': true,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final bridge = _RecordingAndroidVpnBridge();
+        final adapter = _FakeHydratableConnectedVpnAdapter();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsRepositoryProvider
+                  .overrideWithValue(SettingsRepository(prefs)),
+              platformAudioBridgeProvider
+                  .overrideWithValue(_SilentAudioBridge()),
+              androidVpnBridgeProvider.overrideWithValue(bridge),
+              vpnEngineAdapterProvider.overrideWithValue(adapter),
+            ],
+            child: const AzadiApp(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(MobileHomeScreen), findsOneWidget);
+        expect(find.text('Tap Azadi to Connect'), findsOneWidget);
+
+        // 1. Open Settings -> push Split Tunneling -> Back pops Split Tunneling first
+        await tester.tap(find.text('Settings'));
+        await tester.pump(const Duration(milliseconds: 150));
+        final splitRow = find.text('Split Tunneling');
+        final settingsScrollable = find.descendant(
+          of: find.byType(MobileSettingsScreen),
+          matching: find.byType(Scrollable),
+        ).first;
+        await tester.scrollUntilVisible(
+          splitRow,
+          220,
+          scrollable: settingsScrollable,
+        );
+        await tester.ensureVisible(splitRow);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(splitRow);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(SplitTunnelingDialog), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(SplitTunnelingDialog), findsNothing);
+        expect(find.byType(MobileSettingsScreen), findsOneWidget);
+        expect(bridge.moveTaskToBackCalls, 0);
+
+        // 2. Back on Settings -> returns to Home without moveTaskToBack
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(MobileHomeScreen), findsOneWidget);
+        expect(bridge.moveTaskToBackCalls, 0);
+
+        // 3. Back on Servers -> returns to Home without moveTaskToBack
+        await tester.tap(find.text('Servers'));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(MobileServersScreen), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(MobileHomeScreen), findsOneWidget);
+        expect(bridge.moveTaskToBackCalls, 0);
+
+        // 4. Back on Home -> calls moveTaskToBack(true) and preserves UI
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(bridge.moveTaskToBackCalls, 1);
+        expect(find.byType(MobileHomeScreen), findsOneWidget);
+
+        // 5. Resuming app hydrates active native VPN state + connectedSince timer
+        adapter.hydratedStatus = VpnEngineStatusUpdate(
+          status: VpnConnectionStatus.connected,
+          activeTransport: 'Aether MASQUE H2',
+          latencyMs: 44,
+          connectedSinceEpochMs: DateTime.now()
+              .subtract(const Duration(minutes: 3, seconds: 10))
+              .millisecondsSinceEpoch,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('Protected & Encrypted'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'CountryFlagIcon paints UI-harmonized 1:1 rounded-square vector flags for all 40 VPS countries and falls back cleanly',

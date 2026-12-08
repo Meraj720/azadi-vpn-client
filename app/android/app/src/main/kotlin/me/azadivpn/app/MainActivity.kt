@@ -70,6 +70,9 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
+    fun moveAppTaskToBackground(nonRoot: Boolean = true): Boolean =
+        moveTaskToBack(nonRoot)
+
     override fun onDestroy() {
         vpnBridgeHandler?.dispose()
         vpnBridgeHandler = null

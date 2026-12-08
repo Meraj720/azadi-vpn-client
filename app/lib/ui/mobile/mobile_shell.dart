@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,9 +9,11 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/audio/audio_service.dart';
 import '../../core/audio/sound_effect.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../platform/android/android_vpn_engine_adapter.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_dialogs.dart';
+import '../shared/azadi_ui_primitives.dart';
 import '../theme/azadi_colors.dart';
 
 enum MobileNavTab {
@@ -68,8 +73,38 @@ class MobileShell extends ConsumerWidget {
       ),
     ];
 
-    return Scaffold(
-      backgroundColor: palette.canvas,
+    final overlayStyle = palette.isDark
+        ? SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: palette.canvasDeep,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.light,
+          )
+        : SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: palette.canvasDeep,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          );
+
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (selectedTab != MobileNavTab.home) {
+          selectTab(MobileNavTab.home);
+          return;
+        }
+        unawaited(ref.read(androidVpnBridgeProvider).moveTaskToBack());
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: Scaffold(
+        backgroundColor: palette.canvas,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -80,70 +115,93 @@ class MobileShell extends ConsumerWidget {
           if (kDebugMode) AzadiDebugOverlayDock(onReplaySplash: onReplaySplash),
         ],
       ),
-      bottomNavigationBar: Material(
+      bottomNavigationBar: ColoredBox(
         color: palette.canvasDeep,
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(
-              top: BorderSide(color: palette.borderSubtle),
+              top: BorderSide(
+                color: palette.isDark
+                    ? palette.borderStrong.withValues(alpha: 0.45)
+                    : palette.borderStrong,
+              ),
             ),
           ),
           child: SafeArea(
             top: false,
-            child: SizedBox(
-              height: 68,
-              child: Row(
-                children: navItems.map((item) {
-                  final active = item.tab == selectedTab;
-                  return Expanded(
-                    child: InkWell(
-                      hoverColor: Colors.transparent,
-                      highlightColor: Colors.transparent,
-                      splashColor: Colors.transparent,
-                      focusColor: Colors.transparent,
-                      onTap: () => selectTab(item.tab),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: active ? 50 : 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? palette.activeTint
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            alignment: Alignment.center,
-                            child: AzadiIcon(
-                              item.icon,
-                              size: 20,
-                              state: active
-                                  ? AzadiIconState.active
-                                  : AzadiIconState.inactive,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: SizedBox(
+                height: 58,
+                child: Row(
+                  children: navItems.map((item) {
+                    final active = item.tab == selectedTab;
+                    return Expanded(
+                      child: Semantics(
+                        selected: active,
+                        button: true,
+                        label: item.label,
+                        child: AzadiHoverRegion(
+                          onTap: () => selectTab(item.tab),
+                          borderRadius: BorderRadius.circular(12),
+                          builder: (context, hovered) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  curve: Curves.easeOut,
+                                  width: 58,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? palette.activeTint
+                                        : (hovered
+                                            ? palette.softHover
+                                            : palette.softHoverRest),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AzadiIcon(
+                                    item.icon,
+                                    size: 21,
+                                    state: active
+                                        ? AzadiIconState.active
+                                        : AzadiIconState.inactive,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: active
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: active
+                                        ? palette.accent
+                                        : (hovered
+                                            ? palette.textMain
+                                            : palette.textSub),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight:
-                                  active ? FontWeight.w700 : FontWeight.w500,
-                              color: active ? palette.accent : palette.textSub,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  );
-                }).toList(growable: false),
+                    );
+                  }).toList(growable: false),
+                ),
               ),
             ),
           ),
         ),
+      ),
+      ),
       ),
     );
   }

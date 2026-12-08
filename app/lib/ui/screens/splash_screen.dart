@@ -90,7 +90,20 @@ class _AzadiSplashOverlayState extends ConsumerState<AzadiSplashOverlay>
       defaultTargetPlatform == TargetPlatform.windows &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
+  bool get _isLiveMobile =>
+      !kIsWeb &&
+      defaultTargetPlatform != TargetPlatform.windows &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
   Future<void> _beginSequence() async {
+    if (_isLiveMobile) {
+      AzadiTowerVector.precomputeMetrics();
+      await AzadiFontLoader.loadIfPresent();
+      await ref.read(audioServiceProvider).preloadSplash();
+      if (!mounted) return;
+      await _pumpAndWaitFrame(timeoutMs: 120);
+      if (!mounted) return;
+    }
     if (_isLiveDesktopWindow) {
       // Complete font registration, static vector metric caching, and Windows
       // audio player/source warm-up while the HWND is layered at alpha=0.
@@ -283,7 +296,10 @@ class _SplashCanvas extends StatelessWidget {
     final glowProgress = _interval(ms, 0, 750);
     final watermarkOpacity = _interval(ms, 100, 950);
     final haloState = _haloWake(ms);
-    final iconSpring = _iconSpringIn(ms);
+    final iconSpring = _iconSpringIn(
+      ms,
+      seamlessMobileEntry: !isWindows,
+    );
     final wordmarkT = easeOutExpo.transform(_interval(ms, 450, 620));
     final taglineOpacity = _interval(ms, 720, 550);
     final progressRaw = progressCurve.transform(_interval(ms, 180, 1450));
@@ -556,7 +572,7 @@ class _SplashCanvas extends StatelessWidget {
               isLight: isLight,
             ),
             const SizedBox(height: 12),
-            const _TrustFooterMeta(),
+            _TrustFooterMeta(isLight: isLight),
           ],
         ],
       ),
@@ -705,8 +721,29 @@ class _SplashCanvas extends StatelessWidget {
   }
 
   static ({double opacity, double scale, double translateY}) _iconSpringIn(
-    double ms,
-  ) {
+    double ms, {
+    bool seamlessMobileEntry = false,
+  }) {
+    if (seamlessMobileEntry) {
+      // Android 12+ system splash already shows the centered Tower emblem right
+      // before Flutter frame 1; keep it visible from 0ms with a gentle micro-settle
+      // instead of fading in from 0 so there is zero OS->Flutter blink.
+      final t = Cubic(0.22, 1.0, 0.36, 1.0).transform(_interval(ms, 0, 560));
+      if (t < 0.65) {
+        final k = t / 0.65;
+        return (
+          opacity: 1.0,
+          scale: lerpDouble(0.95, 1.015, k)!,
+          translateY: 0.0,
+        );
+      }
+      final k = (t - 0.65) / 0.35;
+      return (
+        opacity: 1.0,
+        scale: lerpDouble(1.015, 1.0, k)!,
+        translateY: 0.0,
+      );
+    }
     final t = Cubic(0.22, 1.0, 0.36, 1.0).transform(_interval(ms, 80, 720));
     if (t <= 0.001) {
       return (opacity: 0.0, scale: 0.84, translateY: 14.0);
@@ -983,13 +1020,18 @@ class _BootStatusRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 7),
-        Text(
-          text,
-          style: AzadiTypography.styleFor(
-            locale,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: isLight ? AzadiColors.textDarkSub : AzadiColors.textLightSub,
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AzadiTypography.styleFor(
+              locale,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color:
+                  isLight ? AzadiColors.textDarkSub : AzadiColors.textLightSub,
+            ),
           ),
         ),
       ],
@@ -1062,7 +1104,9 @@ class _ProgressTrack extends StatelessWidget {
 }
 
 class _TrustFooterMeta extends StatelessWidget {
-  const _TrustFooterMeta();
+  const _TrustFooterMeta({this.isLight = false});
+
+  final bool isLight;
 
   @override
   Widget build(BuildContext context) {
@@ -1073,7 +1117,9 @@ class _TrustFooterMeta extends StatelessWidget {
         style: AzadiTypography.tabularMetricsStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w500,
-          color: AzadiColors.textMuted,
+          color: isLight
+              ? AzadiColors.textDarkSub.withValues(alpha: 0.80)
+              : AzadiColors.textMuted,
         ),
       ),
     );

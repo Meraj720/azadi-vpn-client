@@ -11,6 +11,7 @@ import 'package:azadi_vpn/core/constants/endpoint_constants.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
+import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
 import 'package:azadi_vpn/core/vpn/core_orchestrator.dart';
 import 'package:azadi_vpn/core/vpn/geo_rules_updater_service.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
@@ -51,6 +52,8 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   bool prepareCalled = false;
   bool vpnSettingsOpened = false;
   int sdkInt = 35;
+  int disconnectCalls = 0;
+  AndroidVpnStatusEvent? liveStatus;
   final List<String> connectedEngineKeys = [];
   final List<Map<String, Object?>> connectCalls = [];
   List<AndroidInstalledApp> installedApps = const <AndroidInstalledApp>[
@@ -187,7 +190,13 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    disconnectCalls++;
+  }
+
+  @override
+  Future<AndroidVpnStatusEvent?> getVpnStatus() async =>
+      liveStatus ?? const AndroidVpnStatusEvent(status: 'idle');
 
   void dispose() {
     eventsController.close();
@@ -1197,10 +1206,13 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
 
-        // Toggle Show background/system apps (1) -> Settings appears
-        await tester.tap(find.text('Show background services (1)'));
+        // Toggle Show system apps (1) -> Settings appears with System tag (and never Installed)
+        expect(find.text('Installed'), findsNothing);
+        await tester.tap(find.text('Show system apps (1)'));
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('com.android.settings'), findsOneWidget);
+        expect(find.text('System'), findsOneWidget);
+        expect(find.text('Installed'), findsNothing);
 
         // Select WhatsApp and Save
         await tester.tap(find.text('WhatsApp'));
@@ -1434,6 +1446,82 @@ void main() {
       expect(failResult, isNull);
       expect(failSw.elapsedMilliseconds, greaterThanOrEqualTo(550));
       expect(failSw.elapsedMilliseconds, lessThan(1800));
+    });
+
+    test(
+        'VpnController hydrates active Android service status (with connectedSinceEpochMs & ports) on startup and resume without reconnecting or playing chime, and resets to idle if externally stopped',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'vpn.disclosureAccepted': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final vpnBridge = _FakeAndroidVpnBridge();
+      final audioBridge = _RecordingAudioBridge();
+      addTearDown(vpnBridge.dispose);
+
+      final pastConnectedSince = DateTime.now()
+          .subtract(const Duration(minutes: 5))
+          .millisecondsSinceEpoch;
+      vpnBridge.liveStatus = AndroidVpnStatusEvent(
+        status: 'connected',
+        engineKey: 'aether_masque',
+        transportLabel: 'Aether MASQUE H2',
+        latencyMs: 38,
+        connectedSinceEpochMs: pastConnectedSince,
+        clashApiPort: 18292,
+        loopbackProxyPort: 18195,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider
+              .overrideWithValue(SettingsRepository(prefs)),
+          platformAudioBridgeProvider.overrideWithValue(audioBridge),
+          androidVpnBridgeProvider.overrideWithValue(vpnBridge),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(vpnControllerProvider.notifier);
+      container.read(vpnControllerProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      final hydrated = container.read(vpnControllerProvider);
+      expect(hydrated.isConnected, isTrue);
+      expect(hydrated.activeTransport, 'Aether MASQUE H2');
+      expect(hydrated.latencyMs, 38);
+      expect(
+        hydrated.connectedAt,
+        DateTime.fromMillisecondsSinceEpoch(pastConnectedSince),
+      );
+      expect(container.read(activeClashApiPortProvider), 18292);
+      expect(container.read(activeLoopbackProxyPortProvider), 18195);
+      expect(vpnBridge.connectCalls, isEmpty);
+      expect(audioBridge.played, isEmpty);
+
+      // Disconnect after cold hydration still calls native AzadiVpnService disconnect.
+      await ctrl.disconnect();
+      expect(vpnBridge.disconnectCalls, 1);
+      expect(container.read(vpnControllerProvider).isIdle, isTrue);
+
+      // Foreground resume hydration restores active tunnel and detects external OS stop.
+      vpnBridge.liveStatus = AndroidVpnStatusEvent(
+        status: 'connected',
+        engineKey: 'global_reality',
+        transportLabel: 'VLESS + Reality',
+        latencyMs: 61,
+        connectedSinceEpochMs: pastConnectedSince,
+      );
+      await ctrl.syncNativeStatus();
+      final resumedState = container.read(vpnControllerProvider);
+      expect(resumedState.isConnected, isTrue);
+      expect(resumedState.activeTransport, 'VLESS + Reality');
+      expect(resumedState.latencyMs, 61);
+      expect(audioBridge.played, [AzadiSoundEffect.disconnected]);
+
+      vpnBridge.liveStatus = const AndroidVpnStatusEvent(status: 'idle');
+      await ctrl.syncNativeStatus();
+      expect(container.read(vpnControllerProvider).isIdle, isTrue);
     });
   });
 }

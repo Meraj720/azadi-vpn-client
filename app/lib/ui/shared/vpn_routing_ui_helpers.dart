@@ -616,7 +616,7 @@ class _FreePlanOptionCard extends StatelessWidget {
         : palette.cardHover.withValues(alpha: palette.isDark ? 0.55 : 0.70);
     final badgeBorder = primaryBadge
         ? palette.activeBorder
-        : palette.borderSubtle;
+        : palette.borderStrong;
     final badgeFg = primaryBadge ? palette.accent : palette.textSub;
 
     final iconBox = Container(
@@ -626,7 +626,7 @@ class _FreePlanOptionCard extends StatelessWidget {
         color: palette.cardHover.withValues(alpha: palette.isDark ? 0.65 : 0.8),
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
-          color: selected ? palette.activeBorder : palette.borderSubtle,
+          color: selected ? palette.activeBorder : palette.borderStrong,
         ),
       ),
       child: Center(
@@ -679,6 +679,7 @@ class _FreePlanOptionCard extends StatelessWidget {
       return AzadiSurfaceCard(
         highlighted: selected,
         backgroundColor: selected ? palette.activeTint : palette.cardSurface,
+        borderColor: selected ? palette.activeBorder : palette.borderStrong,
         padding: const EdgeInsets.all(14),
         onTap: onTap,
         child: Column(
@@ -729,6 +730,7 @@ class _FreePlanOptionCard extends StatelessWidget {
     return AzadiSurfaceCard(
       highlighted: selected,
       backgroundColor: selected ? palette.activeTint : palette.cardSurface,
+      borderColor: selected ? palette.activeBorder : palette.borderStrong,
       padding: const EdgeInsets.all(18),
       onTap: onTap,
       child: Row(
@@ -858,6 +860,7 @@ class _ProFeaturesTeaserCard extends StatelessWidget {
       backgroundColor: palette.cardSurface.withValues(
         alpha: palette.isDark ? 0.65 : 0.95,
       ),
+      borderColor: palette.borderStrong,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 14 : 18,
         vertical: 14,
@@ -952,6 +955,7 @@ class AzadiServersFavoritesEmptyCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final palette = context.azadiColors;
     return AzadiSurfaceCard(
+      borderColor: palette.borderStrong,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 18 : 28,
         vertical: compact ? 26 : 34,
@@ -965,7 +969,7 @@ class AzadiServersFavoritesEmptyCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: palette.cardHover.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: palette.borderSubtle),
+              border: Border.all(color: palette.borderStrong),
             ),
             child: Center(
               child: AzadiIcon(
@@ -999,14 +1003,42 @@ class AzadiServersFavoritesEmptyCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: onViewFreeModes,
-            icon: AzadiIcon(
-              AzadiIconId.smartConnect,
-              size: 15,
-              color: palette.accent,
+          AzadiHoverRegion(
+            onTap: onViewFreeModes,
+            borderRadius: BorderRadius.circular(12),
+            builder: (context, hovered) => AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: hovered ? palette.softHover : palette.canvas,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.borderStrong),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AzadiIcon(
+                    AzadiIconId.smartConnect,
+                    size: 15,
+                    color: palette.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      l10n.serversViewFreeModesButton,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textMain,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            label: Text(l10n.serversViewFreeModesButton),
           ),
         ],
       ),
@@ -1075,6 +1107,7 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
         return const SizedBox.shrink();
       }
       return AzadiSurfaceCard(
+        borderColor: palette.borderStrong,
         padding: EdgeInsets.all(widget.compact ? 20 : 24),
         child: Center(
           child: Text(
@@ -1090,6 +1123,7 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
     }
 
     return AzadiSurfaceCard(
+      borderColor: palette.borderStrong,
       padding: EdgeInsets.all(widget.compact ? 14 : 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1175,13 +1209,15 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 640
-                  ? 4
-                  : (constraints.maxWidth >= 420 ? 3 : 2);
+              final cols = widget.compact
+                  ? (constraints.maxWidth >= 360 ? 2 : 1)
+                  : (constraints.maxWidth >= 640
+                      ? 4
+                      : (constraints.maxWidth >= 420 ? 3 : 2));
               const spacing = 8.0;
               final tileWidth =
                   ((constraints.maxWidth - spacing * (cols - 1)) / cols)
-                      .clamp(120.0, 260.0);
+                      .clamp(120.0, 420.0);
               return Wrap(
                 spacing: spacing,
                 runSpacing: spacing,
@@ -1193,6 +1229,7 @@ class _AzadiProLocationsCardState extends State<AzadiProLocationsCard> {
                         countryCode: c.code,
                         countryName: isFa ? c.nameFa : c.nameEn,
                         proBadge: l10n.proBadge,
+                        compact: widget.compact,
                         onTap: () => _showProNotice(
                           isFa ? c.nameFa : c.nameEn,
                           l10n,
@@ -1215,12 +1252,14 @@ class _ProLocationTile extends StatelessWidget {
     required this.countryName,
     required this.proBadge,
     required this.onTap,
+    this.compact = false,
   });
 
   final String countryCode;
   final String countryName;
   final String proBadge;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1231,6 +1270,7 @@ class _ProLocationTile extends StatelessWidget {
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
+        constraints: const BoxConstraints(minHeight: 46),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
           color: hovered ? palette.canvasHover : palette.canvas,
@@ -1253,7 +1293,7 @@ class _ProLocationTile extends StatelessWidget {
             Expanded(
               child: Text(
                 countryName,
-                maxLines: 1,
+                maxLines: compact ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12.5,
@@ -1268,7 +1308,7 @@ class _ProLocationTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: palette.cardSurface,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: palette.borderSubtle),
+                border: Border.all(color: palette.borderStrong),
               ),
               child: Text(
                 proBadge,

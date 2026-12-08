@@ -63,6 +63,9 @@ class AndroidVpnStatusEvent {
     this.latencyMs,
     this.errorCode,
     this.isReconnecting = false,
+    this.connectedSinceEpochMs,
+    this.clashApiPort,
+    this.loopbackProxyPort,
     this.diagnosticMessage,
     this.diagnosticLevel,
   });
@@ -73,6 +76,9 @@ class AndroidVpnStatusEvent {
   final int? latencyMs;
   final String? errorCode;
   final bool isReconnecting;
+  final int? connectedSinceEpochMs;
+  final int? clashApiPort;
+  final int? loopbackProxyPort;
   final String? diagnosticMessage;
   final String? diagnosticLevel;
 
@@ -84,6 +90,9 @@ class AndroidVpnStatusEvent {
       latencyMs: (map['latencyMs'] as num?)?.toInt(),
       errorCode: map['errorCode'] as String?,
       isReconnecting: map['isReconnecting'] as bool? ?? false,
+      connectedSinceEpochMs: (map['connectedSinceEpochMs'] as num?)?.toInt(),
+      clashApiPort: (map['clashApiPort'] as num?)?.toInt(),
+      loopbackProxyPort: (map['loopbackProxyPort'] as num?)?.toInt(),
       diagnosticMessage: map['diagnosticMessage'] as String?,
       diagnosticLevel: map['diagnosticLevel'] as String?,
     );
@@ -440,6 +449,39 @@ class AndroidVpnBridge {
       await _methodChannel.invokeMethod<void>('disconnect');
     } on MissingPluginException {
       // Safe no-op outside Android runtime.
+    }
+  }
+
+  /// Fetches the authoritative live snapshot of `AzadiVpnService` (including
+  /// `connectedSinceEpochMs`) for cold-start and resume UI hydration.
+  Future<AndroidVpnStatusEvent?> getVpnStatus() async {
+    if (!_isAndroid) return null;
+    try {
+      final raw =
+          await _methodChannel.invokeMapMethod<String, Object?>('getVpnStatus');
+      if (raw == null) return null;
+      return AndroidVpnStatusEvent.fromMap(raw);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Moves the Android Activity task to background without calling `finish()`,
+  /// keeping Flutter state, timers, and `AzadiVpnService` intact.
+  Future<bool> moveTaskToBack({bool nonRoot = true}) async {
+    if (!_isAndroid) return false;
+    try {
+      return await _methodChannel.invokeMethod<bool>(
+            'moveTaskToBack',
+            <String, Object?>{'nonRoot': nonRoot},
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 }

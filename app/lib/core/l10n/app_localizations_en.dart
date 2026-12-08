@@ -282,10 +282,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageSystem => 'System';
 
   @override
-  String get languageEnglish => 'English (Inter • LTR)';
+  String get languageEnglish => 'English';
 
   @override
-  String get languagePersian => 'فارسی (IRANYekan • RTL)';
+  String get languagePersian => 'فارسی';
 
   @override
   String get audioSectionTitle => 'Sonic Identity & Sound Effects';

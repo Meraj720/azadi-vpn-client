@@ -342,6 +342,18 @@ class VpnBridgeHandler(private val activity: Activity) {
                 result.success(null)
             }
 
+            "getVpnStatus" -> {
+                result.success(VpnSessionCoordinator.getStatusSnapshot())
+            }
+
+            "moveTaskToBack" -> {
+                val nonRoot = call.argument<Boolean>("nonRoot") ?: true
+                val moved = (activity as? me.azadivpn.app.MainActivity)
+                    ?.moveAppTaskToBackground(nonRoot)
+                    ?: activity.moveTaskToBack(nonRoot)
+                result.success(moved)
+            }
+
             else -> result.notImplemented()
         }
     }

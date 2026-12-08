@@ -6,6 +6,8 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
 import '../../core/vpn/vpn_routing_options.dart';
+import '../icons/azadi_icon.dart';
+import '../icons/azadi_icons.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
@@ -73,7 +75,7 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
     };
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         // Stitch Mobile Header: Title + Summary + 40x40 Refresh Ping button
         Row(
@@ -219,29 +221,94 @@ class _MobileEmergencyGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     return AzadiSurfaceCard(
+      borderColor: palette.borderStrong,
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              isFa ? group.titleFa : group.titleEn,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: palette.textMain,
-              ),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              children: [
+                AzadiIcon(
+                  AzadiIconId.serversGlobe,
+                  size: 16,
+                  color: palette.textSub,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isFa ? group.titleFa : group.titleEn,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: palette.textMain,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          Divider(height: 1, color: palette.borderSubtle),
-          for (final relay in group.relays)
-            ListTile(
-              dense: true,
-              onTap: () => onSelectRelay(relay.id),
-              title: Text(isFa ? relay.titleFa : relay.titleEn),
-              subtitle: Text(isFa ? relay.subtitleFa : relay.subtitleEn),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: palette.borderStrong.withValues(alpha: 0.60),
+          ),
+          for (var i = 0; i < group.relays.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: palette.borderStrong.withValues(alpha: 0.40),
+              ),
+            AzadiHoverRegion(
+              onTap: () => onSelectRelay(group.relays[i].id),
+              builder: (context, hovered) => AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOut,
+                color: hovered ? palette.softHover : palette.softHoverRest,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isFa
+                                ? group.relays[i].titleFa
+                                : group.relays[i].titleEn,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textMain,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isFa
+                                ? group.relays[i].subtitleFa
+                                : group.relays[i].subtitleEn,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: palette.textSub,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AzadiIcon(
+                      AzadiIconId.chevronForward,
+                      size: 15,
+                      color: palette.textSub,
+                    ),
+                  ],
+                ),
+              ),
             ),
+          ],
         ],
       ),
     );

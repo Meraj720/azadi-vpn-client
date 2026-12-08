@@ -118,7 +118,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'عبور مستقیم ترافیک شبکه محلی (LAN) و سرویس‌های داخلی بدون عبور از تونل';
 
   @override
-  String get androidKillSwitchTitle => 'اتصال همیشگی و Kill Switch سیستم';
+  String get androidKillSwitchTitle => 'اتصال همیشگی و کیل سوئیچ';
 
   @override
   String get androidKillSwitchSubtitle =>
@@ -281,10 +281,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get languageSystem => 'سیستم';
 
   @override
-  String get languageEnglish => 'English (Inter • LTR)';
+  String get languageEnglish => 'English';
 
   @override
-  String get languagePersian => 'فارسی (IRANYekan • RTL)';
+  String get languagePersian => 'فارسی';
 
   @override
   String get audioSectionTitle => 'هویت صوتی و افکت‌های صدا';

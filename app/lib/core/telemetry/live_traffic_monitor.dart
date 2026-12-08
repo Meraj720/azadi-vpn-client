@@ -120,6 +120,17 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
     );
 
     ref.onDispose(_disposeNetwork);
+    if (ref.read(vpnControllerProvider).status ==
+        VpnConnectionStatus.connected) {
+      unawaited(
+        Future<void>.microtask(() {
+          if (ref.read(vpnControllerProvider).status ==
+              VpnConnectionStatus.connected) {
+            _startMonitoring();
+          }
+        }),
+      );
+    }
     return const LiveTelemetryState();
   }
 

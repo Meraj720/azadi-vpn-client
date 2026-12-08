@@ -322,6 +322,21 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(vpnControllerProvider.notifier).syncNativeStatus());
+      if (!_isDesktopLayout) {
+        ref.read(windowBridgeProvider).setWindowVisible(true);
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (!_isDesktopLayout) {
+        ref.read(windowBridgeProvider).setWindowVisible(false);
+      }
+    }
+  }
+
+  @override
   void didChangeLocales(List<Locale>? locales) {
     if (mounted && ref.read(settingsProvider).localeCode == 'system') {
       setState(() {});

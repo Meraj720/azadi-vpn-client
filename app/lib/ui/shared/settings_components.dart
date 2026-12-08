@@ -241,9 +241,22 @@ Future<void> showSettingsChoiceModal<T>({
                         ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const AzadiIcon(AzadiIconId.close, size: 16),
+                    AzadiHoverRegion(
+                      onTap: () => Navigator.of(ctx).pop(),
+                      borderRadius: BorderRadius.circular(8),
+                      builder: (context, hovered) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: hovered
+                              ? palette.softHover
+                              : palette.softHoverRest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: const AzadiIcon(AzadiIconId.close, size: 15),
+                      ),
                     ),
                   ],
                 ),
@@ -455,40 +468,48 @@ class _SoundEffectsModalContent extends ConsumerWidget {
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const AzadiIcon(AzadiIconId.close, size: 16),
+              AzadiHoverRegion(
+                onTap: () => Navigator.of(context).pop(),
+                borderRadius: BorderRadius.circular(8),
+                builder: (context, hovered) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: hovered ? palette.softHover : palette.softHoverRest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: const AzadiIcon(AzadiIconId.close, size: 15),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          _SoundToggleModalRow(
+            title: l10n.audioConnectionAlertsTitle,
+            subtitle: l10n.audioConnectionAlertsSubtitle,
             value: settings.audioConnectionAndAlerts,
-            title: Text(l10n.audioConnectionAlertsTitle),
-            subtitle: Text(l10n.audioConnectionAlertsSubtitle),
             onChanged: (v) {
               notifier.setAudioConnectionAndAlerts(v);
               audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
             },
           ),
-          Divider(color: palette.borderSubtle),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          Divider(color: palette.borderStrong.withValues(alpha: 0.60)),
+          _SoundToggleModalRow(
+            title: l10n.audioSplashChimeTitle,
+            subtitle: l10n.audioSplashChimeSubtitle,
             value: settings.audioSplashChime,
-            title: Text(l10n.audioSplashChimeTitle),
-            subtitle: Text(l10n.audioSplashChimeSubtitle),
             onChanged: (v) {
               notifier.setAudioSplashChime(v);
               audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
             },
           ),
-          Divider(color: palette.borderSubtle),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          Divider(color: palette.borderStrong.withValues(alpha: 0.60)),
+          _SoundToggleModalRow(
+            title: l10n.audioTactileClicksTitle,
+            subtitle: l10n.audioTactileClicksSubtitle,
             value: settings.audioTactileClicks,
-            title: Text(l10n.audioTactileClicksTitle),
-            subtitle: Text(l10n.audioTactileClicksSubtitle),
             onChanged: (v) {
               notifier.setAudioTactileClicks(v);
               if (v) {
@@ -499,7 +520,7 @@ class _SoundEffectsModalContent extends ConsumerWidget {
               }
             },
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             l10n.audioPreviewTitle,
             style: TextStyle(
@@ -521,14 +542,69 @@ class _SoundEffectsModalContent extends ConsumerWidget {
                 (AzadiSoundEffect.notification, l10n.soundNotification),
                 (AzadiSoundEffect.tap, l10n.soundTap),
               ])
-                OutlinedButton(
+                AzadiSecondaryActionButton(
                   onPressed: () => audio.playFireAndForget(
                     s.$1,
                     settings: settings,
                   ),
-                  child: Text(s.$2),
+                  label: s.$2,
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoundToggleModalRow extends StatelessWidget {
+  const _SoundToggleModalRow({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.azadiColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textMain,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: palette.textSub,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          AzadiSwitchPill(
+            value: value,
+            semanticLabel: title,
+            onChanged: onChanged,
           ),
         ],
       ),
@@ -606,20 +682,39 @@ Future<void> showInviteFriendsModal(
         ],
       ),
       actions: [
-        OutlinedButton.icon(
+        AzadiSecondaryActionButton(
           onPressed: () {
             Clipboard.setData(ClipboardData(text: websiteUrl));
             Navigator.of(ctx).pop();
           },
-          icon: const AzadiIcon(AzadiIconId.copy, size: 15),
-          label: Text(isFa ? 'کپی لینک' : 'Copy Link'),
+          label: isFa ? 'کپی لینک' : 'Copy Link',
         ),
-        FilledButton(
-          onPressed: () {
+        AzadiHoverRegion(
+          onTap: () {
             Navigator.of(ctx).pop();
             launchSafeExternalHttpsUrl(websiteUrl);
           },
-          child: Text(isFa ? 'باز کردن سایت' : 'Open Website'),
+          borderRadius: BorderRadius.circular(10),
+          builder: (context, hovered) => AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: hovered
+                  ? palette.ctaBackground.withValues(alpha: 0.90)
+                  : palette.ctaBackground,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              isFa ? 'باز کردن سایت' : 'Open Website',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: palette.onCta,
+              ),
+            ),
+          ),
         ),
       ],
     ),

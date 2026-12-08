@@ -35,6 +35,7 @@ class VpnEngineStatusUpdate {
     this.latencyMs,
     this.errorCode = VpnErrorCode.none,
     this.isReconnecting = false,
+    this.connectedSinceEpochMs,
   });
 
   final VpnConnectionStatus status;
@@ -42,6 +43,7 @@ class VpnEngineStatusUpdate {
   final int? latencyMs;
   final VpnErrorCode errorCode;
   final bool isReconnecting;
+  final int? connectedSinceEpochMs;
 }
 
 /// Bridge contract implemented by native Android (M3) and Windows (M4) engines.
@@ -77,6 +79,12 @@ abstract interface class SmartReconnectCapableAdapter {
 abstract interface class KillSwitchCapableAdapter {
   Future<void> disconnectForReconnect();
   Future<void> setKillSwitchEnabled(bool enabled);
+}
+
+/// Optional capability for adapters backed by a persistent OS VPN service
+/// (such as Android `AzadiVpnService`) that can outlive Activity restarts.
+abstract interface class StatusHydratableAdapter {
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus();
 }
 
 /// Default adapter prior to M4 Windows native tunnel integration. Never
@@ -180,6 +188,7 @@ class VpnController extends Notifier<VpnSessionState> {
   int _consecutiveHealthFailures = 0;
   int _consecutiveAutoReconnects = 0;
   bool _healthCheckInFlight = false;
+  bool _connectCallInFlight = false;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
   @override
@@ -190,6 +199,9 @@ class VpnController extends Notifier<VpnSessionState> {
     final adapter = ref.read(vpnEngineAdapterProvider);
     _statusSubscription?.cancel();
     _statusSubscription = adapter.statusUpdates.listen(_handleExternalUpdate);
+    if (adapter is StatusHydratableAdapter) {
+      unawaited(Future<void>.microtask(syncNativeStatus));
+    }
 
     ref.listen<bool>(
       settingsProvider.select((s) => s.killSwitchEnabled),
@@ -454,6 +466,7 @@ class VpnController extends Notifier<VpnSessionState> {
 
     final stopwatch = Stopwatch()..start();
     var lastAttemptedStage = 'aether_masque';
+    _connectCallInFlight = true;
 
     _transitionTo(
       VpnConnectionStatus.connecting,
@@ -580,10 +593,32 @@ class VpnController extends Notifier<VpnSessionState> {
               durationMs: stopwatch.elapsedMilliseconds,
             ),
       );
+    } finally {
+      _connectCallInFlight = false;
     }
   }
 
+  /// Queries the persistent native VPN service (if supported) to re-hydrate
+  /// live connection status, transport, latency, and `connectedSince` timer on
+  /// app startup or foreground resume without re-running `connect()` or SFX.
+  Future<void> syncNativeStatus() async {
+    if (_disposed || _connectCallInFlight) return;
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (adapter is! StatusHydratableAdapter) return;
+    final snapshot =
+        await (adapter as StatusHydratableAdapter).fetchCurrentStatus();
+    if (_disposed || _connectCallInFlight || snapshot == null) return;
+    _applyExternalStatus(snapshot, silentHydration: true);
+  }
+
   void _handleExternalUpdate(VpnEngineStatusUpdate update) {
+    _applyExternalStatus(update, silentHydration: false);
+  }
+
+  void _applyExternalStatus(
+    VpnEngineStatusUpdate update, {
+    required bool silentHydration,
+  }) {
     if (_disposed) return;
 
     switch (update.status) {
@@ -592,15 +627,29 @@ class VpnController extends Notifier<VpnSessionState> {
           // Ignore stale watchdog idle notices during active handshakes.
           return;
         }
+        if (silentHydration && state.isError) {
+          // Preserve user-visible connection error when service is idle.
+          return;
+        }
         final wasConnected = state.isConnected;
         _cancelTimers();
         if (!state.isIdle) {
           _transitionTo(VpnConnectionStatus.idle);
         }
-        if (wasConnected) {
+        if (wasConnected && !silentHydration) {
           _playEffect(AzadiSoundEffect.disconnected);
         }
       case VpnConnectionStatus.connecting:
+        if (_connectCallInFlight && !silentHydration) {
+          _transitionTo(
+            VpnConnectionStatus.connecting,
+            activeTransport: update.activeTransport ?? state.activeTransport,
+            connectingStage: update.activeTransport,
+            isReconnecting: update.isReconnecting,
+          );
+          return;
+        }
+        if (silentHydration && _connectCallInFlight) return;
         _transitionTo(
           VpnConnectionStatus.connecting,
           activeTransport: update.activeTransport ?? state.activeTransport,
@@ -609,20 +658,47 @@ class VpnController extends Notifier<VpnSessionState> {
         );
       case VpnConnectionStatus.connected:
         final alreadyConnected = state.isConnected;
-        _transitionTo(
-          VpnConnectionStatus.connected,
-          activeTransport:
-              update.activeTransport ?? state.activeTransport ?? 'Azadi VPN',
-          latencyMs: update.latencyMs ?? state.latencyMs,
-        );
-        if (!alreadyConnected && !update.isReconnecting) {
+        final resolvedTransport =
+            update.activeTransport ?? state.activeTransport ?? 'Azadi VPN';
+        final resolvedLatency = update.latencyMs ?? state.latencyMs;
+        final restoredAt = (update.connectedSinceEpochMs != null &&
+                update.connectedSinceEpochMs! > 0)
+            ? DateTime.fromMillisecondsSinceEpoch(update.connectedSinceEpochMs!)
+            : null;
+        final isReplayHydration = silentHydration ||
+            (update.connectedSinceEpochMs != null && !state.isConnecting);
+        if (!alreadyConnected ||
+            state.activeTransport != resolvedTransport ||
+            state.latencyMs != resolvedLatency ||
+            (restoredAt != null && state.connectedAt != restoredAt)) {
+          _cancelRequested = false;
+          _transitionTo(
+            VpnConnectionStatus.connected,
+            activeTransport: resolvedTransport,
+            latencyMs: resolvedLatency,
+            connectedAtOverride:
+                restoredAt ?? (alreadyConnected ? state.connectedAt : null),
+          );
+        }
+        if (_healthWatchdogTimer == null) {
+          _startHealthWatchdog(
+            attemptId: _connectAttemptSeq,
+            adapter: ref.read(vpnEngineAdapterProvider),
+          );
+        }
+        if (!alreadyConnected && !update.isReconnecting && !isReplayHydration) {
           _playEffect(AzadiSoundEffect.connected);
         }
       case VpnConnectionStatus.error:
         final wasConnected = state.isConnected;
         _cancelTimers();
-        if (wasConnected && !_cancelRequested && _consecutiveAutoReconnects < maxAutoReconnectAttempts) {
-          unawaited(_triggerSmartReconnect(reason: 'core process stopped unexpectedly'));
+        if (wasConnected &&
+            !_cancelRequested &&
+            !silentHydration &&
+            _consecutiveAutoReconnects < maxAutoReconnectAttempts) {
+          unawaited(
+            _triggerSmartReconnect(reason: 'core process stopped unexpectedly'),
+          );
           return;
         }
         if (!state.isError) {
@@ -632,7 +708,9 @@ class VpnController extends Notifier<VpnSessionState> {
                 ? VpnErrorCode.handshakeTimeout
                 : update.errorCode,
           );
-          _playEffect(AzadiSoundEffect.error);
+          if (!silentHydration) {
+            _playEffect(AzadiSoundEffect.error);
+          }
         }
     }
   }
@@ -880,6 +958,7 @@ class VpnController extends Notifier<VpnSessionState> {
     bool isReconnecting = false,
     int? latencyMs,
     VpnErrorCode errorCode = VpnErrorCode.none,
+    DateTime? connectedAtOverride,
   }) {
     final now = _clock();
     state = VpnSessionState(
@@ -899,7 +978,9 @@ class VpnController extends Notifier<VpnSessionState> {
       errorCode: nextStatus == VpnConnectionStatus.error
           ? errorCode
           : VpnErrorCode.none,
-      connectedAt: nextStatus == VpnConnectionStatus.connected ? now : null,
+      connectedAt: nextStatus == VpnConnectionStatus.connected
+          ? (connectedAtOverride ?? now)
+          : null,
       transitionSeq: state.transitionSeq + 1,
     );
   }

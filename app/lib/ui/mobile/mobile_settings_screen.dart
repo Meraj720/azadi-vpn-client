@@ -53,122 +53,117 @@ class MobileSettingsScreen extends ConsumerWidget {
       ThemeMode.light => isFa ? 'روشن' : 'Light',
       ThemeMode.system => isFa ? 'سیستم' : 'System',
     };
+    final languageValueLabel = switch (settings.localeCode) {
+      'en' => 'English',
+      'fa' => 'فارسی',
+      _ => isFa ? 'سیستم' : 'System',
+    };
 
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-        // Sticky Header
-        Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: palette.canvasDeep.withValues(alpha: 0.92),
-            border: Border(
-              bottom: BorderSide(
-                color: palette.borderSubtle.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-          alignment: AlignmentDirectional.centerStart,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
           child: Text(
             l10n.navSettings,
             style: TextStyle(
-              fontSize: 19,
+              fontSize: 21,
               fontWeight: FontWeight.w800,
               color: palette.textMain,
             ),
           ),
         ),
-
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        _MobileSectionHeader(isFa ? 'عمومی' : 'General'),
+        AzadiSurfaceCard(
+          borderColor: palette.borderStrong,
+          padding: EdgeInsets.zero,
+          child: Column(
             children: [
-              _MobileSectionHeader(isFa ? 'عمومی' : 'General'),
-              AzadiSurfaceCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    _MobileSettingRow(
-                      icon: settings.themeMode == ThemeMode.light
-                          ? AzadiIconId.themeSun
-                          : AzadiIconId.themeMoon,
-                      title: isFa ? 'ظاهر برنامه' : 'Appearance',
-                      subtitle: isFa ? 'تم تیره / روشن' : 'Color theme mode',
-                      onTap: () {
-                        playTap();
-                        showSettingsChoiceModal<ThemeMode>(
-                          context: context,
-                          title: l10n.themeModeLabel,
-                          selectedValue: settings.themeMode,
-                          onSelected: notifier.setThemeMode,
-                          asBottomSheet: true,
-                          options: [
-                            (
-                              value: ThemeMode.dark,
-                              label: l10n.themeDark,
-                              description: isFa
-                                  ? 'لایه عمیق لاجوردی شب با کنتراست بالا'
-                                  : 'Midnight Lapis dark surface',
-                            ),
-                            (
-                              value: ThemeMode.light,
-                              label: l10n.themeLight,
-                              description: isFa
-                                  ? 'سطح روشن سنگ مرمر جوشقان'
-                                  : 'Joshaghan Marble crisp light theme',
-                            ),
-                            (
-                              value: ThemeMode.system,
-                              label: isFa ? 'هماهنگ با سیستم' : 'Follow System',
-                              description: isFa
-                                  ? 'مطابق تنظیمات تم اندروید'
-                                  : 'Match device display appearance',
-                            ),
-                          ],
-                        );
-                      },
-                      trailing: _ValueChevron(label: themeValueLabel),
-                    ),
-                    _rowDivider(palette),
-                    _MobileSettingRow(
-                      icon: AzadiIconId.language,
-                      title: isFa ? 'زبان برنامه' : 'Language',
-                      subtitle: isFa ? 'جهت و فونت رابط' : 'App locale & RTL/LTR',
-                      onTap: () {
-                        playTap();
-                        showSettingsChoiceModal<String>(
-                          context: context,
-                          title: l10n.languageLabel,
-                          selectedValue: settings.localeCode,
-                          onSelected: notifier.setLocaleCode,
-                          asBottomSheet: true,
-                          options: [
-                            (
-                              value: 'en',
-                              label: l10n.languageEnglish,
-                              description: 'Left-to-right English interface',
-                            ),
-                            (
-                              value: 'fa',
-                              label: l10n.languagePersian,
-                              description: 'رابط کاربری فارسی راست‌به‌چپ',
-                            ),
-                            (
-                              value: 'system',
-                              label: l10n.languageSystem,
-                              description: isFa
-                                  ? 'تشخیص خودکار بر اساس زبان دستگاه (فارسی/انگلیسی)'
-                                  : 'Follow OS language (Persian RTL or English LTR)',
-                            ),
-                          ],
-                        );
-                      },
-                      trailing: _ValueChevron(
-                        label: settings.localeCode == 'system'
-                            ? l10n.languageSystem
-                            : (isFa ? 'فارسی' : 'English'),
+              _MobileSettingRow(
+                icon: settings.themeMode == ThemeMode.light
+                    ? AzadiIconId.themeSun
+                    : AzadiIconId.themeMoon,
+                iconSize: 20,
+                title: isFa ? 'ظاهر' : 'Appearance',
+                onTap: () {
+                  playTap();
+                  showSettingsChoiceModal<ThemeMode>(
+                    context: context,
+                    title: l10n.themeModeLabel,
+                    selectedValue: settings.themeMode,
+                    onSelected: notifier.setThemeMode,
+                    asBottomSheet: true,
+                    options: [
+                      (
+                        value: ThemeMode.dark,
+                        label: l10n.themeDark,
+                        description: isFa
+                            ? 'لایه عمیق لاجوردی شب با کنتراست بالا'
+                            : 'Midnight Lapis dark surface',
                       ),
-                    ),
+                      (
+                        value: ThemeMode.light,
+                        label: l10n.themeLight,
+                        description: isFa
+                            ? 'سطح روشن سنگ مرمر جوشقان'
+                            : 'Joshaghan Marble crisp light theme',
+                      ),
+                      (
+                        value: ThemeMode.system,
+                        label: l10n.languageSystem,
+                        description: isFa
+                            ? 'مطابق تنظیمات تم اندروید'
+                            : 'Match device display appearance',
+                      ),
+                    ],
+                  );
+                },
+                trailing: _ValueChevron(
+                  label: themeValueLabel,
+                  chevronSize: 16,
+                ),
+              ),
+              _rowDivider(palette),
+              _MobileSettingRow(
+                icon: AzadiIconId.language,
+                iconSize: 20,
+                title: isFa ? 'زبان' : 'Language',
+                onTap: () {
+                  playTap();
+                  showSettingsChoiceModal<String>(
+                    context: context,
+                    title: l10n.languageLabel,
+                    selectedValue: settings.localeCode,
+                    onSelected: notifier.setLocaleCode,
+                    asBottomSheet: true,
+                    options: [
+                      (
+                        value: 'system',
+                        label: l10n.languageSystem,
+                        description: isFa
+                            ? 'هماهنگ با زبان دستگاه'
+                            : 'Follow device language',
+                      ),
+                      (
+                        value: 'en',
+                        label: l10n.languageEnglish,
+                        description: isFa
+                            ? 'رابط کاربری انگلیسی'
+                            : 'English interface',
+                      ),
+                      (
+                        value: 'fa',
+                        label: l10n.languagePersian,
+                        description: isFa ? 'زبان فارسی' : 'Persian',
+                      ),
+                    ],
+                  );
+                },
+                trailing: _ValueChevron(
+                  label: languageValueLabel,
+                  chevronSize: 16,
+                ),
+              ),
                     _rowDivider(palette),
                     _MobileSettingRow(
                       icon: AzadiIconId.bell,
@@ -212,6 +207,7 @@ class MobileSettingsScreen extends ConsumerWidget {
 
               _MobileSectionHeader(isFa ? 'اتصال و حفاظت' : 'Connection'),
               AzadiSurfaceCard(
+                borderColor: palette.borderStrong,
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
@@ -252,6 +248,7 @@ class MobileSettingsScreen extends ConsumerWidget {
 
               _MobileSectionHeader(isFa ? 'شبکه' : 'Network'),
               AzadiSurfaceCard(
+                borderColor: palette.borderStrong,
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
@@ -323,6 +320,7 @@ class MobileSettingsScreen extends ConsumerWidget {
                 isFa ? 'حریم خصوصی و بروزرسانی' : 'Privacy & Updates',
               ),
               AzadiSurfaceCard(
+                borderColor: palette.borderStrong,
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
@@ -402,14 +400,13 @@ class MobileSettingsScreen extends ConsumerWidget {
                       title: l10n.remoteConfigStatusTitle,
                       subtitle:
                           formatRemoteSourceLabel(remoteState.source, l10n),
-                      trailing: OutlinedButton(
-                        onPressed: remoteState.isFetching
-                            ? null
-                            : () {
-                                playTap();
-                                ref.read(remoteConfigProvider.notifier).refresh();
-                              },
-                        child: Text(l10n.remoteConfigRefreshButton),
+                      trailing: AzadiSecondaryActionButton(
+                        label: l10n.remoteConfigRefreshButton,
+                        enabled: !remoteState.isFetching,
+                        onPressed: () {
+                          playTap();
+                          ref.read(remoteConfigProvider.notifier).refresh();
+                        },
                       ),
                     ),
                     _rowDivider(palette),
@@ -467,10 +464,7 @@ class MobileSettingsScreen extends ConsumerWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ],
-    );
+          );
   }
 
   Widget _rowDivider(AzadiPaletteExtension p) => Divider(
@@ -487,11 +481,19 @@ Future<void> _showMobileConnectionLogsSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.azadiColors.cardSurface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (_) => _MobileConnectionLogsSheet(isFa: isFa),
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final palette = ctx.azadiColors;
+      return Container(
+        decoration: BoxDecoration(
+          color: palette.cardSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: palette.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: _MobileConnectionLogsSheet(isFa: isFa),
+      );
+    },
   );
 }
 
@@ -523,8 +525,19 @@ class _MobileConnectionLogsSheetState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: palette.borderStrong,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
               child: Row(
                 children: [
                   Expanded(
@@ -653,10 +666,11 @@ class _MobileConnectionLogsSheetState
                         return Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: palette.canvasDeep,
+                            color: palette.canvas,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: palette.borderSubtle.withValues(alpha: 0.7),
+                              color:
+                                  palette.borderStrong.withValues(alpha: 0.70),
                             ),
                           ),
                           child: Directionality(
@@ -727,14 +741,15 @@ class _MobileSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
+    final isFa = Localizations.localeOf(context).languageCode == 'fa';
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
       child: Text(
-        title.toUpperCase(),
+        isFa ? title : title.toUpperCase(),
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 11.5,
           fontWeight: FontWeight.w800,
-          letterSpacing: 0.7,
+          letterSpacing: isFa ? null : 0.7,
           color: palette.textMuted,
         ),
       ),
@@ -746,49 +761,79 @@ class _MobileSettingRow extends StatelessWidget {
   const _MobileSettingRow({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.trailing,
+    this.subtitle,
+    this.iconSize = 19,
     this.onTap,
   });
 
   final AzadiIconId icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final double iconSize;
   final Widget trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          AzadiIcon(icon, size: 19, state: AzadiIconState.inactive),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textMain,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 11.5, color: palette.textSub),
-                ),
-              ],
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
+    final row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: hasSubtitle ? 56 : 48),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: hasSubtitle ? 12 : 10,
+        ),
+        child: Row(
+          children: [
+            AzadiIcon(
+              icon,
+              size: iconSize,
+              state: AzadiIconState.inactive,
             ),
-          ),
-          const SizedBox(width: 10),
-          trailing,
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: hasSubtitle
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textMain,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: palette.textSub,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textMain,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            trailing,
+          ],
+        ),
       ),
     );
     if (onTap == null) return row;
@@ -809,11 +854,13 @@ class _ValueChevron extends StatelessWidget {
     required this.label,
     this.accentValue = false,
     this.monospace = false,
+    this.chevronSize = 15,
   });
 
   final String label;
   final bool accentValue;
   final bool monospace;
+  final double chevronSize;
 
   @override
   Widget build(BuildContext context) {
@@ -835,10 +882,10 @@ class _ValueChevron extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 4),
-        const AzadiIcon(
+        const SizedBox(width: 6),
+        AzadiIcon(
           AzadiIconId.chevronForward,
-          size: 15,
+          size: chevronSize,
           state: AzadiIconState.inactive,
         ),
       ],

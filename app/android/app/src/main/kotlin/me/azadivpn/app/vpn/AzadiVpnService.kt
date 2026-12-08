@@ -117,6 +117,7 @@ private data class ServiceStartResult(
 object VpnSessionCoordinator {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val cancelled = AtomicBoolean(false)
+    private val statusLock = Any()
 
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
@@ -131,6 +132,12 @@ object VpnSessionCoordinator {
     private var pendingServiceStart: CompletableFuture<ServiceStartResult>? = null
 
     @Volatile
+    private var pipelineStarting: Boolean = false
+
+    @Volatile
+    private var currentStatus: String = "idle"
+
+    @Volatile
     private var lastEngineKey: String? = null
 
     @Volatile
@@ -140,10 +147,69 @@ object VpnSessionCoordinator {
     private var lastLatencyMs: Int? = null
 
     @Volatile
+    private var lastErrorCode: String? = null
+
+    @Volatile
+    private var lastIsReconnecting: Boolean = false
+
+    @Volatile
+    private var connectedSinceEpochMs: Long? = null
+
+    @Volatile
+    private var activeClashApiPort: Int = 0
+
+    @Volatile
+    private var activeLoopbackProxyPort: Int = 0
+
+    @Volatile
     private var lastDiagnosticMessage: String? = null
 
     fun setEventSink(sink: EventChannel.EventSink?) {
         eventSink = sink
+        if (sink != null) {
+            val snapshot = getStatusSnapshot()
+            mainHandler.post {
+                if (eventSink === sink) {
+                    sink.success(snapshot)
+                }
+            }
+        }
+    }
+
+    fun getStatusSnapshot(): HashMap<String, Any?> {
+        synchronized(statusLock) {
+            if ((currentStatus == "connected" || currentStatus == "connecting") &&
+                activeService == null &&
+                pendingServiceStart == null &&
+                !pipelineStarting
+            ) {
+                resetStateToIdleLocked()
+            }
+            return buildStatusMapLocked()
+        }
+    }
+
+    private fun buildStatusMapLocked(): HashMap<String, Any?> {
+        return hashMapOf(
+            "status" to currentStatus,
+            "engineKey" to lastEngineKey,
+            "transportLabel" to lastTransportLabel,
+            "latencyMs" to lastLatencyMs,
+            "errorCode" to lastErrorCode,
+            "isReconnecting" to lastIsReconnecting,
+            "connectedSinceEpochMs" to connectedSinceEpochMs,
+            "clashApiPort" to activeClashApiPort,
+            "loopbackProxyPort" to activeLoopbackProxyPort,
+        )
+    }
+
+    private fun resetStateToIdleLocked() {
+        currentStatus = "idle"
+        lastErrorCode = null
+        lastIsReconnecting = false
+        connectedSinceEpochMs = null
+        activeClashApiPort = 0
+        activeLoopbackProxyPort = 0
     }
 
     fun isCancelled(): Boolean = cancelled.get()
@@ -152,9 +218,13 @@ object VpnSessionCoordinator {
 
     fun cancelInFlight(context: Context) {
         cancelled.set(true)
+        pipelineStarting = false
         ensureCoreManager(context).stopActiveProcess()
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
+        synchronized(statusLock) {
+            resetStateToIdleLocked()
+        }
         activeService?.teardownAndStop(emitIdleEvent = false)
     }
 
@@ -163,165 +233,207 @@ object VpnSessionCoordinator {
         payload: CoreStartPayload,
     ): CoreStartOutcome {
         cancelled.set(false)
+        pipelineStarting = true
         lastDiagnosticMessage = null
         val manager = ensureCoreManager(context)
 
-        // Ensure previous tunnel/process state is cleanly released before probing next core.
-        activeService?.teardownAndStop(emitIdleEvent = false)
-        manager.stopActiveProcess()
-        manager.clearLastDiagnostic()
-
-        val isDirectSingBox = payload.engineKey == "emergency_nodes" ||
-            payload.engineKey == "global_reality"
-
-        var activeSocksPort = payload.socksPort
-        var activeVariant: String? = null
-        var transportDisplay = transportDisplayName(payload.engineKey, payload.aetherProtocol, null)
-
-        val upstreamLatency: Int? = if (isDirectSingBox) {
-            emitStatusEvent(
-                status = "connecting",
-                engineKey = payload.engineKey,
-                transportLabel = transportDisplay,
-            )
-            null
-        } else {
-            val result = manager.startCore(
-                options = AetherStartOptions(
-                    engineKey = payload.engineKey,
-                    preferredSocksPort = payload.socksPort,
-                    connectTimeoutMs = payload.connectTimeoutMs,
-                    probeTimeoutMs = payload.probeTimeoutMs,
-                    aetherProtocol = payload.aetherProtocol,
-                    exitCountryCode = payload.exitCountryCode,
-                    scanMode = payload.scanMode,
-                    dpiNoise = payload.dpiNoise,
-                    tlsFragmentEnabled = payload.tlsFragmentEnabled,
-                    tlsFragmentSize = payload.tlsFragmentSize,
-                    tlsFragmentDelay = payload.tlsFragmentDelay,
-                    echEnabled = payload.echEnabled,
-                    ipPreference = payload.ipPreference,
-                    upstreamProxyUrl = payload.upstreamProxyUrl,
-                    preferredMasqueVariant = payload.preferredMasqueVariant,
-                    forceGatewayRescan = payload.forceGatewayRescan,
-                    cleanWarpEndpoint = payload.cleanWarpEndpoint,
-                ),
-                isCancelled = { cancelled.get() },
-                onStageUpdate = { stageLabel ->
-                    transportDisplay = stageLabel
-                    emitStatusEvent(
-                        status = "connecting",
-                        engineKey = payload.engineKey,
-                        transportLabel = stageLabel,
-                    )
-                },
-                onDiagnosticLog = { diag ->
-                    val level = if (diag.startsWith("Trying ")) "info" else "error"
-                    if (level == "error") {
-                        lastDiagnosticMessage = diag
-                    }
-                    emitDiagnosticEvent(diag, level = level)
-                },
-            ) ?: run {
-                val diag = manager.lastDiagnostic
-                if (diag != null) {
-                    lastDiagnosticMessage = diag
-                }
-                if (cancelled.get()) {
-                    throw IllegalStateException("CANCELLED")
-                }
-                throw IllegalStateException("PROBE_TIMEOUT")
-            }
-
-            activeSocksPort = result.socksPort
-            activeVariant = result.activeVariant
-            transportDisplay = transportDisplayName(
-                payload.engineKey,
-                payload.aetherProtocol,
-                activeVariant,
-            )
-            result.latencyMs
-        }
-
-        if (cancelled.get()) {
-            manager.stopActiveProcess()
-            throw IllegalStateException("CANCELLED")
-        }
-
-        lastEngineKey = payload.engineKey
-        lastTransportLabel = transportDisplay
-        lastLatencyMs = upstreamLatency
-
-        val readyFuture = CompletableFuture<ServiceStartResult>()
-        pendingServiceStart = readyFuture
-
-        val intent = Intent(context, AzadiVpnService::class.java).apply {
-            action = AzadiVpnService.ACTION_START
-            putExtra(AzadiVpnService.EXTRA_ENGINE_KEY, payload.engineKey)
-            putExtra(AzadiVpnService.EXTRA_TRANSPORT_LABEL, transportDisplay)
-            putExtra(AzadiVpnService.EXTRA_SINGBOX_CONFIG, payload.singboxConfigJson)
-            putExtra(AzadiVpnService.EXTRA_HEV_YAML, payload.hevSocks5Yaml)
-            putExtra(AzadiVpnService.EXTRA_SOCKS_PORT, activeSocksPort)
-            putExtra(AzadiVpnService.EXTRA_MTU, payload.mtu)
-            putExtra(AzadiVpnService.EXTRA_ALLOW_IPV6, payload.allowIpv6)
-            putExtra(AzadiVpnService.EXTRA_CONNECT_TIMEOUT_MS, payload.connectTimeoutMs)
-            putExtra(AzadiVpnService.EXTRA_PROBE_TIMEOUT_MS, payload.probeTimeoutMs)
-            putExtra(AzadiVpnService.EXTRA_SPLIT_ENABLED, payload.splitTunnelingEnabled)
-            putExtra(AzadiVpnService.EXTRA_SPLIT_MODE, payload.splitTunnelingMode)
-            putStringArrayListExtra(
-                AzadiVpnService.EXTRA_SPLIT_APPS,
-                ArrayList(payload.splitTunnelingApps),
-            )
-        }
-        ContextCompat.startForegroundService(context, intent)
-
-        val waitMs = max(14000L, payload.connectTimeoutMs.toLong() + 5000L)
-        val serviceResult = try {
-            readyFuture.get(waitMs, TimeUnit.MILLISECONDS)
-        } catch (_: Exception) {
-            ServiceStartResult(
-                success = false,
-                diagnosticMessage = "Android VpnService handshake timed out after ${waitMs}ms",
-            )
-        } finally {
-            if (pendingServiceStart === readyFuture) {
-                pendingServiceStart = null
-            }
-        }
-
-        if (!serviceResult.success || cancelled.get()) {
-            val diag = serviceResult.diagnosticMessage ?: lastDiagnosticMessage
-            if (!diag.isNullOrBlank()) {
-                lastDiagnosticMessage = diag
-                emitDiagnosticEvent(diag)
-            }
+        try {
+            // Ensure previous tunnel/process state is cleanly released before probing next core.
             activeService?.teardownAndStop(emitIdleEvent = false)
             manager.stopActiveProcess()
-            throw IllegalStateException(
-                if (cancelled.get()) "CANCELLED"
-                else if (isDirectSingBox) "PROBE_TIMEOUT"
-                else "HANDSHAKE_FAILED",
+            manager.clearLastDiagnostic()
+
+            val isDirectSingBox = payload.engineKey == "emergency_nodes" ||
+                payload.engineKey == "global_reality"
+
+            var activeSocksPort = payload.socksPort
+            var activeVariant: String? = null
+            var transportDisplay = transportDisplayName(payload.engineKey, payload.aetherProtocol, null)
+
+            synchronized(statusLock) {
+                currentStatus = "connecting"
+                lastEngineKey = payload.engineKey
+                lastTransportLabel = transportDisplay
+                lastLatencyMs = null
+                lastErrorCode = null
+                lastIsReconnecting = false
+                connectedSinceEpochMs = null
+                activeClashApiPort = 0
+                activeLoopbackProxyPort = 0
+            }
+
+            val upstreamLatency: Int? = if (isDirectSingBox) {
+                emitStatusEvent(
+                    status = "connecting",
+                    engineKey = payload.engineKey,
+                    transportLabel = transportDisplay,
+                )
+                null
+            } else {
+                val result = manager.startCore(
+                    options = AetherStartOptions(
+                        engineKey = payload.engineKey,
+                        preferredSocksPort = payload.socksPort,
+                        connectTimeoutMs = payload.connectTimeoutMs,
+                        probeTimeoutMs = payload.probeTimeoutMs,
+                        aetherProtocol = payload.aetherProtocol,
+                        exitCountryCode = payload.exitCountryCode,
+                        scanMode = payload.scanMode,
+                        dpiNoise = payload.dpiNoise,
+                        tlsFragmentEnabled = payload.tlsFragmentEnabled,
+                        tlsFragmentSize = payload.tlsFragmentSize,
+                        tlsFragmentDelay = payload.tlsFragmentDelay,
+                        echEnabled = payload.echEnabled,
+                        ipPreference = payload.ipPreference,
+                        upstreamProxyUrl = payload.upstreamProxyUrl,
+                        preferredMasqueVariant = payload.preferredMasqueVariant,
+                        forceGatewayRescan = payload.forceGatewayRescan,
+                        cleanWarpEndpoint = payload.cleanWarpEndpoint,
+                    ),
+                    isCancelled = { cancelled.get() },
+                    onStageUpdate = { stageLabel ->
+                        transportDisplay = stageLabel
+                        emitStatusEvent(
+                            status = "connecting",
+                            engineKey = payload.engineKey,
+                            transportLabel = stageLabel,
+                        )
+                    },
+                    onDiagnosticLog = { diag ->
+                        val level = if (diag.startsWith("Trying ")) "info" else "error"
+                        if (level == "error") {
+                            lastDiagnosticMessage = diag
+                        }
+                        emitDiagnosticEvent(diag, level = level)
+                    },
+                ) ?: run {
+                    val diag = manager.lastDiagnostic
+                    if (diag != null) {
+                        lastDiagnosticMessage = diag
+                    }
+                    synchronized(statusLock) {
+                        resetStateToIdleLocked()
+                    }
+                    if (cancelled.get()) {
+                        throw IllegalStateException("CANCELLED")
+                    }
+                    throw IllegalStateException("PROBE_TIMEOUT")
+                }
+
+                activeSocksPort = result.socksPort
+                activeVariant = result.activeVariant
+                transportDisplay = transportDisplayName(
+                    payload.engineKey,
+                    payload.aetherProtocol,
+                    activeVariant,
+                )
+                result.latencyMs
+            }
+
+            if (cancelled.get()) {
+                manager.stopActiveProcess()
+                synchronized(statusLock) {
+                    resetStateToIdleLocked()
+                }
+                throw IllegalStateException("CANCELLED")
+            }
+
+            synchronized(statusLock) {
+                lastEngineKey = payload.engineKey
+                lastTransportLabel = transportDisplay
+                lastLatencyMs = upstreamLatency
+            }
+
+            val readyFuture = CompletableFuture<ServiceStartResult>()
+            pendingServiceStart = readyFuture
+
+            val intent = Intent(context, AzadiVpnService::class.java).apply {
+                action = AzadiVpnService.ACTION_START
+                putExtra(AzadiVpnService.EXTRA_ENGINE_KEY, payload.engineKey)
+                putExtra(AzadiVpnService.EXTRA_TRANSPORT_LABEL, transportDisplay)
+                putExtra(AzadiVpnService.EXTRA_SINGBOX_CONFIG, payload.singboxConfigJson)
+                putExtra(AzadiVpnService.EXTRA_HEV_YAML, payload.hevSocks5Yaml)
+                putExtra(AzadiVpnService.EXTRA_SOCKS_PORT, activeSocksPort)
+                putExtra(AzadiVpnService.EXTRA_MTU, payload.mtu)
+                putExtra(AzadiVpnService.EXTRA_ALLOW_IPV6, payload.allowIpv6)
+                putExtra(AzadiVpnService.EXTRA_CONNECT_TIMEOUT_MS, payload.connectTimeoutMs)
+                putExtra(AzadiVpnService.EXTRA_PROBE_TIMEOUT_MS, payload.probeTimeoutMs)
+                putExtra(AzadiVpnService.EXTRA_SPLIT_ENABLED, payload.splitTunnelingEnabled)
+                putExtra(AzadiVpnService.EXTRA_SPLIT_MODE, payload.splitTunnelingMode)
+                putStringArrayListExtra(
+                    AzadiVpnService.EXTRA_SPLIT_APPS,
+                    ArrayList(payload.splitTunnelingApps),
+                )
+            }
+            ContextCompat.startForegroundService(context, intent)
+
+            val waitMs = max(14000L, payload.connectTimeoutMs.toLong() + 5000L)
+            val serviceResult = try {
+                readyFuture.get(waitMs, TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {
+                ServiceStartResult(
+                    success = false,
+                    diagnosticMessage = "Android VpnService handshake timed out after ${waitMs}ms",
+                )
+            } finally {
+                if (pendingServiceStart === readyFuture) {
+                    pendingServiceStart = null
+                }
+            }
+
+            if (!serviceResult.success || cancelled.get()) {
+                val diag = serviceResult.diagnosticMessage ?: lastDiagnosticMessage
+                if (!diag.isNullOrBlank()) {
+                    lastDiagnosticMessage = diag
+                    emitDiagnosticEvent(diag)
+                }
+                activeService?.teardownAndStop(emitIdleEvent = false)
+                manager.stopActiveProcess()
+                synchronized(statusLock) {
+                    resetStateToIdleLocked()
+                }
+                throw IllegalStateException(
+                    if (cancelled.get()) "CANCELLED"
+                    else if (isDirectSingBox) "PROBE_TIMEOUT"
+                    else "HANDSHAKE_FAILED",
+                )
+            }
+
+            val finalLatency = upstreamLatency ?: serviceResult.latencyMs ?: 1
+            synchronized(statusLock) {
+                currentStatus = "connected"
+                lastEngineKey = payload.engineKey
+                lastTransportLabel = transportDisplay
+                lastLatencyMs = finalLatency
+                lastErrorCode = null
+                lastIsReconnecting = false
+                connectedSinceEpochMs = System.currentTimeMillis()
+                activeClashApiPort = serviceResult.clashApiPort
+                activeLoopbackProxyPort = serviceResult.loopbackProxyPort
+            }
+
+            return CoreStartOutcome(
+                engineKey = payload.engineKey,
+                transportLabel = transportDisplay,
+                latencyMs = finalLatency,
+                usedHevFallback = serviceResult.usedHevFallback,
+                activeVariant = activeVariant,
+                clashApiPort = serviceResult.clashApiPort,
+                loopbackProxyPort = serviceResult.loopbackProxyPort,
             )
+        } finally {
+            pipelineStarting = false
         }
-
-        val finalLatency = upstreamLatency ?: serviceResult.latencyMs ?: 1
-        lastLatencyMs = finalLatency
-
-        return CoreStartOutcome(
-            engineKey = payload.engineKey,
-            transportLabel = transportDisplay,
-            latencyMs = finalLatency,
-            usedHevFallback = serviceResult.usedHevFallback,
-            activeVariant = activeVariant,
-            clashApiPort = serviceResult.clashApiPort,
-            loopbackProxyPort = serviceResult.loopbackProxyPort,
-        )
     }
 
     fun disconnect(context: Context) {
         cancelled.set(true)
+        pipelineStarting = false
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
+        synchronized(statusLock) {
+            resetStateToIdleLocked()
+        }
         activeService?.teardownAndStop(emitIdleEvent = false)
             ?: ensureCoreManager(context).stopActiveProcess()
     }
@@ -333,6 +445,20 @@ object VpnSessionCoordinator {
     internal fun detachService(service: AzadiVpnService) {
         if (activeService === service) {
             activeService = null
+            val shouldEmitIdle = synchronized(statusLock) {
+                if (currentStatus == "connected" || currentStatus == "connecting") {
+                    resetStateToIdleLocked()
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldEmitIdle) {
+                val payload = synchronized(statusLock) { buildStatusMapLocked() }
+                mainHandler.post {
+                    eventSink?.success(payload)
+                }
+            }
         }
     }
 
@@ -381,15 +507,38 @@ object VpnSessionCoordinator {
         isReconnecting: Boolean = false,
         diagnosticMessage: String? = null,
     ) {
-        val payload = hashMapOf<String, Any?>(
-            "status" to status,
-            "engineKey" to engineKey,
-            "transportLabel" to transportLabel,
-            "latencyMs" to latencyMs,
-            "errorCode" to errorCode,
-            "isReconnecting" to isReconnecting,
-            "diagnosticMessage" to diagnosticMessage?.let(::scrubDiagnosticText),
-        )
+        val payload = synchronized(statusLock) {
+            currentStatus = status
+            lastEngineKey = engineKey
+            lastTransportLabel = transportLabel
+            lastLatencyMs = latencyMs
+            lastErrorCode = errorCode
+            lastIsReconnecting = isReconnecting
+            when (status) {
+                "connected" -> {
+                    if (connectedSinceEpochMs == null) {
+                        connectedSinceEpochMs = System.currentTimeMillis()
+                    }
+                    lastErrorCode = null
+                }
+                "idle", "error" -> {
+                    connectedSinceEpochMs = null
+                    activeClashApiPort = 0
+                    activeLoopbackProxyPort = 0
+                }
+                "connecting" -> {
+                    if (!isReconnecting) {
+                        connectedSinceEpochMs = null
+                        activeClashApiPort = 0
+                        activeLoopbackProxyPort = 0
+                    }
+                    lastErrorCode = null
+                }
+            }
+            buildStatusMapLocked().apply {
+                put("diagnosticMessage", diagnosticMessage?.let(::scrubDiagnosticText))
+            }
+        }
         mainHandler.post {
             eventSink?.success(payload)
         }
@@ -918,7 +1067,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         )
 
         val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_azadi_vpn)
+            .setColor(0xFF00C2A8.toInt())
             .setContentTitle("Azadi VPN")
             .setContentText("Connected • $transportLabel")
             .setOngoing(true)

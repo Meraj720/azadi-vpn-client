@@ -20,7 +20,8 @@ class AndroidVpnEngineAdapter
     implements
         VpnEngineAdapter,
         LiveLatencyMeasurableAdapter,
-        SmartReconnectCapableAdapter {
+        SmartReconnectCapableAdapter,
+        StatusHydratableAdapter {
   AndroidVpnEngineAdapter({
     required this.bridge,
     required this.readSettings,
@@ -76,27 +77,49 @@ class AndroidVpnEngineAdapter
           }
         }
         return event.status != 'diagnostic';
-      }).map((event) {
-        final status = switch (event.status) {
-          'connecting' => VpnConnectionStatus.connecting,
-          'connected' => VpnConnectionStatus.connected,
-          'error' => VpnConnectionStatus.error,
-          _ => VpnConnectionStatus.idle,
-        };
-        if (status == VpnConnectionStatus.idle ||
-            status == VpnConnectionStatus.error) {
-          _activeLoopbackProxyPort = null;
-          onLoopbackProxyPort?.call(null);
-        }
-        final errorCode = _mapNativeErrorCode(event.errorCode);
-        return VpnEngineStatusUpdate(
-          status: status,
-          activeTransport: event.transportLabel,
-          latencyMs: event.latencyMs,
-          errorCode: errorCode,
-          isReconnecting: event.isReconnecting,
-        );
-      });
+      }).map(_toEngineUpdate);
+
+  @override
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async {
+    if (_inConnect) return null;
+    final event = await bridge.getVpnStatus();
+    if (event == null || event.status == 'diagnostic') return null;
+    return _toEngineUpdate(event);
+  }
+
+  VpnEngineStatusUpdate _toEngineUpdate(AndroidVpnStatusEvent event) {
+    final status = switch (event.status) {
+      'connecting' => VpnConnectionStatus.connecting,
+      'connected' => VpnConnectionStatus.connected,
+      'error' => VpnConnectionStatus.error,
+      _ => VpnConnectionStatus.idle,
+    };
+    if (status == VpnConnectionStatus.connected ||
+        status == VpnConnectionStatus.connecting) {
+      _isStopping = false;
+      final clashPort = event.clashApiPort;
+      if (clashPort != null && clashPort > 0) {
+        onClashApiPort?.call(clashPort);
+      }
+      final loopbackPort = event.loopbackProxyPort;
+      if (loopbackPort != null && loopbackPort > 0) {
+        _activeLoopbackProxyPort = loopbackPort;
+        onLoopbackProxyPort?.call(loopbackPort);
+      }
+    } else {
+      _activeLoopbackProxyPort = null;
+      onLoopbackProxyPort?.call(null);
+    }
+    final errorCode = _mapNativeErrorCode(event.errorCode);
+    return VpnEngineStatusUpdate(
+      status: status,
+      activeTransport: event.transportLabel,
+      latencyMs: event.latencyMs,
+      errorCode: errorCode,
+      isReconnecting: event.isReconnecting,
+      connectedSinceEpochMs: event.connectedSinceEpochMs,
+    );
+  }
 
   @override
   Future<int?> measureLiveLatencyMs() async {

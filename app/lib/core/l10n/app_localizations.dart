@@ -611,13 +611,13 @@ abstract class AppLocalizations {
   /// No description provided for @languageEnglish.
   ///
   /// In en, this message translates to:
-  /// **'English (Inter • LTR)'**
+  /// **'English'**
   String get languageEnglish;
 
   /// No description provided for @languagePersian.
   ///
   /// In en, this message translates to:
-  /// **'فارسی (IRANYekan • RTL)'**
+  /// **'فارسی'**
   String get languagePersian;
 
   /// No description provided for @audioSectionTitle.
