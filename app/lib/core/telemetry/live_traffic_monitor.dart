@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,6 +107,19 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
       },
     );
 
+    ref.listen<(int, int)>(
+      vpnControllerProvider.select(
+        (s) => (s.sessionTotalDownBytes, s.sessionTotalUpBytes),
+      ),
+      (_, totals) {
+        if (!_activeConnected) return;
+        hydrateSessionTotals(
+          downBytes: totals.$1,
+          upBytes: totals.$2,
+        );
+      },
+    );
+
     ref.listen<bool>(
       windowVisibilityProvider,
       (_, visible) {
@@ -120,8 +134,8 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
     );
 
     ref.onDispose(_disposeNetwork);
-    if (ref.read(vpnControllerProvider).status ==
-        VpnConnectionStatus.connected) {
+    final initialVpn = ref.read(vpnControllerProvider);
+    if (initialVpn.status == VpnConnectionStatus.connected) {
       unawaited(
         Future<void>.microtask(() {
           if (ref.read(vpnControllerProvider).status ==
@@ -130,8 +144,85 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
           }
         }),
       );
+      return LiveTelemetryState(
+        totalDownBytes: initialVpn.sessionTotalDownBytes,
+        totalUpBytes: initialVpn.sessionTotalUpBytes,
+      );
     }
     return const LiveTelemetryState();
+  }
+
+  /// Monotonically merges cumulative native / Clash API session byte counters
+  /// into live UI totals without resetting elapsed traffic on Android Recents
+  /// restart or Windows Tray hide/restore.
+  void hydrateSessionTotals({
+    required int downBytes,
+    required int upBytes,
+  }) {
+    if (!_activeConnected) return;
+    final nextDown = math.max(state.totalDownBytes, downBytes < 0 ? 0 : downBytes);
+    final nextUp = math.max(state.totalUpBytes, upBytes < 0 ? 0 : upBytes);
+    if (nextDown != state.totalDownBytes || nextUp != state.totalUpBytes) {
+      state = state.copyWith(
+        totalDownBytes: nextDown,
+        totalUpBytes: nextUp,
+      );
+    }
+  }
+
+  /// One-shot loopback Clash API `/connections` query returning cumulative
+  /// session `{downloadTotal, uploadTotal}` maintained inside `sing-box`.
+  static Future<({int downBytes, int upBytes})?> fetchClashSessionTotals({
+    required int clashApiPort,
+  }) async {
+    if (clashApiPort < 1024 ||
+        clashApiPort > 65535 ||
+        kIsWeb ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
+    final client = HttpClient()
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionTimeout = const Duration(milliseconds: 500);
+    try {
+      final req = await client.get(
+        EndpointConstants.clashApiHost,
+        clashApiPort,
+        '/connections',
+      );
+      final resp =
+          await req.close().timeout(const Duration(milliseconds: 600));
+      if (resp.statusCode != 200) return null;
+      final body = await resp
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(milliseconds: 600));
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        final dl = (decoded['downloadTotal'] as num?)?.toInt() ?? -1;
+        final ul = (decoded['uploadTotal'] as num?)?.toInt() ?? -1;
+        if (dl >= 0 && ul >= 0) {
+          return (downBytes: dl, upBytes: ul);
+        }
+      }
+      return null;
+    } on Object {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _syncClashSessionTotalsOnce() async {
+    if (!_activeConnected) return;
+    final clashPort = ref.read(activeClashApiPortProvider);
+    final totals = await fetchClashSessionTotals(clashApiPort: clashPort);
+    if (totals != null && _activeConnected) {
+      hydrateSessionTotals(
+        downBytes: totals.downBytes,
+        upBytes: totals.upBytes,
+      );
+    }
   }
 
   void toggleIpMask() {
@@ -140,13 +231,19 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
 
   void _startMonitoring() {
     _activeConnected = true;
-    state = LiveTelemetryState(ipMasked: state.ipMasked);
+    final vpn = ref.read(vpnControllerProvider);
+    state = LiveTelemetryState(
+      ipMasked: state.ipMasked,
+      totalDownBytes: math.max(state.totalDownBytes, vpn.sessionTotalDownBytes),
+      totalUpBytes: math.max(state.totalUpBytes, vpn.sessionTotalUpBytes),
+    );
     if (!_isWindowVisible ||
         kIsWeb ||
         Platform.environment.containsKey('FLUTTER_TEST')) {
       return;
     }
     _connectClashTrafficStream();
+    unawaited(_syncClashSessionTotalsOnce());
     unawaited(_lookupTunnelExitIpOnce());
   }
 
@@ -166,6 +263,7 @@ class LiveTrafficMonitorNotifier extends Notifier<LiveTelemetryState> {
       return;
     }
     _connectClashTrafficStream();
+    unawaited(_syncClashSessionTotalsOnce());
     if (state.exitIp == null) {
       unawaited(_lookupTunnelExitIpOnce());
     }

@@ -41,6 +41,8 @@ class VpnSessionState {
     this.isReconnecting = false,
     this.isRefreshingLatency = false,
     this.latencyMs,
+    this.sessionTotalDownBytes = 0,
+    this.sessionTotalUpBytes = 0,
     this.errorCode = VpnErrorCode.none,
     this.connectedAt,
     this.transitionSeq = 0,
@@ -53,6 +55,8 @@ class VpnSessionState {
   final bool isReconnecting;
   final bool isRefreshingLatency;
   final int? latencyMs;
+  final int sessionTotalDownBytes;
+  final int sessionTotalUpBytes;
   final VpnErrorCode errorCode;
   final DateTime? connectedAt;
 
@@ -76,6 +80,8 @@ class VpnSessionState {
     bool? isRefreshingLatency,
     int? latencyMs,
     bool clearLatency = false,
+    int? sessionTotalDownBytes,
+    int? sessionTotalUpBytes,
     VpnErrorCode? errorCode,
     DateTime? connectedAt,
     bool clearConnectedAt = false,
@@ -91,6 +97,9 @@ class VpnSessionState {
       isReconnecting: isReconnecting ?? this.isReconnecting,
       isRefreshingLatency: isRefreshingLatency ?? this.isRefreshingLatency,
       latencyMs: clearLatency ? null : (latencyMs ?? this.latencyMs),
+      sessionTotalDownBytes:
+          sessionTotalDownBytes ?? this.sessionTotalDownBytes,
+      sessionTotalUpBytes: sessionTotalUpBytes ?? this.sessionTotalUpBytes,
       errorCode: errorCode ?? this.errorCode,
       connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
       transitionSeq: transitionSeq ?? this.transitionSeq,
@@ -108,6 +117,8 @@ class VpnSessionState {
             other.isReconnecting == isReconnecting &&
             other.isRefreshingLatency == isRefreshingLatency &&
             other.latencyMs == latencyMs &&
+            other.sessionTotalDownBytes == sessionTotalDownBytes &&
+            other.sessionTotalUpBytes == sessionTotalUpBytes &&
             other.errorCode == errorCode &&
             other.connectedAt == connectedAt &&
             other.transitionSeq == transitionSeq);
@@ -122,6 +133,8 @@ class VpnSessionState {
         isReconnecting,
         isRefreshingLatency,
         latencyMs,
+        sessionTotalDownBytes,
+        sessionTotalUpBytes,
         errorCode,
         connectedAt,
         transitionSeq,

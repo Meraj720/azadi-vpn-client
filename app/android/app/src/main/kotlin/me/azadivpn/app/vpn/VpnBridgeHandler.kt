@@ -364,7 +364,10 @@ class VpnBridgeHandler(private val activity: Activity) {
             }
 
             "getVpnStatus" -> {
-                result.success(VpnSessionCoordinator.getStatusSnapshot())
+                workerExecutor.execute {
+                    val snapshot = VpnSessionCoordinator.getStatusSnapshot()
+                    mainHandler.post { result.success(snapshot) }
+                }
             }
 
             "moveTaskToBack" -> {

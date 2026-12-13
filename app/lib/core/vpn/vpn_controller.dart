@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,8 @@ class VpnEngineStatusUpdate {
     this.warpStage = WarpConnectionStage.none,
     this.isReconnecting = false,
     this.connectedSinceEpochMs,
+    this.totalDownloadBytes = 0,
+    this.totalUploadBytes = 0,
   });
 
   final VpnConnectionStatus status;
@@ -50,6 +53,8 @@ class VpnEngineStatusUpdate {
   final WarpConnectionStage warpStage;
   final bool isReconnecting;
   final int? connectedSinceEpochMs;
+  final int totalDownloadBytes;
+  final int totalUploadBytes;
 }
 
 /// Bridge contract implemented by native Android (M3) and Windows (M4) engines.
@@ -729,10 +734,20 @@ class VpnController extends Notifier<VpnSessionState> {
             : null;
         final isReplayHydration = silentHydration ||
             (update.connectedSinceEpochMs != null && !state.isConnecting);
+        final resolvedDownBytes = math.max(
+          alreadyConnected ? state.sessionTotalDownBytes : 0,
+          update.totalDownloadBytes < 0 ? 0 : update.totalDownloadBytes,
+        );
+        final resolvedUpBytes = math.max(
+          alreadyConnected ? state.sessionTotalUpBytes : 0,
+          update.totalUploadBytes < 0 ? 0 : update.totalUploadBytes,
+        );
         if (!alreadyConnected ||
             state.activeTransport != resolvedTransport ||
             state.latencyMs != resolvedLatency ||
             state.warpStage != resolvedWarpStage ||
+            state.sessionTotalDownBytes != resolvedDownBytes ||
+            state.sessionTotalUpBytes != resolvedUpBytes ||
             (restoredAt != null && state.connectedAt != restoredAt)) {
           _cancelRequested = false;
           _transitionTo(
@@ -740,6 +755,8 @@ class VpnController extends Notifier<VpnSessionState> {
             activeTransport: resolvedTransport,
             latencyMs: resolvedLatency,
             warpStage: resolvedWarpStage,
+            sessionTotalDownBytes: resolvedDownBytes,
+            sessionTotalUpBytes: resolvedUpBytes,
             connectedAtOverride:
                 restoredAt ?? (alreadyConnected ? state.connectedAt : null),
           );
@@ -1200,6 +1217,8 @@ class VpnController extends Notifier<VpnSessionState> {
     WarpConnectionStage warpStage = WarpConnectionStage.none,
     bool isReconnecting = false,
     int? latencyMs,
+    int sessionTotalDownBytes = 0,
+    int sessionTotalUpBytes = 0,
     VpnErrorCode errorCode = VpnErrorCode.none,
     DateTime? connectedAtOverride,
   }) {
@@ -1225,6 +1244,12 @@ class VpnController extends Notifier<VpnSessionState> {
               nextStatus == VpnConnectionStatus.error
           ? null
           : latencyMs,
+      sessionTotalDownBytes: nextStatus == VpnConnectionStatus.connected
+          ? sessionTotalDownBytes
+          : 0,
+      sessionTotalUpBytes: nextStatus == VpnConnectionStatus.connected
+          ? sessionTotalUpBytes
+          : 0,
       errorCode: nextStatus == VpnConnectionStatus.error
           ? errorCode
           : VpnErrorCode.none,

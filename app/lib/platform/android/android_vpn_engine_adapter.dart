@@ -131,6 +131,8 @@ class AndroidVpnEngineAdapter
       warpStage: warpStage,
       isReconnecting: event.isReconnecting,
       connectedSinceEpochMs: event.connectedSinceEpochMs,
+      totalDownloadBytes: event.totalDownloadBytes,
+      totalUploadBytes: event.totalUploadBytes,
     );
   }
 

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
@@ -113,6 +114,37 @@ bool ShouldAllowWindowsUiAudio() {
   return !IsSystemAudioMuted() && !IsFocusAssistOrQuietActive();
 }
 
+void EnsureWindowIconApplied(HWND hwnd) {
+  if (hwnd == nullptr) return;
+  HINSTANCE instance = ::GetModuleHandleW(nullptr);
+  HICON big_icon = static_cast<HICON>(::LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXICON), ::GetSystemMetrics(SM_CYICON),
+      LR_DEFAULTCOLOR | LR_SHARED));
+  if (big_icon == nullptr) {
+    big_icon = ::LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP_ICON));
+  }
+  HICON small_icon = static_cast<HICON>(::LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON),
+      LR_DEFAULTCOLOR | LR_SHARED));
+  if (small_icon == nullptr) {
+    small_icon = big_icon;
+  }
+  if (big_icon != nullptr) {
+    ::SetClassLongPtrW(hwnd, GCLP_HICON,
+                       reinterpret_cast<LONG_PTR>(big_icon));
+    ::SendMessageW(hwnd, WM_SETICON, ICON_BIG,
+                   reinterpret_cast<LPARAM>(big_icon));
+  }
+  if (small_icon != nullptr) {
+    ::SetClassLongPtrW(hwnd, GCLP_HICONSM,
+                       reinterpret_cast<LONG_PTR>(small_icon));
+    ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                   reinterpret_cast<LPARAM>(small_icon));
+  }
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
@@ -132,6 +164,7 @@ bool FlutterWindow::OnCreate() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
     ::SetPropW(hwnd, kMainWindowProp, reinterpret_cast<HANDLE>(1));
+    EnsureWindowIconApplied(hwnd);
   }
 
   last_taskbar_light_ = ReadTaskbarLightThemeFromRegistry();
@@ -446,6 +479,7 @@ void FlutterWindow::ApplyWindowMode(AzadiWindowMode mode) {
 
   ::SetWindowPos(hwnd, is_popup ? HWND_TOPMOST : HWND_NOTOPMOST, x, y,
                  target_w, target_h, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+  EnsureWindowIconApplied(hwnd);
   UpdateWindowRegion();
   if (flutter_controller_) {
     if (mask_floating_to_main) {
@@ -584,6 +618,7 @@ void FlutterWindow::RestoreAndFocusWindow() {
   if (window_mode_ != AzadiWindowMode::kMainWindow) {
     ApplyWindowMode(AzadiWindowMode::kMainWindow);
   }
+  EnsureWindowIconApplied(hwnd);
   ::ShowWindow(hwnd, SW_SHOW);
   if (::IsIconic(hwnd)) {
     ::ShowWindow(hwnd, SW_RESTORE);
@@ -634,6 +669,7 @@ void FlutterWindow::HideWindowToTray() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
     ClearWarmupLayeredState();
+    EnsureWindowIconApplied(hwnd);
     if (window_mode_ == AzadiWindowMode::kTrayPopover) {
       last_popover_hidden_tick_ = ::GetTickCount64();
     }

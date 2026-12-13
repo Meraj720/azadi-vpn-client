@@ -14,6 +14,8 @@ import 'package:azadi_vpn/core/vpn/socks5_health_prober.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
 import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
@@ -793,6 +795,200 @@ void main() {
       },
     );
   });
+
+  group('Session Total Traffic Persistence (Android Recents & Windows Tray)',
+      () {
+    test(
+      'AndroidVpnStatusEvent & AndroidVpnEngineAdapter preserve native totalDownloadBytes/totalUploadBytes across UI restart',
+      () async {
+        final bridge = _RecordingHydratableAndroidBridge(
+          statusEvent: AndroidVpnStatusEvent.fromMap(<String, Object?>{
+            'status': 'connected',
+            'engineKey': 'aether_masque',
+            'transportLabel': 'Aether MASQUE (TUN)',
+            'latencyMs': 240,
+            'connectedSinceEpochMs':
+                DateTime.now().millisecondsSinceEpoch - 60000,
+            'clashApiPort': 18290,
+            'loopbackProxyPort': 18192,
+            'totalDownloadBytes': 48000000,
+            'totalUploadBytes': 9500000,
+          }),
+        );
+        final adapter = AndroidVpnEngineAdapter(
+          bridge: bridge,
+          readSettings: () => const AppSettings(),
+        );
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+
+        // Fresh UI container simulating relaunch after swiping app away from Recents.
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        // Read telemetry monitor before sync completes.
+        expect(container.read(liveTrafficMonitorProvider).totalDownBytes, 0);
+
+        await container.read(vpnControllerProvider.notifier).syncNativeStatus();
+        await Future<void>.delayed(Duration.zero);
+
+        final vpn = container.read(vpnControllerProvider);
+        expect(vpn.isConnected, isTrue);
+        expect(vpn.sessionTotalDownBytes, 48000000);
+        expect(vpn.sessionTotalUpBytes, 9500000);
+
+        final telemetry = container.read(liveTrafficMonitorProvider);
+        expect(telemetry.totalDownBytes, 48000000);
+        expect(telemetry.totalUpBytes, 9500000);
+
+        // Subsequent higher native total updates monotonically without resetting.
+        bridge.statusEvent = AndroidVpnStatusEvent.fromMap(<String, Object?>{
+          'status': 'connected',
+          'engineKey': 'aether_masque',
+          'transportLabel': 'Aether MASQUE (TUN)',
+          'latencyMs': 220,
+          'connectedSinceEpochMs': vpn.connectedAt?.millisecondsSinceEpoch,
+          'totalDownloadBytes': 62000000,
+          'totalUploadBytes': 12300000,
+        });
+        await container.read(vpnControllerProvider.notifier).syncNativeStatus();
+        await Future<void>.delayed(Duration.zero);
+
+        final updatedTelemetry = container.read(liveTrafficMonitorProvider);
+        expect(updatedTelemetry.totalDownBytes, 62000000);
+        expect(updatedTelemetry.totalUpBytes, 12300000);
+      },
+    );
+
+    test(
+      'Windows Tray hide/restore preserves and monotonically advances Total bytes, resetting only on disconnect',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+        final windowBridge = _ControllableWindowBridge();
+        addTearDown(windowBridge.dispose);
+        final adapter = _HydratableWindowVpnAdapter();
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            windowBridgeProvider.overrideWithValue(windowBridge),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        // Hydrate connected state with initial 5 MB / 1 MB session totals.
+        adapter.hydrated = VpnEngineStatusUpdate(
+          status: VpnConnectionStatus.connected,
+          activeTransport: 'Aether MASQUE (TUN)',
+          latencyMs: 210,
+          warpStage: WarpConnectionStage.connected,
+          connectedSinceEpochMs:
+              DateTime.now().millisecondsSinceEpoch - 30000,
+          totalDownloadBytes: 5000000,
+          totalUploadBytes: 1000000,
+        );
+        await container.read(vpnControllerProvider.notifier).syncNativeStatus();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          container.read(liveTrafficMonitorProvider).totalDownBytes,
+          5000000,
+        );
+
+        // Minimize to Tray (windowVisibility = false) -> speeds pause, totals preserved.
+        windowBridge.emitVisibility(false);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(
+          container.read(liveTrafficMonitorProvider).downBytesPerSec,
+          0,
+        );
+        expect(
+          container.read(liveTrafficMonitorProvider).totalDownBytes,
+          5000000,
+        );
+        expect(
+          container.read(liveTrafficMonitorProvider).totalUpBytes,
+          1000000,
+        );
+
+        // Restore from Tray and sync Clash totals accumulated while hidden.
+        windowBridge.emitVisibility(true);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        container
+            .read(liveTrafficMonitorProvider.notifier)
+            .hydrateSessionTotals(
+              downBytes: 22000000,
+              upBytes: 4200000,
+            );
+        expect(
+          container.read(liveTrafficMonitorProvider).totalDownBytes,
+          22000000,
+        );
+        expect(
+          container.read(liveTrafficMonitorProvider).totalUpBytes,
+          4200000,
+        );
+
+        // Disconnecting resets cumulative totals to 0 cleanly.
+        await container.read(vpnControllerProvider.notifier).disconnect();
+        await Future<void>.delayed(Duration.zero);
+        expect(container.read(liveTrafficMonitorProvider).totalDownBytes, 0);
+        expect(container.read(liveTrafficMonitorProvider).totalUpBytes, 0);
+      },
+    );
+  });
+}
+
+class _RecordingHydratableAndroidBridge extends AndroidVpnBridge {
+  _RecordingHydratableAndroidBridge({required this.statusEvent});
+
+  AndroidVpnStatusEvent statusEvent;
+
+  @override
+  Future<AndroidVpnStatusEvent?> getVpnStatus() async => statusEvent;
+}
+
+class _HydratableWindowVpnAdapter
+    implements VpnEngineAdapter, StatusHydratableAdapter {
+  VpnEngineStatusUpdate? hydrated;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => const Stream.empty();
+
+  @override
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async => hydrated;
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    return const VpnConnectResult(
+      transportLabel: 'Aether MASQUE (TUN)',
+      latencyMs: 210,
+      warpStage: WarpConnectionStage.connected,
+    );
+  }
 }
 
 class _ControllableWarmAdapter

@@ -170,6 +170,12 @@ object VpnSessionCoordinator {
     private var activeLoopbackProxyPort: Int = 0
 
     @Volatile
+    private var totalDownloadBytes: Long = 0L
+
+    @Volatile
+    private var totalUploadBytes: Long = 0L
+
+    @Volatile
     private var lastDiagnosticMessage: String? = null
 
     fun setEventSink(sink: EventChannel.EventSink?) {
@@ -185,6 +191,7 @@ object VpnSessionCoordinator {
     }
 
     fun getStatusSnapshot(): HashMap<String, Any?> {
+        val clashPortToQuery: Int
         synchronized(statusLock) {
             if ((currentStatus == "connected" || currentStatus == "connecting") &&
                 activeService == null &&
@@ -193,7 +200,53 @@ object VpnSessionCoordinator {
             ) {
                 resetStateToIdleLocked()
             }
+            clashPortToQuery =
+                if (currentStatus == "connected" && activeClashApiPort > 0) {
+                    activeClashApiPort
+                } else {
+                    0
+                }
+        }
+        if (clashPortToQuery > 0) {
+            val freshTotals = queryClashConnectionsTotals(clashPortToQuery)
+            if (freshTotals != null) {
+                synchronized(statusLock) {
+                    if (currentStatus == "connected") {
+                        if (freshTotals.first > totalDownloadBytes) {
+                            totalDownloadBytes = freshTotals.first
+                        }
+                        if (freshTotals.second > totalUploadBytes) {
+                            totalUploadBytes = freshTotals.second
+                        }
+                    }
+                }
+            }
+        }
+        synchronized(statusLock) {
             return buildStatusMapLocked()
+        }
+    }
+
+    private fun queryClashConnectionsTotals(clashApiPort: Int): Pair<Long, Long>? {
+        if (clashApiPort !in 1024..65535) return null
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            val url = java.net.URL("http://127.0.0.1:$clashApiPort/connections")
+            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 300
+                readTimeout = 300
+                requestMethod = "GET"
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = org.json.JSONObject(body)
+            val dl = json.optLong("downloadTotal", -1L)
+            val ul = json.optLong("uploadTotal", -1L)
+            if (dl >= 0L && ul >= 0L) dl to ul else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -209,6 +262,8 @@ object VpnSessionCoordinator {
             "connectedSinceEpochMs" to connectedSinceEpochMs,
             "clashApiPort" to activeClashApiPort,
             "loopbackProxyPort" to activeLoopbackProxyPort,
+            "totalDownloadBytes" to totalDownloadBytes,
+            "totalUploadBytes" to totalUploadBytes,
         )
     }
 
@@ -220,6 +275,8 @@ object VpnSessionCoordinator {
         connectedSinceEpochMs = null
         activeClashApiPort = 0
         activeLoopbackProxyPort = 0
+        totalDownloadBytes = 0L
+        totalUploadBytes = 0L
     }
 
     fun invalidateAetherCache(context: Context): Int =
@@ -439,6 +496,8 @@ object VpnSessionCoordinator {
                 connectedSinceEpochMs = System.currentTimeMillis()
                 activeClashApiPort = serviceResult.clashApiPort
                 activeLoopbackProxyPort = serviceResult.loopbackProxyPort
+                totalDownloadBytes = 0L
+                totalUploadBytes = 0L
             }
 
             return CoreStartOutcome(
@@ -560,6 +619,8 @@ object VpnSessionCoordinator {
                     connectedSinceEpochMs = null
                     activeClashApiPort = 0
                     activeLoopbackProxyPort = 0
+                    totalDownloadBytes = 0L
+                    totalUploadBytes = 0L
                 }
                 "error" -> {
                     if (lastWarpStage != null) {
@@ -568,12 +629,16 @@ object VpnSessionCoordinator {
                     connectedSinceEpochMs = null
                     activeClashApiPort = 0
                     activeLoopbackProxyPort = 0
+                    totalDownloadBytes = 0L
+                    totalUploadBytes = 0L
                 }
                 "connecting" -> {
                     if (!isReconnecting) {
                         connectedSinceEpochMs = null
                         activeClashApiPort = 0
                         activeLoopbackProxyPort = 0
+                        totalDownloadBytes = 0L
+                        totalUploadBytes = 0L
                     }
                     lastErrorCode = null
                 }

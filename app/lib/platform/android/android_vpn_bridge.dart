@@ -67,6 +67,8 @@ class AndroidVpnStatusEvent {
     this.connectedSinceEpochMs,
     this.clashApiPort,
     this.loopbackProxyPort,
+    this.totalDownloadBytes = 0,
+    this.totalUploadBytes = 0,
     this.diagnosticMessage,
     this.diagnosticLevel,
   });
@@ -81,10 +83,14 @@ class AndroidVpnStatusEvent {
   final int? connectedSinceEpochMs;
   final int? clashApiPort;
   final int? loopbackProxyPort;
+  final int totalDownloadBytes;
+  final int totalUploadBytes;
   final String? diagnosticMessage;
   final String? diagnosticLevel;
 
   factory AndroidVpnStatusEvent.fromMap(Map<Object?, Object?> map) {
+    final rawDown = (map['totalDownloadBytes'] as num?)?.toInt() ?? 0;
+    final rawUp = (map['totalUploadBytes'] as num?)?.toInt() ?? 0;
     return AndroidVpnStatusEvent(
       status: map['status'] as String? ?? 'idle',
       engineKey: map['engineKey'] as String?,
@@ -96,6 +102,8 @@ class AndroidVpnStatusEvent {
       connectedSinceEpochMs: (map['connectedSinceEpochMs'] as num?)?.toInt(),
       clashApiPort: (map['clashApiPort'] as num?)?.toInt(),
       loopbackProxyPort: (map['loopbackProxyPort'] as num?)?.toInt(),
+      totalDownloadBytes: rawDown < 0 ? 0 : rawDown,
+      totalUploadBytes: rawUp < 0 ? 0 : rawUp,
       diagnosticMessage: map['diagnosticMessage'] as String?,
       diagnosticLevel: map['diagnosticLevel'] as String?,
     );

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
 import '../../core/remote_config/remote_config_models.dart';
+import '../../core/telemetry/live_traffic_monitor.dart';
 import '../../core/vpn/aether_launch_config.dart';
 import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/core_orchestrator.dart';
@@ -28,7 +29,8 @@ class WindowsVpnEngineAdapter
         VpnEngineAdapter,
         LiveLatencyMeasurableAdapter,
         SmartReconnectCapableAdapter,
-        KillSwitchCapableAdapter {
+        KillSwitchCapableAdapter,
+        StatusHydratableAdapter {
   WindowsVpnEngineAdapter({
     required this.pipeClient,
     required this.proxyManager,
@@ -84,6 +86,7 @@ class WindowsVpnEngineAdapter
   bool _connectedInTun = false;
   bool _killSwitchEngaged = false;
   int? _connectedMixedPort;
+  int _connectedClashApiPort = 0;
   String _preferMasqueVariant = 'h2';
   bool _forceGatewayRescan = false;
 
@@ -92,6 +95,64 @@ class WindowsVpnEngineAdapter
 
   @override
   Stream<VpnEngineStatusUpdate> get statusUpdates => _statusController.stream;
+
+  @override
+  Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async {
+    if (_inConnect ||
+        _isStopping ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
+    if (_connectedInUserProxy && _connectedClashApiPort > 0) {
+      final totals = await LiveTrafficMonitorNotifier.fetchClashSessionTotals(
+        clashApiPort: _connectedClashApiPort,
+      );
+      if (totals == null) return null;
+      return VpnEngineStatusUpdate(
+        status: VpnConnectionStatus.connected,
+        totalDownloadBytes: totals.downBytes,
+        totalUploadBytes: totals.upBytes,
+      );
+    }
+    final ping = await pipeClient.tryPing();
+    if (ping == null || ping.status != 'connected') {
+      return null;
+    }
+    _connectedInTun = true;
+    _connectedInUserProxy = false;
+    _isStopping = false;
+    if (ping.clashApiPort > 0) {
+      _connectedClashApiPort = ping.clashApiPort;
+      onClashApiPort?.call(ping.clashApiPort);
+    }
+    _killSwitchEngaged = ping.killSwitchActive;
+    _startTunWatchdog();
+
+    final totals = ping.clashApiPort > 0
+        ? await LiveTrafficMonitorNotifier.fetchClashSessionTotals(
+            clashApiPort: ping.clashApiPort,
+          )
+        : null;
+    final engine = VpnCoreEngine.fromRemoteKey(ping.engineKey ?? '') ??
+        VpnCoreEngine.aetherMasque;
+    final settings = readSettings();
+    final transportLabel =
+        '${_describeEngineLabel(engine, settings)} (TUN)';
+    final connectedSinceMs = ping.uptimeSec > 0
+        ? DateTime.now().millisecondsSinceEpoch - (ping.uptimeSec * 1000)
+        : null;
+    return VpnEngineStatusUpdate(
+      status: VpnConnectionStatus.connected,
+      activeTransport: transportLabel,
+      warpStage: (engine == VpnCoreEngine.aetherMasque ||
+              engine == VpnCoreEngine.aetherWireGuard)
+          ? WarpConnectionStage.connected
+          : WarpConnectionStage.none,
+      connectedSinceEpochMs: connectedSinceMs,
+      totalDownloadBytes: totals?.downBytes ?? 0,
+      totalUploadBytes: totals?.upBytes ?? 0,
+    );
+  }
 
   @override
   void prepareGatewayRescan() {
@@ -164,6 +225,7 @@ class WindowsVpnEngineAdapter
     _connectedInUserProxy = false;
     _connectedInTun = false;
     _connectedMixedPort = null;
+    _connectedClashApiPort = 0;
     _stopTunWatchdog();
     try {
       final settings = readSettings();
@@ -390,6 +452,7 @@ class WindowsVpnEngineAdapter
               throw StateError('${engine.displayName} handshake or probe failed.');
             }
             _connectedMixedPort = proxyResult.mixedPort;
+            _connectedClashApiPort = proxyResult.clashApiPort;
             onClashApiPort?.call(proxyResult.clashApiPort);
             final modeSuffix = switch (inboundMode) {
               SingBoxInboundMode.systemProxy => 'System Proxy',
@@ -735,6 +798,7 @@ class WindowsVpnEngineAdapter
       );
     }
     if (tunRes.clashApiPort > 0) {
+      _connectedClashApiPort = tunRes.clashApiPort;
       onClashApiPort?.call(tunRes.clashApiPort);
     }
 
@@ -759,6 +823,7 @@ class WindowsVpnEngineAdapter
       tunRes = await invokeActivateTun('gvisor');
       if (tunRes.ok) {
         if (tunRes.clashApiPort > 0) {
+          _connectedClashApiPort = tunRes.clashApiPort;
           onClashApiPort?.call(tunRes.clashApiPort);
         }
         tunLatencyMs = await Socks5HealthProber.waitForTunDirect204Ready(
@@ -850,6 +915,7 @@ class WindowsVpnEngineAdapter
     _connectedInTun = false;
     _killSwitchEngaged = false;
     _connectedMixedPort = null;
+    _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
@@ -866,6 +932,7 @@ class WindowsVpnEngineAdapter
     _connectedInTun = false;
     _killSwitchEngaged = false;
     _connectedMixedPort = null;
+    _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
@@ -881,6 +948,7 @@ class WindowsVpnEngineAdapter
     _connectedInUserProxy = false;
     _connectedInTun = false;
     _connectedMixedPort = null;
+    _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
     await _userProxyRunner.stopAll();
