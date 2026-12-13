@@ -2,9 +2,9 @@
 
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
-* **Last Updated:** `2026-12-08`  
-* **Current Phase:** **Windows & Android Step 4-A/4-B Complete (Android Background Battery/CPU/RAM + Windows `156.67 MB -> 6.11 MB` Tray WorkingSet Trim, `0.000%` Idle CPU)** — Next: Remaining Live DNS/IPv6 Leak & Handoff Checks and M7 Release Packaging  
-* **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP)  
+* **Last Updated:** `2026-12-13`  
+* **Current Phase:** **Phase M6.5-A Complete (v2.0 Control Plane: Cloudflare Worker `/v2/config` Subset Broker, Offline `Ed25519` KV Partitioning in `admin-tool`, & 4-Channel Client Fetcher with DoH TXT Discovery + Anti-Rollback)** — Next: **Phase M6.5-B (`Aether v2.4.0+` Upgrade)** followed by `M6.5-C`..`M6.5-E` prior to `M7` Release Packaging  
+* **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP, hardened via `Phase M6.5`)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
 # **1\. Documentation & Asset Readiness**
@@ -17,8 +17,9 @@
 | `docs/03-product-requirements.md` | **Approved** | Stage 1 MVP scope, 2 remote popup ad formats (off by default), announcements, optional/forced updates, Play Store rules |
 | `docs/04-tech-stack-architecture.md` | **Approved** | Flutter \+ Riverpod, `sing-box` \+ `Aether 2.4.0` \+ Global `VLESS + Reality` (`global_nodes`) \+ Emergency Rescue Nodes, Cloudflare Pages \+ Local Admin Tool \+ Zero-IP Worker |
 | `docs/05-security-privacy-threat-model.md` | **Approved** | Zero-Logs, DNS/IPv6 leak guard, Offline Ed25519 Dual-Key, Two-Repo GitHub boundary (`AGPL-3.0` public vs private ops) |
-| `docs/06-implementation-roadmap.md` | **Approved** | 7 VibeCoding Milestones (M1–M7), QA matrix & release checklists |
-| `docs/07-admin-operations-guide.md` | **Approved** | Founder non-technical runbook for all 7 remote controls & emergencies |
+| `docs/06-implementation-roadmap.md` | **Approved** | 7 VibeCoding Milestones (M1–M7), QA matrix & release checklists (extended with `M6.5` in `docs/08`) |
+| `docs/07-admin-operations-guide.md` | **Approved** | Founder non-technical runbook for all 7 remote controls & emergencies (v2 KV & DoH ops in `docs/08`) |
+| `docs/08-bulletproof-architecture-v2.md` | **Approved** | Official v2.0 pre-release hardening baseline (`M6.5-A`–`M6.5-E` -> `M7`): Worker Broker, `Aether v2.4.0+`, `Global` dual-transport & `Smart Connect` |
 
 # **2\. Milestone Progress Tracker**
 
@@ -28,6 +29,11 @@
 - [x] **M4 — Windows Multi-Core VPN Engine (`AzadiVpnService.exe` \+ `Wintun` \+ System/Local Proxy \+ `sing-box VLESS Reality` \+ 8-Icon Tray)** (`a15d551` \+ Step 4-B Tray RAM trim)  
 - [x] **M5 — Local Offline Admin Tool, Remote Control Plane & Zero-IP Telemetry Worker** (`3e9a70a`)  
 - [x] **M6 — Final UI/UX Screen Layouts & Visual Polish (`Desktop 960×640 + 372×560 Tray Popover` & `Android 3-Tab Mobile`)** (`9e09e76`)  
+- [x] **M6.5-A — v2.0 Control Plane, Worker Broker `/v2/config`, Offline `Ed25519` KV Signing & 4-Channel Client Fetcher** *(Completed `2026-12-13` — awaiting `git push` approval)*  
+- [ ] **M6.5-B — `Aether v2.4.0+` Upgrade (`WARP` Mode)**  
+- [ ] **M6.5-C — `Global` Dual-Transport, Load Balancing & Server Hardening**  
+- [ ] **M6.5-D — `Smart Connect` Engine & `Servers` UI Polish**  
+- [ ] **M6.5-E — Zero-PII Diagnostics & Live Iran ISP QA Matrix**  
 - [ ] **M7 — Full QA, Leak Testing & Google Play / Windows Release**
 
 # **3\. Immediate Next Action (For AI Agent)**

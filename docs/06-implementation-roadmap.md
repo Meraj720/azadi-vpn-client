@@ -2,9 +2,12 @@
 
 * **Document Path:** `docs/06-implementation-roadmap.md`  
 * **Stage:** Stage 6 — Implementation Plan, QA & Release  
-* **Status:** Approved (Locked — Stage 6 Complete — Ready for VibeCoding)  
+* **Status:** Approved (Locked — Stage 6 Complete; **Extended with `Phase M6.5` in `docs/08-bulletproof-architecture-v2.md`**)  
 * **Target IDE:** Antigravity IDE (AI-Assisted VibeCoding)  
-* **Prerequisite Reading:** `AGENTS.md` \+ `docs/01` through `docs/05`
+* **Prerequisite Reading:** `AGENTS.md` \+ `docs/01` through `docs/05` \+ `docs/08-bulletproof-architecture-v2.md`
+
+> [!NOTE]
+> **v2.0 Pre-Release Phase Order (`M6.5` -> `M7`):** [`docs/08-bulletproof-architecture-v2.md`](08-bulletproof-architecture-v2.md) is the official v2.0 reference for the hardened **Control Plane**, **`Aether v2.4.0+` WARP engine**, **`Global` dual-transport architecture**, and **`Phase M6.5` (`M6.5-A` through `M6.5-E`)**, which MUST be completed immediately after `M6` and strictly prior to **`M7` (Packaging, Installers & Release)**.
 
 # **1\. Pre-Coding Setup Checklist (Local Environment)**
 

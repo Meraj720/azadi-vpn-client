@@ -2,9 +2,12 @@
 
 * **Document Path:** `docs/04-tech-stack-architecture.md`  
 * **Stage:** Stage 4 — Tech Stack & Architecture  
-* **Status:** Approved (Locked — Stage 4 Complete)  
+* **Status:** Approved (Locked — Stage 4 Complete; **v2.0 Control Plane & Hardening Extensions in `docs/08-bulletproof-architecture-v2.md`**)  
 * **Target Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `.aab` `play` flavor \+ optional `direct` `.apk` flavor)  
 * **Client Open-Source License:** `AGPL-3.0` (aligned with `Aether` and `sing-box`; independent `Azadi VPN` branding with full upstream credits)
+
+> [!NOTE]
+> **v2.0 Pre-Release Reference (`Phase M6.5`):** [`docs/08-bulletproof-architecture-v2.md`](08-bulletproof-architecture-v2.md) is the authoritative v2.0 specification for the **Control Plane** (Cloudflare Worker Broker `/v2/config`, KV Subset Partitioning, 4-channel fallback with DoH TXT discovery, and canonical `Ed25519`-signed v2 envelope), the **`WARP` engine (`Aether v2.4.0+`)**, the **`Global` dual-transport architecture** (`VLESS + XTLS-Vision + Reality` + Cloudflare CDN `VLESS + XHTTP/WS + TLS + ECH`), and the **`M6.5` (`M6.5-A`–`M6.5-E`)** hardening sequence executed before **`M7`**.
 
 # **1\. Locked Flagship Tech Stack**
 

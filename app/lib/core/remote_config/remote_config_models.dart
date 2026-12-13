@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/endpoint_constants.dart';
@@ -643,14 +645,331 @@ class RemoteAdsConfig {
       };
 }
 
+/// Strict TLS fragmentation configuration used by `warp_profile` and
+/// `vless_xhttp_cdn` fallback transport (`docs/08` §3–§5).
+@immutable
+class TlsFragmentSpec {
+  const TlsFragmentSpec({
+    this.enabled = true,
+    this.length = '10-30',
+    this.intervalMs = '10-20',
+  });
+
+  final bool enabled;
+  final String length;
+  final String intervalMs;
+
+  static final RegExp _rangePattern = RegExp(r'^\d{1,4}-\d{1,4}$');
+
+  factory TlsFragmentSpec.fromJson(
+    Object? raw, {
+    String defaultLength = '10-30',
+    String defaultIntervalMs = '10-20',
+  }) {
+    if (raw is! Map) {
+      return TlsFragmentSpec(
+        enabled: true,
+        length: defaultLength,
+        intervalMs: defaultIntervalMs,
+      );
+    }
+    final rawLen = raw['length']?.toString().trim() ?? '';
+    final rawInt = raw['interval_ms']?.toString().trim() ?? '';
+    return TlsFragmentSpec(
+      enabled: raw['enabled'] != false,
+      length: _rangePattern.hasMatch(rawLen) ? rawLen : defaultLength,
+      intervalMs: _rangePattern.hasMatch(rawInt) ? rawInt : defaultIntervalMs,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'enabled': enabled,
+        'length': length,
+        'interval_ms': intervalMs,
+      };
+}
+
+/// Remote-tunable `Aether v2.4.0+` WARP parameters (`docs/08` §3).
+@immutable
+class WarpProfileConfig {
+  const WarpProfileConfig({
+    this.engine = 'aether',
+    this.minVersion = '2.4.0',
+    this.masqueSni = 'www.cloudflare.com',
+    this.enableQuicV2Opener = true,
+    this.enableH2Fallback = true,
+    this.enableNoize = true,
+    this.fragment = const TlsFragmentSpec(),
+    this.mtu = 1280,
+    this.quickReconnect = true,
+    this.gool = false,
+  });
+
+  final String engine;
+  final String minVersion;
+  final String masqueSni;
+  final bool enableQuicV2Opener;
+  final bool enableH2Fallback;
+  final bool enableNoize;
+  final TlsFragmentSpec fragment;
+  final int mtu;
+  final bool quickReconnect;
+  final bool gool;
+
+  static WarpProfileConfig? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final engine = (raw['engine']?.toString().trim() ?? '').toLowerCase();
+    if (engine != 'aether') return null;
+    if (raw['gool'] == true) return null; // --gool is explicitly prohibited.
+
+    final minVersion = raw['min_version']?.toString().trim() ?? '2.4.0';
+    final masqueSni = raw['masque_sni']?.toString().trim() ?? '';
+    if (masqueSni.isEmpty ||
+        masqueSni.length > 255 ||
+        RegExp(r'[\s\x00-\x1f]').hasMatch(masqueSni)) {
+      return null;
+    }
+
+    final rawMtu = (raw['mtu'] as num?)?.toInt() ?? 1280;
+    if (rawMtu < 1200 || rawMtu > 1500) return null;
+
+    return WarpProfileConfig(
+      engine: 'aether',
+      minVersion: minVersion.isEmpty ? '2.4.0' : minVersion,
+      masqueSni: masqueSni,
+      enableQuicV2Opener: raw['enable_quic_v2_opener'] != false,
+      enableH2Fallback: raw['enable_h2_fallback'] != false,
+      enableNoize: raw['enable_noize'] != false,
+      fragment: TlsFragmentSpec.fromJson(raw['fragment']),
+      mtu: rawMtu,
+      quickReconnect: raw['quick_reconnect'] != false,
+      gool: false,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'engine': engine,
+        'min_version': minVersion,
+        'masque_sni': masqueSni,
+        'enable_quic_v2_opener': enableQuicV2Opener,
+        'enable_h2_fallback': enableH2Fallback,
+        'enable_noize': enableNoize,
+        'fragment': fragment.toJson(),
+        'mtu': mtu,
+        'quick_reconnect': quickReconnect,
+        'gool': false,
+      };
+}
+
+/// Partitioned Global transport node inside v2 `global_subset` (`docs/08` §4–§5).
+@immutable
+class GlobalSubsetNode {
+  const GlobalSubsetNode({
+    required this.id,
+    required this.tier,
+    required this.transport,
+    required this.weight,
+    required this.host,
+    required this.port,
+    required this.uuid,
+    this.flow = 'xtls-rprx-vision',
+    this.sni = '',
+    this.publicKey = '',
+    this.shortId = '',
+    this.utls = 'chrome',
+    this.path = '',
+    this.ech = true,
+    this.fragment,
+    this.countryCode,
+  });
+
+  final String id;
+  final String tier;
+  final String transport;
+  final int weight;
+  final String host;
+  final int port;
+  final String uuid;
+  final String flow;
+  final String sni;
+  final String publicKey;
+  final String shortId;
+  final String utls;
+  final String path;
+  final bool ech;
+  final TlsFragmentSpec? fragment;
+  final String? countryCode;
+
+  bool get isReality => transport == 'vless_reality';
+  bool get isCdnFallback => transport == 'vless_xhttp_cdn';
+  bool get isActive => weight > 0;
+
+  EmergencyRescueNode? toEmergencyRescueNode() {
+    if (!isReality) return null;
+    final outbound = EmergencyRescueNode.buildVlessRealityOutbound(
+      server: host,
+      serverPort: port,
+      uuid: uuid,
+      sni: sni,
+      publicKey: publicKey,
+      shortId: shortId,
+      flow: flow,
+      fingerprint: utls,
+    );
+    return EmergencyRescueNode(
+      id: id,
+      outboundConfig: outbound,
+      countryCode: countryCode,
+    );
+  }
+
+  static GlobalSubsetNode? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString().trim() ?? '';
+    final tier = (raw['tier']?.toString().trim() ?? 'free').toLowerCase();
+    final transport = (raw['transport']?.toString().trim() ?? '').toLowerCase();
+    final weight = (raw['weight'] as num?)?.toInt() ?? -1;
+    final host = raw['host']?.toString().trim() ?? '';
+    final port = (raw['port'] as num?)?.toInt() ?? 0;
+    final uuid = raw['uuid']?.toString().trim() ?? '';
+
+    if (id.isEmpty ||
+        (tier != 'free' && tier != 'pro') ||
+        (transport != 'vless_reality' && transport != 'vless_xhttp_cdn') ||
+        weight < 0 ||
+        weight > 100 ||
+        host.isEmpty ||
+        host.length > 255 ||
+        RegExp(r'[\s\x00-\x1f]').hasMatch(host) ||
+        port < 1 ||
+        port > 65535 ||
+        uuid.isEmpty ||
+        uuid.length > 128 ||
+        RegExp(r'[\s\x00-\x1f]').hasMatch(uuid)) {
+      return null;
+    }
+
+    final rawCountry =
+        (raw['country'] ?? raw['country_code'])?.toString().trim().toUpperCase();
+    final countryCode =
+        (rawCountry != null && RegExp(r'^[A-Z]{2}$').hasMatch(rawCountry))
+            ? rawCountry
+            : null;
+
+    if (transport == 'vless_reality') {
+      final sni = raw['sni']?.toString().trim() ?? '';
+      final publicKey = raw['public_key']?.toString().trim() ?? '';
+      final shortId = raw['short_id']?.toString().trim() ?? '';
+      final rawFlow = raw['flow']?.toString().trim() ?? 'xtls-rprx-vision';
+      final flow =
+          (rawFlow == 'xtls-rprx-vision' || rawFlow.isEmpty)
+              ? rawFlow
+              : 'xtls-rprx-vision';
+      final rawUtls =
+          (raw['utls']?.toString().trim().toLowerCase() ?? 'chrome');
+      final utls = EmergencyRescueNode.allowedFingerprints.contains(rawUtls)
+          ? rawUtls
+          : 'chrome';
+
+      if (sni.isEmpty ||
+          sni.length > 255 ||
+          RegExp(r'[\s\x00-\x1f]').hasMatch(sni) ||
+          !RegExp(r'^[A-Za-z0-9_-]{32,64}=*$').hasMatch(publicKey) ||
+          (shortId.isNotEmpty &&
+              !RegExp(r'^[0-9a-fA-F]{1,16}$').hasMatch(shortId))) {
+        return null;
+      }
+
+      return GlobalSubsetNode(
+        id: id,
+        tier: tier,
+        transport: transport,
+        weight: weight,
+        host: host,
+        port: port,
+        uuid: uuid,
+        flow: flow,
+        sni: sni,
+        publicKey: publicKey,
+        shortId: shortId,
+        utls: utls,
+        countryCode: countryCode,
+      );
+    }
+
+    // vless_xhttp_cdn
+    final path = raw['path']?.toString().trim() ?? '';
+    if (path.isEmpty ||
+        !path.startsWith('/') ||
+        RegExp(r'[\s\x00-\x1f]').hasMatch(path)) {
+      return null;
+    }
+    final ech = raw['ech'] != false;
+    final fragment = TlsFragmentSpec.fromJson(
+      raw['fragment'],
+      defaultLength: '15-40',
+      defaultIntervalMs: '10-25',
+    );
+
+    return GlobalSubsetNode(
+      id: id,
+      tier: tier,
+      transport: transport,
+      weight: weight,
+      host: host,
+      port: port,
+      uuid: uuid,
+      path: path,
+      ech: ech,
+      fragment: fragment,
+      countryCode: countryCode,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'tier': tier,
+        'transport': transport,
+        'weight': weight,
+        'host': host,
+        'port': port,
+        'uuid': uuid,
+        if (countryCode != null) 'country': countryCode,
+        if (isReality) ...<String, Object?>{
+          'flow': flow,
+          'sni': sni,
+          'public_key': publicKey,
+          'short_id': shortId,
+          'utls': utls,
+        },
+        if (isCdnFallback) ...<String, Object?>{
+          'path': path,
+          'ech': ech,
+          if (fragment != null) 'fragment': fragment!.toJson(),
+        },
+      };
+}
+
 @immutable
 class RemoteConfigPayload {
   const RemoteConfigPayload({
     this.schemaVersion = 1,
     this.configVersion = 0,
+    this.revision = 0,
     this.updatedAt = '',
+    this.issuedAt = '',
+    this.expiresAt = '',
     this.ttlSeconds = 3600,
     this.mirrors = EndpointConstants.defaultRemoteConfigMirrors,
+    this.v2Mirrors = EndpointConstants.v2DefaultMirrorUrls,
+    this.smartConnectPriority = const <String>[
+      'warp',
+      'global_reality',
+      'global_cdn',
+    ],
+    this.warpProfile = const WarpProfileConfig(),
+    this.globalSubset = const <GlobalSubsetNode>[],
+    this.signature = '',
     this.officialLinks = const RemoteOfficialLinks(),
     this.featureFlags = const RemoteFeatureFlags(),
     this.vpnRouting = const RemoteVpnRouting(),
@@ -661,9 +980,17 @@ class RemoteConfigPayload {
 
   final int schemaVersion;
   final int configVersion;
+  final int revision;
   final String updatedAt;
+  final String issuedAt;
+  final String expiresAt;
   final int ttlSeconds;
   final List<String> mirrors;
+  final List<String> v2Mirrors;
+  final List<String> smartConnectPriority;
+  final WarpProfileConfig warpProfile;
+  final List<GlobalSubsetNode> globalSubset;
+  final String signature;
   final RemoteOfficialLinks officialLinks;
   final RemoteFeatureFlags featureFlags;
   final RemoteVpnRouting vpnRouting;
@@ -671,11 +998,40 @@ class RemoteConfigPayload {
   final List<RemoteAnnouncement> announcements;
   final RemoteAdsConfig ads;
 
+  bool get isV2 => schemaVersion == 2;
+
   DateTime? get updatedAtUtc => DateTime.tryParse(updatedAt)?.toUtc();
+  DateTime? get issuedAtUtc => DateTime.tryParse(issuedAt)?.toUtc();
+  DateTime? get expiresAtUtc => DateTime.tryParse(expiresAt)?.toUtc();
+
+  bool isExpiredAt(
+    DateTime nowUtc, {
+    Duration grace = EndpointConstants.v2RemoteExpiryGrace,
+  }) {
+    if (!isV2) return false;
+    final exp = expiresAtUtc;
+    if (exp == null) return true;
+    return nowUtc.toUtc().isAfter(exp.add(grace));
+  }
+
+  bool isRollbackComparedToRevision(int storedRevision) {
+    if (storedRevision <= 0) return false;
+    if (!isV2) return true; // Never allow v1 downgrade once v2 revision exists.
+    return revision < storedRevision;
+  }
 
   /// Returns true if accepting `this` payload over [current] would roll back a
-  /// monotonic [configVersion] or [updatedAtUtc] timestamp (anti-replay guard).
+  /// monotonic [revision] (v2), [configVersion] (v1), or timestamp.
   bool isRollbackComparedTo(RemoteConfigPayload current) {
+    if (current.isV2 || current.revision > 0) {
+      if (!isV2) return true; // Block v2 -> v1 downgrade attacks.
+      return revision < current.revision;
+    }
+
+    if (isV2 && !current.isV2) {
+      return false; // Upgrading from v1 -> v2 is forward progress.
+    }
+
     if (current.configVersion > 0) {
       if (configVersion < current.configVersion) {
         return true;
@@ -699,33 +1055,25 @@ class RemoteConfigPayload {
 
   factory RemoteConfigPayload.defaults() => const RemoteConfigPayload();
 
+  static const Set<String> _allowedSmartConnectKeys = <String>{
+    'warp',
+    'global_reality',
+    'global_cdn',
+  };
+
   static RemoteConfigPayload? tryParse(Map<String, Object?> map) {
     final schemaVersion = (map['schema_version'] as num?)?.toInt() ?? 0;
+    if (schemaVersion == 2) {
+      return _tryParseV2(map);
+    }
     if (schemaVersion != 1) {
       return null;
     }
     final rawConfigVersion = (map['config_version'] as num?)?.toInt() ?? 0;
     final configVersion = rawConfigVersion < 0 ? 0 : rawConfigVersion;
 
-    final mirrors = <String>[];
-    if (map['mirrors'] is List) {
-      for (final item in map['mirrors'] as List<Object?>) {
-        final m = item?.toString().trim() ?? '';
-        if (isSafeHttpsUrl(m) && !mirrors.contains(m)) {
-          mirrors.add(m);
-        }
-      }
-    }
-
-    final announcements = <RemoteAnnouncement>[];
-    if (map['announcements'] is List) {
-      for (final item in map['announcements'] as List<Object?>) {
-        final ann = RemoteAnnouncement.fromJson(item);
-        if (ann.id.isNotEmpty) {
-          announcements.add(ann);
-        }
-      }
-    }
+    final mirrors = _parseHttpsList(map['mirrors']);
+    final announcements = _parseAnnouncements(map['announcements']);
 
     return RemoteConfigPayload(
       schemaVersion: schemaVersion,
@@ -744,18 +1092,170 @@ class RemoteConfigPayload {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-        'schema_version': schemaVersion,
-        if (configVersion > 0) 'config_version': configVersion,
-        'updated_at': updatedAt,
+  static RemoteConfigPayload? _tryParseV2(Map<String, Object?> map) {
+    final revision = (map['revision'] as num?)?.toInt() ?? 0;
+    if (revision <= 0) return null;
+
+    final issuedAtRaw = map['issued_at']?.toString().trim() ?? '';
+    final expiresAtRaw = map['expires_at']?.toString().trim() ?? '';
+    final issuedAtUtc = DateTime.tryParse(issuedAtRaw)?.toUtc();
+    final expiresAtUtc = DateTime.tryParse(expiresAtRaw)?.toUtc();
+    if (issuedAtUtc == null ||
+        expiresAtUtc == null ||
+        !expiresAtUtc.isAfter(issuedAtUtc)) {
+      return null;
+    }
+
+    final rawPriority = map['smart_connect_priority'];
+    if (rawPriority is! List || rawPriority.isEmpty) return null;
+    final smartPriority = <String>[];
+    for (final item in rawPriority) {
+      final key = item?.toString().trim() ?? '';
+      if (!_allowedSmartConnectKeys.contains(key) ||
+          smartPriority.contains(key)) {
+        return null;
+      }
+      smartPriority.add(key);
+    }
+
+    final warpProfile = WarpProfileConfig.tryParse(map['warp_profile']);
+    if (warpProfile == null) return null;
+
+    final rawSubset = map['global_subset'];
+    if (rawSubset is! List) return null;
+    final subset = <GlobalSubsetNode>[];
+    var realityCount = 0;
+    var cdnCount = 0;
+    for (final item in rawSubset) {
+      final parsed = GlobalSubsetNode.tryParse(item);
+      if (parsed == null) return null;
+      if (parsed.isReality) {
+        realityCount++;
+      } else if (parsed.isCdnFallback) {
+        cdnCount++;
+      }
+      subset.add(parsed);
+    }
+    if (realityCount > 3 || cdnCount > 1) {
+      return null;
+    }
+
+    final signature = map['signature']?.toString().trim() ?? '';
+    if (signature.isEmpty) return null;
+    try {
+      final sigBytes = base64Decode(signature);
+      if (sigBytes.length != 64) return null;
+    } on Object {
+      return null;
+    }
+
+    final v2Mirrors = _parseHttpsList(map['v2_mirrors']);
+    final v1Mirrors = _parseHttpsList(map['mirrors']);
+    final announcements = _parseAnnouncements(map['announcements']);
+    final baseRouting = RemoteVpnRouting.fromJson(map['vpn_routing']);
+
+    final derivedGlobalNodes = baseRouting.globalNodes.isNotEmpty
+        ? baseRouting.globalNodes
+        : subset
+            .where((n) => n.isActive && n.isReality)
+            .map((n) => n.toEmergencyRescueNode())
+            .whereType<EmergencyRescueNode>()
+            .toList(growable: false);
+
+    final effectiveRouting = RemoteVpnRouting(
+      enginePriority: baseRouting.enginePriority,
+      cleanWarpEndpoints: baseRouting.cleanWarpEndpoints,
+      globalNodes: derivedGlobalNodes,
+      emergencyNodes: baseRouting.emergencyNodes,
+    );
+
+    return RemoteConfigPayload(
+      schemaVersion: 2,
+      configVersion: revision,
+      revision: revision,
+      updatedAt: issuedAtRaw,
+      issuedAt: issuedAtRaw,
+      expiresAt: expiresAtRaw,
+      ttlSeconds: ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
+      mirrors: v1Mirrors.isNotEmpty
+          ? v1Mirrors
+          : EndpointConstants.defaultRemoteConfigMirrors,
+      v2Mirrors: v2Mirrors,
+      smartConnectPriority: List<String>.unmodifiable(smartPriority),
+      warpProfile: warpProfile,
+      globalSubset: List<GlobalSubsetNode>.unmodifiable(subset),
+      signature: signature,
+      officialLinks: RemoteOfficialLinks.fromJson(map['official_links']),
+      featureFlags: RemoteFeatureFlags.fromJson(map['feature_flags']),
+      vpnRouting: effectiveRouting,
+      appVersion: RemoteAppVersionConfig.fromJson(map['app_version']),
+      announcements: announcements,
+      ads: RemoteAdsConfig.fromJson(map['ads']),
+    );
+  }
+
+  static List<String> _parseHttpsList(Object? rawList) {
+    final result = <String>[];
+    if (rawList is List) {
+      for (final item in rawList) {
+        final m = item?.toString().trim() ?? '';
+        if (isSafeHttpsUrl(m) && !result.contains(m)) {
+          result.add(m);
+        }
+      }
+    }
+    return result;
+  }
+
+  static List<RemoteAnnouncement> _parseAnnouncements(Object? rawList) {
+    final result = <RemoteAnnouncement>[];
+    if (rawList is List) {
+      for (final item in rawList) {
+        final ann = RemoteAnnouncement.fromJson(item);
+        if (ann.id.isNotEmpty) {
+          result.add(ann);
+        }
+      }
+    }
+    return result;
+  }
+
+  Map<String, Object?> toJson() {
+    if (isV2) {
+      return <String, Object?>{
+        'schema_version': 2,
+        'revision': revision,
+        'issued_at': issuedAt,
+        'expires_at': expiresAt,
+        'smart_connect_priority': smartConnectPriority,
+        'warp_profile': warpProfile.toJson(),
+        'global_subset':
+            globalSubset.map((n) => n.toJson()).toList(growable: false),
+        if (v2Mirrors.isNotEmpty) 'v2_mirrors': v2Mirrors,
         'ttl_seconds': ttlSeconds,
-        'mirrors': mirrors,
         'official_links': officialLinks.toJson(),
         'feature_flags': featureFlags.toJson(),
-        'vpn_routing': vpnRouting.toJson(),
         'app_version': appVersion.toJson(),
         'announcements':
             announcements.map((a) => a.toJson()).toList(growable: false),
         'ads': ads.toJson(),
+        'signature': signature,
       };
+    }
+
+    return <String, Object?>{
+      'schema_version': schemaVersion,
+      if (configVersion > 0) 'config_version': configVersion,
+      'updated_at': updatedAt,
+      'ttl_seconds': ttlSeconds,
+      'mirrors': mirrors,
+      'official_links': officialLinks.toJson(),
+      'feature_flags': featureFlags.toJson(),
+      'vpn_routing': vpnRouting.toJson(),
+      'app_version': appVersion.toJson(),
+      'announcements':
+          announcements.map((a) => a.toJson()).toList(growable: false),
+      'ads': ads.toJson(),
+    };
+  }
 }

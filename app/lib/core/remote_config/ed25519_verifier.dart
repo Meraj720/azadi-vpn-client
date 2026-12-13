@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 import '../constants/endpoint_constants.dart';
+import 'remote_config_models.dart';
 
 class Ed25519VerifyResult {
   const Ed25519VerifyResult({
@@ -15,8 +16,45 @@ class Ed25519VerifyResult {
   final String? matchedKeyId;
 }
 
+class VerifiedDohTxtMirror {
+  const VerifiedDohTxtMirror({
+    required this.mirrorUrl,
+    required this.expiresAtUtc,
+    required this.matchedKeyId,
+  });
+
+  final String mirrorUrl;
+  final DateTime expiresAtUtc;
+  final String? matchedKeyId;
+}
+
+/// Canonical JSON encoder matching `admin-tool` byte-for-byte for v2 signing.
+abstract final class CanonicalJson {
+  static Object? canonicalizeValue(Object? value) {
+    if (value is Map) {
+      final sorted = <String, Object?>{};
+      final keys = value.keys.map((k) => k.toString()).toList()..sort();
+      for (final key in keys) {
+        sorted[key] = canonicalizeValue(value[key]);
+      }
+      return sorted;
+    }
+    if (value is List) {
+      return value.map(canonicalizeValue).toList(growable: false);
+    }
+    return value;
+  }
+
+  static String encodeWithoutSignature(Map<String, Object?> payload) {
+    final copy = Map<String, Object?>.from(payload);
+    copy.remove('signature');
+    return jsonEncode(canonicalizeValue(copy));
+  }
+}
+
 /// Cryptographic Ed25519 verifier supporting Dual-Key Rotation (`primary` +
-/// `backup`) per `docs/05` §3 so MITM / mirror tampering is rejected offline.
+/// `backup`) per `docs/05` §3 and canonical v2 envelope + DoH TXT verification
+/// per `docs/08` §5. Only public keys are embedded in the client.
 class Ed25519ConfigVerifier {
   Ed25519ConfigVerifier({
     this.primaryPublicKeyBase64 = RemoteConfigPublicKeys.primaryPublicKeyBase64,
@@ -91,6 +129,70 @@ class Ed25519ConfigVerifier {
     }
 
     return const Ed25519VerifyResult(isValid: false);
+  }
+
+  /// Verifies a v2 JSON envelope whose `signature` field signs the canonical
+  /// JSON representation of all remaining fields.
+  Future<Ed25519VerifyResult> verifyV2CanonicalJson(
+    Map<String, Object?> payloadMap,
+  ) async {
+    final sigText = payloadMap['signature']?.toString().trim() ?? '';
+    if (sigText.isEmpty) {
+      return const Ed25519VerifyResult(isValid: false);
+    }
+    final canonical = CanonicalJson.encodeWithoutSignature(payloadMap);
+    return verifyPayloadBytes(
+      payloadBytes: utf8.encode(canonical),
+      signatureFileText: sigText,
+    );
+  }
+
+  /// Verifies a signed DoH TXT mirror discovery record:
+  /// `v=azadi2;url=https://<mirror>/v2/config;exp=<ISO8601>;sig=<base64>`
+  Future<VerifiedDohTxtMirror?> verifyDohTxtRecord(
+    String rawTxtRecord, {
+    DateTime? nowUtc,
+    Duration graceWindow = EndpointConstants.v2RemoteExpiryGrace,
+  }) async {
+    final trimmed = rawTxtRecord.trim();
+    if (trimmed.isEmpty) return null;
+
+    final fields = <String, String>{};
+    for (final segment in trimmed.split(';')) {
+      final idx = segment.indexOf('=');
+      if (idx <= 0 || idx >= segment.length - 1) continue;
+      final key = segment.substring(0, idx).trim();
+      final val = segment.substring(idx + 1).trim();
+      fields[key] = val;
+    }
+
+    if (fields['v'] != 'azadi2') return null;
+    final url = fields['url'] ?? '';
+    final expRaw = fields['exp'] ?? '';
+    final sig = fields['sig'] ?? '';
+    if (!isSafeHttpsUrl(url) || expRaw.isEmpty || sig.isEmpty) {
+      return null;
+    }
+
+    final expUtc = DateTime.tryParse(expRaw)?.toUtc();
+    if (expUtc == null) return null;
+    final now = (nowUtc ?? DateTime.now()).toUtc();
+    if (now.isAfter(expUtc.add(graceWindow))) {
+      return null;
+    }
+
+    final canonicalMessage = 'azadi-doh-v2|$url|$expRaw';
+    final verify = await verifyPayloadBytes(
+      payloadBytes: utf8.encode(canonicalMessage),
+      signatureFileText: sig,
+    );
+    if (!verify.isValid) return null;
+
+    return VerifiedDohTxtMirror(
+      mirrorUrl: url,
+      expiresAtUtc: expUtc,
+      matchedKeyId: verify.matchedKeyId,
+    );
   }
 
   static List<int>? _decodePublicKey(String keyB64) {

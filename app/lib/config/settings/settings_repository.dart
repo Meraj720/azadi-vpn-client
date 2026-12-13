@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,6 +31,10 @@ class SettingsRepository {
       'telemetry.anonymousDiagnosticsEnabled';
   static const String _keyRemoteConfigJson = 'remote.verifiedConfigJson';
   static const String _keyRemoteConfigSig = 'remote.verifiedSigText';
+  static const String _keyRemoteLastValidRevision =
+      'remote.v2.lastValidRevision';
+  static const String _keyRemoteCohortId = 'remote.v2.cohortId';
+  static const String _keyRemoteCohortWeek = 'remote.v2.cohortWeekEpoch';
   static const String _keyDismissedAnnouncements =
       'remote.dismissedAnnouncementIds';
   static const String _keyAdHistoryPrefix = 'remote.adHistory.';
@@ -388,6 +394,40 @@ class SettingsRepository {
   }) async {
     await _prefs.setString(_keyRemoteConfigJson, configJson);
     await _prefs.setString(_keyRemoteConfigSig, signatureText);
+  }
+
+  int loadLastValidRevision() => _prefs.getInt(_keyRemoteLastValidRevision) ?? 0;
+
+  Future<void> saveLastValidRevision(int revision) async {
+    if (revision <= 0) return;
+    final current = loadLastValidRevision();
+    if (revision > current) {
+      await _prefs.setInt(_keyRemoteLastValidRevision, revision);
+    }
+  }
+
+  /// Ephemeral, non-PII random cohort token rotated every 7 days for v2
+  /// Control Plane Subset Partitioning (`docs/08` §5).
+  Future<String> loadOrRotateWeeklyCohortId({DateTime? nowUtc}) async {
+    final now = (nowUtc ?? DateTime.now()).toUtc();
+    final weekEpoch = now.millisecondsSinceEpoch ~/ const Duration(days: 7).inMilliseconds;
+    final savedWeek = _prefs.getInt(_keyRemoteCohortWeek) ?? -1;
+    final savedId = _prefs.getString(_keyRemoteCohortId) ?? '';
+    if (savedWeek == weekEpoch &&
+        RegExp(r'^[A-Za-z0-9_-]{12,64}$').hasMatch(savedId)) {
+      return savedId;
+    }
+
+    final rng = Random.secure();
+    const alphabet =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
+    final nextId = List<String>.generate(
+      24,
+      (_) => alphabet[rng.nextInt(alphabet.length)],
+    ).join();
+    await _prefs.setInt(_keyRemoteCohortWeek, weekEpoch);
+    await _prefs.setString(_keyRemoteCohortId, nextId);
+    return nextId;
   }
 
   List<String> loadDismissedAnnouncementIds() {

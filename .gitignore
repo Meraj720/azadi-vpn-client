@@ -14,6 +14,12 @@
 remote-config.sig
 global_node_override.json
 **/global_node_override.json
+last_valid_config.json
+**/last_valid_config.json
+kv-bulk.json
+*.kv.json
+dist-v2/
+dist-api-v1/
 
 # Private Operations Repo Boundary (docs/05 §5.1 — belong strictly to azadi-vpn-ops)
 admin-tool/

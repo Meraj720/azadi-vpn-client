@@ -10,6 +10,12 @@ abstract final class EndpointConstants {
   static const String officialGithubUrl =
       'https://github.com/Meraj720/azadi-vpn-client';
   static const String remoteConfigPrimaryUrl = '$baseUrl/api/v1/remote-config.json';
+  static const String v2PrimaryBrokerUrl = 'https://api.azadivpn.me/v2/config';
+  static const List<String> v2DefaultMirrorUrls = <String>[];
+  static const String v2DohTxtRecordName = '_config.azadivpn.me';
+  static const Duration v2ChannelTimeout = Duration(seconds: 4);
+  static const Duration v2RemoteExpiryGrace = Duration(minutes: 15);
+  static const String lastValidConfigFileName = 'last_valid_config.json';
   static const String metricsApiUrl = '$baseUrl/api/v1/metrics';
   static const String supportReportUrl = '$baseUrl/api/v1/support';
   static const String playStoreUrl =

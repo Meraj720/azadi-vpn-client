@@ -2,8 +2,11 @@
 
 * **Document Path:** `docs/05-security-privacy-threat-model.md`  
 * **Stage:** Stage 5 — Security, Privacy, Signing & Licensing  
-* **Status:** Approved (Locked — Stage 5 Complete)  
-* **Applies To:** Windows Client, Android Client (`play` & `direct` flavors), Cloudflare Pages Remote Config & Local Admin Tool (`azadivpn.me`)
+* **Status:** Approved (Locked — Stage 5 Complete; **v2.0 Anti-Censorship & Control-Plane Hardening in `docs/08-bulletproof-architecture-v2.md`**)  
+* **Applies To:** Windows Client, Android Client (`play` & `direct` flavors), Cloudflare Pages / Worker Broker Control Plane & Local Admin Tool (`azadivpn.me`)
+
+> [!NOTE]
+> **v2.0 Pre-Release Reference (`Phase M6.5`):** [`docs/08-bulletproof-architecture-v2.md`](08-bulletproof-architecture-v2.md) is the official v2.0 reference for the hardened **Control Plane** (Zero-Log Cloudflare Worker Broker `/v2/config`, Subset Partitioning, 48h rotating UUIDs with 12h overlap, 4-channel fallback with `Ed25519`-signed DoH TXT discovery, and anti-rollback `revision` checks), the **`WARP` engine (`Aether v2.4.0+`)**, the **`Global` dual-transport architecture**, and the **`M6.5` (`M6.5-A`–`M6.5-E`)** phase order prior to **`M7`**.
 
 ---
 

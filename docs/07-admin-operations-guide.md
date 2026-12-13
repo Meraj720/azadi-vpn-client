@@ -4,8 +4,11 @@
 | :---- | :---- |
 | **Document Path** | `docs/07-admin-operations-guide.md` |
 | **Stage** | Operations & Control Plane Runbook |
-| **Status** | Approved (Locked) |
+| **Status** | Approved (Locked; **v2.0 Worker Broker & KV Operations in `docs/08-bulletproof-architecture-v2.md`**) |
 | **Audience** | Project Founder / Admin (non-technical step-by-step playbook) & AI Agent building `admin-tool/` |
+
+> [!NOTE]
+> **v2.0 Control Plane & Architecture Reference:** [`docs/08-bulletproof-architecture-v2.md`](08-bulletproof-architecture-v2.md) is the official v2.0 reference for the **Control Plane** (offline `Ed25519` KV partition signing in `admin-tool/`, Cloudflare Worker Broker `/v2/config`, Subset Partitioning, DoH TXT mirror discovery), the **`WARP` engine (`Aether v2.4.0+`)**, the **`Global` dual-transport architecture**, and the **`M6.5` (`M6.5-A`–`M6.5-E`)** phase sequence prior to **`M7`**.
 
 ---
 
