@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -149,6 +150,14 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
         .where((a) => a.displayMode == AnnouncementDisplayMode.banner)
         .toList(growable: false);
     final updateEval = ref.watch(appUpdateEvaluationProvider);
+    const playCompileFlag = bool.fromEnvironment('IS_PLAY_FLAVOR');
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final hideDonateForPlay = isAndroid &&
+        (playCompileFlag ||
+            ref.watch(appBuildFlavorInfoProvider).maybeWhen(
+                  data: (isPlay) => isPlay,
+                  orElse: () => true,
+                ));
     final hasNotifs = ref.watch(activeAnnouncementsProvider).isNotEmpty ||
         updateEval.level != UpdateGateLevel.upToDate;
 
@@ -214,15 +223,18 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              AzadiDonatePillButton(
-                compact: true,
-                label: isFa ? 'حمایت' : 'Donate',
-                onTap: () => launchSafeExternalHttpsUrl(
-                  remoteConfig.officialLinks.donate,
+              if (!hideDonateForPlay) ...[
+                const SizedBox(width: 12),
+                AzadiDonatePillButton(
+                  compact: true,
+                  label: isFa ? 'حمایت' : 'Donate',
+                  onTap: () => launchSafeExternalHttpsUrl(
+                    remoteConfig.officialLinks.donate,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ] else
+                const SizedBox(width: 12),
               Stack(
                 clipBehavior: Clip.none,
                 children: [

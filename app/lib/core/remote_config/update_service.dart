@@ -297,6 +297,9 @@ final updateServiceProvider = Provider<UpdateService>((ref) => UpdateService());
 
 final appBuildFlavorInfoProvider = FutureProvider<bool>((ref) async {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (const bool.fromEnvironment('IS_PLAY_FLAVOR')) {
+      return true;
+    }
     return ref.read(androidVpnBridgeProvider).isPlayFlavor();
   }
   return false;

@@ -5,11 +5,16 @@ import 'package:azadi_vpn/config/settings/settings_provider.dart';
 import 'package:azadi_vpn/config/settings/settings_repository.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/telemetry_service.dart';
+import 'package:azadi_vpn/core/remote_config/update_service.dart';
 import 'package:azadi_vpn/core/telemetry/in_memory_log_store.dart';
 import 'package:azadi_vpn/core/telemetry/zero_pii_diagnostic_report.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_shell.dart';
+import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
+import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:azadi_vpn/ui/widgets/remote/support_report_dialog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -195,6 +200,108 @@ void main() {
       expect(find.textContaining('203.0.113.10'), findsNothing);
       expect(find.textContaining('MerajHomeWiFi5G'), findsNothing);
       expect(find.textContaining('[REDACTED]'), findsWidgets);
+    });
+
+    testWidgets('hides Donate button only on Android play flavor while showing it on Android direct and Windows', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+
+      // 1. Android Play flavor -> Donate pill must be hidden
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() async {
+        debugDefaultTargetPlatformOverride = null;
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('donate-play'),
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            appBuildFlavorInfoProvider.overrideWith((_) async => true),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('en'),
+            ),
+            home: Scaffold(body: MobileHomeScreen(onOpenServers: () {})),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AzadiDonatePillButton), findsNothing);
+      expect(find.byTooltip('Donate'), findsNothing);
+      expect(find.text('Donate'), findsNothing);
+
+      // 2. Android Direct flavor -> Donate pill must be visible (compact icon + tooltip)
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('donate-direct'),
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            appBuildFlavorInfoProvider.overrideWith((_) async => false),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('en'),
+            ),
+            home: Scaffold(body: MobileHomeScreen(onOpenServers: () {})),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AzadiDonatePillButton), findsOneWidget);
+      expect(find.byTooltip('Donate'), findsOneWidget);
+
+      // 3. Windows Desktop -> Donate pill must be visible
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tester.binding.setSurfaceSize(const Size(1100, 740));
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('donate-windows'),
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            appBuildFlavorInfoProvider.overrideWith((_) async => false),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AzadiTheme.build(
+              brightness: Brightness.dark,
+              locale: const Locale('en'),
+            ),
+            home: DesktopShell(
+              selectedTab: DesktopNavTab.home,
+              onSelectTab: (_) {},
+              onReplaySplash: () {},
+              onQuitRequested: () async {},
+              child: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AzadiDonatePillButton), findsOneWidget);
+      expect(find.text('Donate'), findsOneWidget);
     });
   });
 }
