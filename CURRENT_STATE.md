@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-13`  
-* **Current Phase:** **Phase M6.5-D Complete (Zero-PII `Smart Connect` Engine with `4.5s` / `20s` Fast-Cutoff Cascade, Updated `Servers` UI with `Smart Connect` / `WARP` / `Global` & `Pro Countries` Accordion, and Live `WarpConnectionStage` Status Pill)** — Next: **Phase M6.5-E (Zero-PII Diagnostics & Live Iran ISP QA Matrix)** prior to `M7` Release Packaging  
+* **Current Phase:** **Phase M6.5-E Complete (`DiagnosticScrubber` & User-Initiated Zero-PII Diagnostic Bundle -> `support@azadivpn.me`, `docs/09-live-iran-qa-checklist.md`, & Pre-M7 Security/Build Gate Verified)** — All `M6.5-A`..`M6.5-E` engineering tasks complete; ready for **Live Iran ISP Hardware QA** followed by **Phase M7** Release Packaging (`AzadiVpnService.exe` MSVC rebuild + Windows Installer + Android `play`/16KB AAB & Direct APK)  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP, hardened via `Phase M6.5`)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -20,6 +20,7 @@
 | `docs/06-implementation-roadmap.md` | **Approved** | 7 VibeCoding Milestones (M1–M7), QA matrix & release checklists (extended with `M6.5` in `docs/08`) |
 | `docs/07-admin-operations-guide.md` | **Approved** | Founder non-technical runbook for all 7 remote controls & emergencies (v2 KV & DoH ops in `docs/08`) |
 | `docs/08-bulletproof-architecture-v2.md` | **Approved** | Official v2.0 pre-release hardening baseline (`M6.5-A`–`M6.5-E` -> `M7`): Worker Broker, `Aether v2.4.0+`, `Global` dual-transport & `Smart Connect` |
+| `docs/09-live-iran-qa-checklist.md` | **Approved** | Pre-M7 live Iran ISP QA matrix (Irancell, MCI, Rightel, Fixed Broadband across 7 scenarios) |
 
 # **2\. Milestone Progress Tracker**
 
@@ -32,8 +33,8 @@
 - [x] **M6.5-A — v2.0 Control Plane, Worker Broker `/v2/config`, Offline `Ed25519` KV Signing & 4-Channel Client Fetcher** *(Completed `2026-12-13` — committed `1b65fdb`)*  
 - [x] **M6.5-B — `Aether v2.4.0+` (`v2.5.0`) Upgrade (`WARP` Mode)** *(Completed `2026-12-13` — committed `d05578b`)*  
 - [x] **M6.5-C — `Global` Dual-Transport, Load Balancing & Server Hardening** *(Completed `2026-12-13` — committed `2af0a27`)*  
-- [x] **M6.5-D — `Smart Connect` Engine & `Servers` UI Polish** *(Completed `2026-12-13` — committed & pushed)*  
-- [ ] **M6.5-E — Zero-PII Diagnostics & Live Iran ISP QA Matrix**  
+- [x] **M6.5-D — `Smart Connect` Engine & `Servers` UI Polish** *(Completed `2026-12-13` — committed `27c0a24`)*  
+- [x] **M6.5-E — Zero-PII Diagnostics & Live Iran ISP QA Matrix** *(Completed `2026-12-13` — committed & pushed)*  
 - [ ] **M7 — Full QA, Leak Testing & Google Play / Windows Release**
 
 # **3\. Immediate Next Action (For AI Agent)**

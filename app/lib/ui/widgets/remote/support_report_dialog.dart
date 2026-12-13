@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/settings/settings_provider.dart';
 import '../../../core/audio/audio_service.dart';
@@ -7,6 +9,8 @@ import '../../../core/audio/sound_effect.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/remote_config/support_report_service.dart';
 import '../../../core/telemetry/in_memory_log_store.dart';
+import '../../../core/telemetry/zero_pii_diagnostic_report.dart';
+import '../../../core/vpn/vpn_controller.dart';
 import '../../icons/azadi_icon.dart';
 import '../../icons/azadi_icons.dart';
 import '../../shared/azadi_ui_primitives.dart';
@@ -35,8 +39,37 @@ class _SupportReportDialogState extends ConsumerState<SupportReportDialog> {
   final TextEditingController _contactCtrl = TextEditingController();
   SupportIssueCategory _category = SupportIssueCategory.connection;
   bool _attachScrubbedLogs = true;
+  bool _showBundlePreview = false;
+  bool _bundleCopied = false;
   bool _isSubmitting = false;
   String? _errorText;
+
+  DiagnosticReportBundle _buildPreviewBundle() {
+    final settings = ref.read(settingsProvider);
+    final vpnState = ref.read(vpnControllerProvider);
+    final logs = ref.read(inMemoryLogStoreProvider).entries;
+    return DiagnosticReportBuilder.build(
+      settings: settings,
+      vpnState: vpnState,
+      logEntries: _attachScrubbedLogs ? logs : const <AzadiLogEntry>[],
+    );
+  }
+
+  Future<void> _copyZeroPiiBundle() async {
+    final bundle = _buildPreviewBundle();
+    await Clipboard.setData(ClipboardData(text: bundle.formatPlainText()));
+    if (!mounted) return;
+    setState(() => _bundleCopied = true);
+  }
+
+  Future<void> _emailSupportBundle() async {
+    final bundle = _buildPreviewBundle();
+    final uri = DiagnosticReportBuilder.buildSupportMailtoUri(
+      bundle,
+      userNote: _messageCtrl.text,
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   @override
   void dispose() {
@@ -307,6 +340,67 @@ class _SupportReportDialogState extends ConsumerState<SupportReportDialog> {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => setState(
+                              () => _showBundlePreview = !_showBundlePreview,
+                            ),
+                    child: Text(
+                      isFa
+                          ? (_showBundlePreview
+                              ? 'بستن پیش‌نمایش گزارش'
+                              : 'پیش‌نمایش گزارش Zero-PII')
+                          : (_showBundlePreview
+                              ? 'Hide Zero-PII Preview'
+                              : 'Preview Zero-PII Bundle'),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _isSubmitting ? null : _copyZeroPiiBundle,
+                    child: Text(
+                      _bundleCopied
+                          ? (isFa ? 'کپی شد' : 'Copied!')
+                          : (isFa ? 'کپی گزارش' : 'Copy Bundle'),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _isSubmitting ? null : _emailSupportBundle,
+                    child: Text(
+                      isFa
+                          ? 'ایمیل به support@azadivpn.me'
+                          : 'Email support@azadivpn.me',
+                    ),
+                  ),
+                ],
+              ),
+              if (_showBundlePreview) ...[
+                const SizedBox(height: 8),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: palette.canvas,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.borderSubtle),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      _buildPreviewBundle().formatPlainText(),
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11,
+                        color: palette.textSub,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               if (_errorText != null) ...[
                 const SizedBox(height: 10),
                 Container(

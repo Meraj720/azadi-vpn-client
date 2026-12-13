@@ -12,7 +12,8 @@ import 'announcement_service.dart';
 import 'remote_config_service.dart';
 
 /// Strips IPs, local user paths (Windows/macOS/Linux/Android), domains, URLs,
-/// and email addresses so zero PII ever leaves the client device (`docs/05`).
+/// Reality/Ed25519 keys, tokens, SSIDs/BSSIDs/MACs, hardware IDs, and emails
+/// so zero PII ever leaves the client device (`docs/05` & `docs/08` §7).
 abstract final class TelemetryScrubber {
   static final RegExp _winUserPath = RegExp(
     r'[A-Za-z]:[/\\]Users[/\\][^/\\\s"\x27<>]+',
@@ -24,16 +25,47 @@ abstract final class TelemetryScrubber {
   static final RegExp _uuid = RegExp(
     r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b',
   );
-  static final RegExp _ipv4 = RegExp(r'\b\d{1,3}(?:\.\d{1,3}){3}\b');
-  static final RegExp _ipv6 = RegExp(
-    r'(?<![A-Za-z0-9_])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![A-Za-z0-9_])',
+  static final RegExp _macOrBssid = RegExp(
+    r'\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b',
+  );
+  static final RegExp _kvSecrets = RegExp(
+    r'\b(public_key|private_key|short_id|pbk|sid|sig|signature|token|bearer|api_key|secret|auth)\s*([:=])\s*["\x27]?[A-Za-z0-9_+/=.-]{4,}["\x27]?',
+    caseSensitive: false,
+  );
+  static final RegExp _bearerHeader = RegExp(
+    r'\bBearer\s+[A-Za-z0-9_.~+/=-]{8,}',
+    caseSensitive: false,
+  );
+  static final RegExp _ssidKv = RegExp(
+    r'\b(ssid|bssid|wifi_name|ap_name|station)\s*([:=])\s*(?:"[^"\r\n]+"|\x27[^\x27\r\n]+\x27|[^\s,;]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _hardwareIdKv = RegExp(
+    r'\b(android_id|imei|imsi|iccid|serial|hwid|device_id|machine_id|hardware_id|udid)\s*([:=])\s*(?:"[^"\r\n]+"|\x27[^\x27\r\n]+\x27|[^\s,;]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _longCryptoToken = RegExp(
+    r'(?<![A-Za-z0-9_+/=-])(?:[A-Za-z0-9+/]{40,}={0,2}|[A-Za-z0-9_-]{42,44}={0,2}|[A-Za-z0-9+/]{84,88}={0,2})(?![A-Za-z0-9_+/=-])',
+  );
+  static final RegExp _ipv4 = RegExp(
+    r'\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b',
+  );
+  static final RegExp _bracketedIpv6 = RegExp(
+    r'\[(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[A-Za-z0-9_.-]+)?\](?::\d{1,5})?',
+  );
+  static final RegExp _ipv6Compressed = RegExp(
+    r'(?<![A-Za-z0-9_:])(?:[0-9a-fA-F]{1,4}:){1,7}:(?:[0-9a-fA-F]{1,4}:?){0,6}(?:%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_])',
+  );
+  static final RegExp _ipv6Full = RegExp(
+    r'(?<![A-Za-z0-9_:])(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}(?:%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_])',
   );
   static final RegExp _email = RegExp(
     r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
   );
-  static final RegExp _url = RegExp(r'https?://[^\s"\x27<>]+', caseSensitive: false);
+  static final RegExp _url =
+      RegExp(r'(?:https?|wss?|socks5?)://[^\s"\x27<>]+', caseSensitive: false);
   static final RegExp _domain = RegExp(
-    r'\b(?!(?:dart|package|flutter|azadi_vpn)\b)[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{2,})+\b',
+    r'\b(?!(?:dart|package|flutter|azadi_vpn)\b)[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63})*\.[a-zA-Z]{2,}\b',
   );
 
   static String scrubText(String input, {int maxLength = 2048}) {
@@ -42,13 +74,21 @@ abstract final class TelemetryScrubber {
         .replaceAll(_winUserPath, r'C:\Users\<USER>')
         .replaceAll(_unixUserPath, '/<USER_HOME>')
         .replaceAll(_uuid, '<UUID>')
+        .replaceAll(_macOrBssid, '[REDACTED]')
+        .replaceAllMapped(_kvSecrets, (m) => '${m.group(1)}${m.group(2)}[REDACTED]')
+        .replaceAll(_bearerHeader, 'Bearer [REDACTED]')
+        .replaceAllMapped(_ssidKv, (m) => '${m.group(1)}${m.group(2)}[REDACTED]')
+        .replaceAllMapped(_hardwareIdKv, (m) => '${m.group(1)}${m.group(2)}[REDACTED]')
         .replaceAll(_email, '<EMAIL>')
         .replaceAll(_url, '<URL>')
+        .replaceAll(_bracketedIpv6, '<IP>')
+        .replaceAll(_ipv6Compressed, '<IP>')
+        .replaceAll(_ipv6Full, '<IP>')
         .replaceAll(_ipv4, '<IP>')
-        .replaceAll(_ipv6, '<IP>')
+        .replaceAll(_longCryptoToken, '[REDACTED]')
         .replaceAllMapped(_domain, (match) {
           final v = match.group(0) ?? '';
-          // Preserve Dart/Kotlin filenames while scrubbing remote hostnames.
+          // Preserve Dart/Kotlin/C++ source filenames while scrubbing hostnames.
           if (v.endsWith('.dart') || v.endsWith('.kt') || v.endsWith('.cpp')) {
             return v;
           }

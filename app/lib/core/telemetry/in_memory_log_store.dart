@@ -92,7 +92,7 @@ class InMemoryLogStoreNotifier extends Notifier<InMemoryLogsState> {
         level: AzadiLogLevel.info,
         module: 'core',
         rawMessage:
-            'Initialized ${BrandConstants.appName} v${BrandConstants.appVersion} • sing-box + Aether 2.4.0 (Memory-Only Zero-Logs Buffer)',
+            'Initialized ${BrandConstants.appName} v${BrandConstants.appVersion} • sing-box + Aether 2.5.0 (Memory-Only Zero-Logs Buffer)',
       );
       _appendRaw(
         level: AzadiLogLevel.debug,

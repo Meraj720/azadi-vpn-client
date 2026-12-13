@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/settings/settings_provider.dart';
 import '../../core/constants/brand_constants.dart';
 import '../../core/constants/endpoint_constants.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/announcement_service.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/remote_config/update_service.dart';
+import '../../core/telemetry/in_memory_log_store.dart';
+import '../../core/telemetry/zero_pii_diagnostic_report.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
@@ -133,10 +136,17 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
   }
 
   Future<void> _handleCopyDiagnostics(String statusName) async {
-    final diag = 'Azadi VPN v${BrandConstants.appVersion} | '
-        'sing-box + Aether 2.4.0 | Windows x64 | '
-        'Wintun 0.14.1 | AGPL-3.0 | Status: $statusName';
-    await Clipboard.setData(ClipboardData(text: diag));
+    final settings = ref.read(settingsProvider);
+    final vpnState = ref.read(vpnControllerProvider);
+    final logs = ref.read(inMemoryLogStoreProvider).entries;
+    final netType = await DiagnosticNetworkType.detect();
+    final bundle = DiagnosticReportBuilder.build(
+      settings: settings,
+      vpnState: vpnState,
+      logEntries: logs,
+      networkType: netType,
+    );
+    await Clipboard.setData(ClipboardData(text: bundle.formatPlainText()));
     if (!mounted) return;
     _copiedTimer?.cancel();
     setState(() => _diagnosticsCopied = true);
