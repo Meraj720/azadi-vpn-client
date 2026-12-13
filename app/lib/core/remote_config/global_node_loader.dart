@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../vpn/global_node_selector.dart';
 import '../vpn/singbox_config_builder.dart';
 import 'remote_config_models.dart';
 
@@ -90,7 +91,9 @@ abstract final class GlobalNodeLoader {
       rawList,
       allowedTypes: const <String>{'vless'},
       idPrefix: 'local-global',
-    ).where((n) => n.isVlessReality).toList(growable: false);
+    )
+        .where((n) => n.isVlessReality || n.isVlessCdn)
+        .toList(growable: false);
   }
 
   static Future<List<EmergencyRescueNode>> resolveGlobalRealityNodes({
@@ -148,5 +151,77 @@ abstract final class GlobalNodeLoader {
     }
 
     return List<EmergencyRescueNode>.unmodifiable(collected);
+  }
+
+  /// Resolves dual-transport Global candidates (`vless_reality` + `vless_xhttp_cdn`)
+  /// from v2 `global_subset` / legacy `global_nodes` / local override, discards
+  /// `weight <= 0` nodes, runs parallel fast probing (`<= 1.5s`), and orders
+  /// healthy Reality nodes by weighted random ahead of Cloudflare CDN fallback.
+  static Future<GlobalNodeSelectionResult> resolveGlobalCandidates({
+    required RemoteConfigPayload remoteConfig,
+    String? overrideFilePath,
+    GlobalNodeProber? nodeProber,
+    Duration probeTimeout = GlobalNodeSelector.defaultFastProbeTimeout,
+    bool? runFastProbe,
+    Random? random,
+  }) async {
+    final candidates = <EmergencyRescueNode>[];
+    final seenKeys = <String>{};
+
+    void addCandidate(EmergencyRescueNode? node) {
+      if (node == null) return;
+      if (!node.isVlessReality && !node.isVlessCdn) return;
+      final kind = node.isVlessCdn ? 'cdn' : 'reality';
+      final key = '$kind|${node.serverHost}:${node.serverPort}|${node.id}';
+      if (seenKeys.add(key)) {
+        candidates.add(node);
+      }
+    }
+
+    for (final subsetNode in remoteConfig.globalSubset) {
+      addCandidate(subsetNode.toEmergencyRescueNode());
+    }
+    for (final node in remoteConfig.vpnRouting.globalNodes) {
+      addCandidate(node);
+    }
+    for (final node in remoteConfig.vpnRouting.emergencyNodes) {
+      if (node.isVlessReality || node.isVlessCdn) {
+        addCandidate(node);
+      }
+    }
+
+    final explicitPath = overrideFilePath?.trim();
+    final hasExplicitOverride = explicitPath != null && explicitPath.isNotEmpty;
+    if (hasExplicitOverride || candidates.isEmpty) {
+      File? overrideFile;
+      if (hasExplicitOverride) {
+        final candidate = File(explicitPath);
+        if (candidate.existsSync()) overrideFile = candidate;
+      } else {
+        overrideFile = await findLocalOverrideFile();
+      }
+      if (overrideFile != null) {
+        try {
+          for (final n in parseOverrideJsonText(
+            await overrideFile.readAsString(),
+          )) {
+            addCandidate(n);
+          }
+        } on Object {
+          // Malformed or unreadable override file fails safely.
+        }
+      }
+    }
+
+    final shouldProbe = runFastProbe ??
+        (nodeProber != null || !Platform.environment.containsKey('FLUTTER_TEST'));
+
+    return GlobalNodeSelector.selectOrdered(
+      candidates: candidates,
+      prober: nodeProber,
+      probeTimeout: probeTimeout,
+      skipProbe: !shouldProbe,
+      random: random,
+    );
   }
 }

@@ -805,22 +805,46 @@ class GlobalSubsetNode {
   bool get isActive => weight > 0;
 
   EmergencyRescueNode? toEmergencyRescueNode() {
-    if (!isReality) return null;
-    final outbound = EmergencyRescueNode.buildVlessRealityOutbound(
-      server: host,
-      serverPort: port,
-      uuid: uuid,
-      sni: sni,
-      publicKey: publicKey,
-      shortId: shortId,
-      flow: flow,
-      fingerprint: utls,
-    );
-    return EmergencyRescueNode(
-      id: id,
-      outboundConfig: outbound,
-      countryCode: countryCode,
-    );
+    if (isReality) {
+      final outbound = EmergencyRescueNode.buildVlessRealityOutbound(
+        server: host,
+        serverPort: port,
+        uuid: uuid,
+        sni: sni,
+        publicKey: publicKey,
+        shortId: shortId,
+        flow: flow,
+        fingerprint: utls,
+      );
+      return EmergencyRescueNode(
+        id: id,
+        outboundConfig: outbound,
+        countryCode: countryCode,
+        weight: weight,
+      );
+    }
+    if (isCdnFallback) {
+      final frag = fragment;
+      final outbound = EmergencyRescueNode.buildVlessCdnOutbound(
+        server: host,
+        serverPort: port,
+        uuid: uuid,
+        path: path,
+        sni: sni.isNotEmpty ? sni : host,
+        hostHeader: sni.isNotEmpty ? sni : host,
+        echEnabled: ech,
+        fragmentEnabled: frag?.enabled ?? true,
+        fragmentIntervalMs: frag?.intervalMs ?? '10-25',
+        fingerprint: utls,
+      );
+      return EmergencyRescueNode(
+        id: id,
+        outboundConfig: outbound,
+        countryCode: countryCode,
+        weight: weight,
+      );
+    }
+    return null;
   }
 
   static GlobalSubsetNode? tryParse(Object? raw) {
@@ -911,6 +935,12 @@ class GlobalSubsetNode {
       defaultIntervalMs: '10-25',
     );
 
+    final rawSni = (raw['sni'] ?? raw['server_name'])?.toString().trim() ?? '';
+    final rawUtls =
+        (raw['utls']?.toString().trim().toLowerCase() ?? 'chrome');
+    final utls = EmergencyRescueNode.allowedFingerprints.contains(rawUtls)
+        ? rawUtls
+        : 'chrome';
     return GlobalSubsetNode(
       id: id,
       tier: tier,
@@ -919,6 +949,8 @@ class GlobalSubsetNode {
       host: host,
       port: port,
       uuid: uuid,
+      sni: rawSni,
+      utls: utls,
       path: path,
       ech: ech,
       fragment: fragment,

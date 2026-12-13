@@ -59,11 +59,13 @@ class EmergencyRescueNode {
     required this.id,
     required this.outboundConfig,
     this.countryCode,
+    this.weight = 100,
   });
 
   final String id;
   final Map<String, Object?> outboundConfig;
   final String? countryCode;
+  final int weight;
 
   bool get isVlessReality {
     if ((outboundConfig['type']?.toString() ?? '').toLowerCase() != 'vless') {
@@ -76,6 +78,34 @@ class EmergencyRescueNode {
         reality['enabled'] == true &&
         (reality['public_key']?.toString().trim().isNotEmpty ?? false);
   }
+
+  bool get isVlessCdn {
+    if ((outboundConfig['type']?.toString() ?? '').toLowerCase() != 'vless') {
+      return false;
+    }
+    final tls = outboundConfig['tls'];
+    final transport = outboundConfig['transport'];
+    if (tls is! Map || tls['enabled'] != true || transport is! Map) {
+      return false;
+    }
+    final tType = (transport['type']?.toString() ?? '').toLowerCase();
+    return tType == 'ws' || tType == 'httpupgrade';
+  }
+
+  String get serverHost => outboundConfig['server']?.toString().trim() ?? '';
+  int get serverPort => (outboundConfig['server_port'] as num?)?.toInt() ?? 443;
+  String get tlsServerName {
+    final tls = outboundConfig['tls'];
+    if (tls is Map) {
+      final sni = tls['server_name']?.toString().trim();
+      if (sni != null && sni.isNotEmpty) return sni;
+    }
+    return serverHost;
+  }
+
+  String get transportLabel => isVlessCdn
+      ? 'VLESS + CDN (ECH/TLS)'
+      : (isVlessReality ? 'VLESS + Reality' : 'Emergency Rescue');
 
   Map<String, Object?> toSingBoxOutbound({String tag = 'proxy'}) {
     final copy = Map<String, Object?>.from(outboundConfig);
@@ -117,12 +147,70 @@ class EmergencyRescueNode {
 
     final rawId = raw['id']?.toString().trim();
     final id = (rawId != null && rawId.isNotEmpty) ? rawId : fallbackId;
+    final rawWeight = (raw['weight'] as num?)?.toInt() ?? 100;
+    final weight = rawWeight.clamp(0, 100);
     final rawCountry =
         (raw['country'] ?? raw['country_code'])?.toString().trim().toUpperCase();
     final countryCode =
         (rawCountry != null && RegExp(r'^[A-Z]{2}$').hasMatch(rawCountry))
             ? rawCountry
             : null;
+    final rawTransportHint =
+        (raw['transport'] is String) ? raw['transport'].toString().trim().toLowerCase() : '';
+
+    // Normalize flat VLESS + CDN (WebSocket/HTTPUpgrade + ECH + TLS Fragment) JSON.
+    if (rawType == 'vless' &&
+        (raw['tls'] is! Map) &&
+        (rawTransportHint == 'vless_xhttp_cdn' ||
+            (raw['public_key']?.toString().trim().isEmpty ?? true) &&
+                (raw['path']?.toString().trim().isNotEmpty ?? false))) {
+      final uuid = raw['uuid']?.toString().trim() ?? '';
+      final path = raw['path']?.toString().trim() ?? '';
+      final sni = (raw['sni'] ?? raw['server_name'])?.toString().trim() ?? server;
+      final hostHeader = (raw['host_header'] ?? sni).toString().trim();
+      final ech = raw['ech'] != false;
+      final rawFrag = raw['fragment'];
+      var fragEnabled = true;
+      var fragInterval = '10-25';
+      if (rawFrag is Map) {
+        fragEnabled = rawFrag['enabled'] != false;
+        fragInterval = rawFrag['interval_ms']?.toString().trim() ?? '10-25';
+      } else if (rawFrag is bool) {
+        fragEnabled = rawFrag;
+      }
+      final rawFp =
+          (raw['utls'] ?? raw['fingerprint'])?.toString().trim().toLowerCase() ?? 'chrome';
+      final fingerprint =
+          allowedFingerprints.contains(rawFp) ? rawFp : 'chrome';
+
+      if (uuid.isEmpty ||
+          uuid.length > 128 ||
+          RegExp(r'[\s\x00-\x1f]').hasMatch(uuid) ||
+          path.isEmpty ||
+          !path.startsWith('/') ||
+          RegExp(r'[\s\x00-\x1f]').hasMatch(path)) {
+        return null;
+      }
+
+      final normalized = buildVlessCdnOutbound(
+        server: server,
+        serverPort: port,
+        uuid: uuid,
+        path: path,
+        sni: sni,
+        hostHeader: hostHeader,
+        echEnabled: ech,
+        fragmentEnabled: fragEnabled,
+        fragmentIntervalMs: fragInterval,
+        fingerprint: fingerprint,
+      );
+      return EmergencyRescueNode(
+        id: id,
+        outboundConfig: normalized,
+        countryCode: countryCode,
+        weight: weight,
+      );
+    }
 
     // Normalize flat VLESS + Reality fields into canonical sing-box 1.14+ schema.
     if (rawType == 'vless' &&
@@ -170,6 +258,7 @@ class EmergencyRescueNode {
         id: id,
         outboundConfig: normalized,
         countryCode: countryCode,
+        weight: weight,
       );
     }
 
@@ -178,11 +267,95 @@ class EmergencyRescueNode {
     map.remove('country');
     map.remove('country_code');
     map.remove('label');
+    map.remove('weight');
     return EmergencyRescueNode(
       id: id,
       outboundConfig: map,
       countryCode: countryCode,
+      weight: weight,
     );
+  }
+
+  /// Parses an interval spec like `"10-25"` into a clamped `sing-box`
+  /// `fragment_fallback_delay` string such as `"25ms"`.
+  static String parseFragmentFallbackDelay(String intervalMs) {
+    final matches = RegExp(r'\d+').allMatches(intervalMs).toList();
+    if (matches.isEmpty) return '25ms';
+    final upper = int.tryParse(matches.last.group(0) ?? '') ?? 25;
+    return '${upper.clamp(10, 500)}ms';
+  }
+
+  /// Builds a validated `sing-box` 1.14.5+ `VLESS + WebSocket/HTTPUpgrade + TLS`
+  /// Cloudflare CDN fallback outbound with optional **ECH** and **TLS Fragmentation**.
+  static Map<String, Object?> buildVlessCdnOutbound({
+    required String server,
+    int serverPort = 443,
+    required String uuid,
+    required String path,
+    String sni = '',
+    String hostHeader = '',
+    bool echEnabled = true,
+    String echConfig = '',
+    bool fragmentEnabled = true,
+    String fragmentIntervalMs = '10-25',
+    String fingerprint = 'chrome',
+    String transportType = 'ws',
+    String tag = 'proxy',
+  }) {
+    final safeFp = allowedFingerprints.contains(fingerprint.toLowerCase())
+        ? fingerprint.toLowerCase()
+        : 'chrome';
+    final effectiveSni = sni.trim().isNotEmpty ? sni.trim() : server;
+    final effectiveHostHeader =
+        hostHeader.trim().isNotEmpty ? hostHeader.trim() : effectiveSni;
+    final effectivePath = path.trim().startsWith('/') ? path.trim() : '/$path';
+    final normalizedTransport =
+        transportType.trim().toLowerCase() == 'httpupgrade'
+            ? 'httpupgrade'
+            : 'ws';
+
+    return <String, Object?>{
+      'type': 'vless',
+      'tag': tag,
+      'server': server,
+      'server_port': serverPort,
+      'uuid': uuid,
+      'tls': <String, Object?>{
+        'enabled': true,
+        'server_name': effectiveSni,
+        if (echEnabled)
+          'ech': <String, Object?>{
+            'enabled': true,
+            if (echConfig.trim().isNotEmpty)
+              'config': <String>[echConfig.trim()],
+          },
+        'utls': <String, Object?>{
+          'enabled': true,
+          'fingerprint': safeFp,
+        },
+        if (fragmentEnabled) ...<String, Object?>{
+          'fragment': true,
+          'fragment_fallback_delay':
+              parseFragmentFallbackDelay(fragmentIntervalMs),
+          'record_fragment': true,
+        },
+      },
+      'transport': normalizedTransport == 'httpupgrade'
+          ? <String, Object?>{
+              'type': 'httpupgrade',
+              'path': effectivePath,
+              'host': effectiveHostHeader,
+            }
+          : <String, Object?>{
+              'type': 'ws',
+              'path': effectivePath,
+              'headers': <String, Object?>{
+                'Host': effectiveHostHeader,
+              },
+              'max_early_data': 2048,
+              'early_data_header_name': 'Sec-WebSocket-Protocol',
+            },
+    };
   }
 
   /// Builds a validated `sing-box` 1.14+ `VLESS + XTLS-Vision + Reality` outbound map.

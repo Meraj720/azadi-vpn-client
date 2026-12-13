@@ -24,6 +24,7 @@ dist-api-v1/
 # Private Operations Repo Boundary (docs/05 §5.1 — belong strictly to azadi-vpn-ops)
 admin-tool/
 cloudflare-worker/
+server-ops/
 
 # Commercial Persian typeface (FontIran IRANYekan) — NEVER commit to public Git
 assets/fonts/iranyekan/*.ttf

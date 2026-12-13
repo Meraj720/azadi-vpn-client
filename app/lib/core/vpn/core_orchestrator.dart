@@ -2,6 +2,7 @@ import '../../config/settings/app_settings.dart';
 import '../constants/endpoint_constants.dart';
 import '../remote_config/global_node_loader.dart';
 import '../remote_config/remote_config_models.dart';
+import 'global_node_selector.dart';
 import 'singbox_config_builder.dart';
 import 'vpn_state.dart';
 
@@ -94,6 +95,8 @@ class EffectiveRemoteRouting {
     required AppSettings settings,
     required RemoteConfigPayload remoteConfig,
     required EffectiveRemoteRouting routing,
+    GlobalNodeProber? nodeProber,
+    bool? runFastProbe,
   }) async {
     final pref = settings.preferredRelayId.trim();
     if (pref.startsWith('emergency:') || (pref.isNotEmpty && pref != 'auto')) {
@@ -109,18 +112,21 @@ class EffectiveRemoteRouting {
 
     switch (settings.routeMode) {
       case AzadiRouteMode.smartConnect:
-        final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+        final selection = await GlobalNodeLoader.resolveGlobalCandidates(
           remoteConfig: remoteConfig,
+          nodeProber: nodeProber,
+          runFastProbe: runFastProbe,
         );
         final priority = <String>[
           turboKey,
-          if (globalNodes.isNotEmpty) VpnCoreEngine.globalReality.remoteKey,
+          if (selection.orderedNodes.isNotEmpty)
+            VpnCoreEngine.globalReality.remoteKey,
           if (routing.priorityKeys.contains('emergency_nodes'))
             'emergency_nodes',
         ];
         return (
           priorityKeys: List<String>.unmodifiable(priority),
-          globalNodes: globalNodes,
+          globalNodes: selection.orderedNodes,
         );
       case AzadiRouteMode.autoDirect:
         return (
@@ -128,19 +134,21 @@ class EffectiveRemoteRouting {
           globalNodes: const <EmergencyRescueNode>[],
         );
       case AzadiRouteMode.globalReality:
-        final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+        final selection = await GlobalNodeLoader.resolveGlobalCandidates(
           remoteConfig: remoteConfig,
+          nodeProber: nodeProber,
+          runFastProbe: runFastProbe,
         );
-        if (globalNodes.isEmpty) {
+        if (selection.orderedNodes.isEmpty) {
           throw const VpnOrchestrationAbortException(
             errorCode: VpnErrorCode.globalNodeUnavailable,
             reason:
-                'Global VLESS + Reality node is not configured yet in signed remote config or local override.',
+                'Global VLESS + Reality/CDN node is not configured yet in signed remote config or local override.',
           );
         }
         return (
           priorityKeys: const <String>['global_reality'],
-          globalNodes: globalNodes,
+          globalNodes: selection.orderedNodes,
         );
     }
   }
