@@ -24,6 +24,7 @@ object HealthProber {
     private val defaultProbeUrls = listOf(
         "https://cp.cloudflare.com/generate_204",
         "https://www.gstatic.com/generate_204",
+        "https://www.cloudflare.com/cdn-cgi/trace",
     )
 
     private val probeSocketLock = Any()
@@ -91,7 +92,7 @@ object HealthProber {
         return false
     }
 
-    private fun isTcpPortOpenNow(host: String, port: Int): Boolean {
+    internal fun isTcpPortOpenNow(host: String, port: Int): Boolean {
         return try {
             Socket().use { socket ->
                 socket.connect(InetSocketAddress(host, port), 350)

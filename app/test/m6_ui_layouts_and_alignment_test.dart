@@ -576,8 +576,8 @@ void main() {
       expect(find.text('Global'), findsOneWidget);
       expect(find.text('Auto-Balanced'), findsOneWidget);
       expect(find.text('Pro Countries'), findsOneWidget);
-      expect(find.text('-- ms'), findsWidgets);
-      expect(find.text('42 ms'), findsNothing);
+      expect(find.text('-- ms'), findsNWidgets(2));
+      expect(find.text('42 ms'), findsOneWidget);
       expect(find.text('44 ms'), findsNothing);
       expect(find.text('78 ms'), findsNothing);
       expect(find.text('Connection Mode'), findsNothing);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_routing_options.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
@@ -30,6 +33,21 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(vpnControllerProvider).isConnected) return;
+      unawaited(
+        ref.read(stage1RelaysProvider.notifier).runPingTests(
+              remoteConfig: ref.read(remoteConfigProvider).config,
+              force: false,
+            ),
+      );
+    });
+  }
+
+  @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
@@ -44,6 +62,7 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
     final remoteConfig = ref.watch(remoteConfigProvider).config;
     final relaysUi = ref.watch(stage1RelaysProvider);
     final relaysNotifier = ref.read(stage1RelaysProvider.notifier);
+    final vpn = ref.watch(vpnControllerProvider);
 
     final emergencyGroups = relaysNotifier
         .buildGroups(remoteConfig: remoteConfig)
@@ -109,9 +128,22 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
             AzadiServersTestPingButton(
               compact: true,
               isPinging: relaysUi.isPinging,
-              onPressed: () => relaysNotifier.runPingTests(
-                remoteConfig: remoteConfig,
-              ),
+              onPressed: () {
+                if (vpn.isConnected) {
+                  unawaited(
+                    ref
+                        .read(vpnControllerProvider.notifier)
+                        .refreshLiveLatencyNow(),
+                  );
+                } else {
+                  unawaited(
+                    relaysNotifier.runPingTests(
+                      remoteConfig: remoteConfig,
+                      force: true,
+                    ),
+                  );
+                }
+              },
             ),
           ],
         ),

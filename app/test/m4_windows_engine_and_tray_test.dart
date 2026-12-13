@@ -597,7 +597,7 @@ void main() {
       expect(initialState.latencyMs, 2400);
       final initialSeq = initialState.transitionSeq;
 
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await Future<void>.delayed(const Duration(milliseconds: 1600));
       final updatedState = container.read(vpnControllerProvider);
       expect(updatedState.latencyMs, 42);
       expect(updatedState.transitionSeq, initialSeq);

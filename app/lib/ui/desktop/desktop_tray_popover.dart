@@ -21,7 +21,6 @@ import '../icons/azadi_icons.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
-import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
@@ -152,11 +151,15 @@ class _DesktopTrayPopoverWindowState
         ? (isFa ? 'خودکار: Turbo به Global' : 'Auto: Turbo → Global')
         : activeRelay.subtitle;
 
-    final displayCountryCode = (vpn.isConnected &&
-            telemetry.exitCountryCode != null &&
-            CountryFlagIcon.isSupportedCountry(telemetry.exitCountryCode!))
-        ? telemetry.exitCountryCode!
-        : activeRelay.countryCode;
+    final displayCountryCode = resolveHomeCardEmblemCode(
+      preferredRelayId: settings.preferredRelayId,
+      routeMode: settings.routeMode,
+      vpnStatus: vpn.status,
+      defaultEmblemCode: activeRelay.countryCode,
+      activeTransport: vpn.activeTransport,
+      exitCountryCode: telemetry.exitCountryCode,
+      suppressAllCountryFlagsForWarp: false,
+    );
 
     final statusAccent = AzadiFormatters.statusAccent(vpn.status, palette);
     final statusTitle = switch (vpn.status) {
@@ -538,7 +541,11 @@ class _DesktopTrayPopoverWindowState
                             _TrayQuickRelayOption(
                               title: l10n.freePlanSmartTitle,
                               selected: settings.isSmartConnect,
-                              pingMs: bestSmartConnectPingMs(relaysUi.pingsMs),
+                              pingMs: (vpn.isConnected &&
+                                      settings.isSmartConnect)
+                                  ? (vpn.latencyMs ??
+                                      bestSmartConnectPingMs(relaysUi.pingsMs))
+                                  : bestSmartConnectPingMs(relaysUi.pingsMs),
                               isFa: isFa,
                               onTap: () {
                                 unawaited(
@@ -554,8 +561,12 @@ class _DesktopTrayPopoverWindowState
                             _TrayQuickRelayOption(
                               title: l10n.freePlanTurboTitle,
                               selected: settings.isTurboMode,
-                              pingMs: relaysUi.pingsMs['aether_masque'] ??
-                                  relaysUi.pingsMs['aether_wg'],
+                              pingMs: (vpn.isConnected && settings.isTurboMode)
+                                  ? (vpn.latencyMs ??
+                                      relaysUi.pingsMs['aether_masque'] ??
+                                      relaysUi.pingsMs['aether_wg'])
+                                  : (relaysUi.pingsMs['aether_masque'] ??
+                                      relaysUi.pingsMs['aether_wg']),
                               isFa: isFa,
                               onTap: () {
                                 unawaited(
@@ -571,7 +582,11 @@ class _DesktopTrayPopoverWindowState
                             _TrayQuickRelayOption(
                               title: l10n.freePlanGlobalTitle,
                               selected: settings.isGlobalAntiSanction,
-                              pingMs: relaysUi.pingsMs['global_reality'],
+                              pingMs: (vpn.isConnected &&
+                                      settings.isGlobalAntiSanction)
+                                  ? (vpn.latencyMs ??
+                                      relaysUi.pingsMs['global_reality'])
+                                  : relaysUi.pingsMs['global_reality'],
                               isFa: isFa,
                               onTap: () {
                                 unawaited(
@@ -588,7 +603,10 @@ class _DesktopTrayPopoverWindowState
                               _TrayQuickRelayOption(
                                 title: isFa ? r.titleFa : r.titleEn,
                                 selected: settings.preferredRelayId == r.id,
-                                pingMs: relaysUi.pingsMs[r.id],
+                                pingMs: (vpn.isConnected &&
+                                        settings.preferredRelayId == r.id)
+                                    ? (vpn.latencyMs ?? relaysUi.pingsMs[r.id])
+                                    : relaysUi.pingsMs[r.id],
                                 isFa: isFa,
                                 onTap: () {
                                   settingsNotifier.setPreferredRelayId(r.id);

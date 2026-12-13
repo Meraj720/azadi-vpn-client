@@ -292,7 +292,7 @@ class AndroidVpnEngineAdapter
         settings.splitTunnelingApps,
       );
       final preferredVariant = effectiveForceRescan
-          ? 'quic'
+          ? 'h2'
           : settings.lastSuccessfulMasqueVariant;
       final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
         settings: settings,
@@ -302,8 +302,9 @@ class AndroidVpnEngineAdapter
         engine: VpnCoreEngine.aetherMasque,
         settings: settings,
       );
-      final effectiveFragmentEnabled =
-          settings.tlsFragmentEnabled || warpProfile.fragment.enabled;
+      // Do NOT OR warpProfile.fragment.enabled here: clean HTTP/2 (`h2`) runs
+      // unfragmented first; Kotlin adds --fragment automatically on `h2_frag`.
+      final effectiveFragmentEnabled = settings.tlsFragmentEnabled;
       final effectiveFragSize = settings.tlsFragmentEnabled
           ? settings.tlsFragmentSize
           : warpProfile.fragment.length;

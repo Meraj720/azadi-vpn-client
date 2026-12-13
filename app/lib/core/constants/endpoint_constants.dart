@@ -37,6 +37,7 @@ abstract final class EndpointConstants {
   static const List<String> healthProbeUrls = <String>[
     'https://cp.cloudflare.com/generate_204',
     'https://www.gstatic.com/generate_204',
+    'https://www.cloudflare.com/cdn-cgi/trace',
   ];
 
   /// Per-transport handshake + 204 probe budgets (ms).

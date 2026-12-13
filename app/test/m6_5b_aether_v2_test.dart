@@ -247,7 +247,8 @@ void main() {
         1340,
       );
 
-      // TCP 443 --h2 fallback path: must NOT emit --noize (QUIC/HTTP3-only)
+      // TCP 443 --h2 primary path: must NOT emit --noize (QUIC/HTTP3-only) and
+      // must start unfragmented unless tlsFragmentEnabled is forced or variant is h2_frag.
       final h2Args = AetherLaunchBuilder.buildArgs(
         engine: VpnCoreEngine.aetherMasque,
         settings: defaultSettings,
@@ -258,7 +259,38 @@ void main() {
       );
       expect(h2Args, containsAllInOrder(<String>['--masque', '--h2']));
       expect(h2Args, isNot(contains('--noize')));
+      expect(h2Args, isNot(contains('--fragment')));
       expect(h2Args, isNot(contains('--opener')));
+      expect(h2Args, containsAllInOrder(<String>['--startup-secs', '30']));
+      expect(h2Args, containsAllInOrder(<String>['--validate-secs', '10']));
+
+      // h2_frag fallback path: MUST emit --fragment without --noize
+      final h2FragArgs = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: profile,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'h2_frag',
+      );
+      expect(h2FragArgs, containsAllInOrder(<String>['--masque', '--h2']));
+      expect(h2FragArgs, contains('--fragment'));
+      expect(h2FragArgs, isNot(contains('--noize')));
+
+      // Default auto variant order starts with unfragmented H2 -> fragmented H2 -> QUIC
+      expect(
+        AetherLaunchBuilder.resolveMasqueVariants(
+          engine: VpnCoreEngine.aetherMasque,
+          protocol: AetherProtocol.masqueAuto,
+          warpProfile: profile,
+          preferredVariant: defaultSettings.lastSuccessfulMasqueVariant,
+        ),
+        const <String>['h2', 'h2_frag', 'quic'],
+      );
+      expect(
+        WarpProfileConfig.defaultMasqueSniList.startsWith('android.chat.openai.com'),
+        isTrue,
+      );
 
       // Multi-SNI comma list normalization
       final parsedMultiSni = WarpProfileConfig.tryParse(<String, Object?>{

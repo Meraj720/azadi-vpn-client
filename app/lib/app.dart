@@ -204,22 +204,14 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     Future<void>.microtask(() {
       if (!mounted) return;
       unawaited(ref.read(telemetryServiceProvider).sendAppActiveOnce());
-      unawaited(
-        ref.read(stage1RelaysProvider.notifier).runPingTests(
-              remoteConfig: ref.read(remoteConfigProvider).config,
-            ),
-      );
+      _measureStartupSelectedPing(ref.read(remoteConfigProvider).config);
     });
 
     _pingModeSub = ref.listenManual<(String, AzadiRouteMode)>(
       settingsProvider.select((s) => (s.preferredRelayId, s.routeMode)),
       (prev, next) {
         if (!mounted || prev == next) return;
-        unawaited(
-          ref.read(stage1RelaysProvider.notifier).runPingTests(
-                remoteConfig: ref.read(remoteConfigProvider).config,
-              ),
-        );
+        _measureStartupSelectedPing(ref.read(remoteConfigProvider).config);
       },
     );
 
@@ -227,12 +219,21 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
       remoteConfigProvider.select((r) => r.config),
       (prev, next) {
         if (!mounted || prev == next) return;
-        unawaited(
-          ref.read(stage1RelaysProvider.notifier).runPingTests(
-                remoteConfig: next,
-              ),
-        );
+        _measureStartupSelectedPing(next);
       },
+    );
+  }
+
+  void _measureStartupSelectedPing(RemoteConfigPayload config) {
+    if (!mounted) return;
+    if (ref.read(vpnControllerProvider).isConnected) return;
+    final settings = ref.read(settingsProvider);
+    unawaited(
+      ref.read(stage1RelaysProvider.notifier).measureSelectedRelayPing(
+            remoteConfig: config,
+            routeMode: settings.routeMode,
+            preferredRelayId: settings.preferredRelayId,
+          ),
     );
   }
 

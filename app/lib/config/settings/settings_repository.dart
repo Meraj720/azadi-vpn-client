@@ -155,9 +155,9 @@ class SettingsRepository {
       ),
       lastSuccessfulMasqueVariant: switch (
           _prefs.getString(_keyLastMasqueVariant)) {
-        'h2' => 'h2',
+        'quic' => 'quic',
         'h2_frag' => 'h2_frag',
-        _ => 'quic',
+        _ => 'h2',
       },
       splitTunnelingEnabled: _prefs.getBool(_keySplitTunnelingEnabled) ?? false,
       splitTunnelingMode: VpnOptionValidators.normalizeSplitTunnelingMode(

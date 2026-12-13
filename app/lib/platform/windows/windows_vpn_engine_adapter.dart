@@ -84,7 +84,7 @@ class WindowsVpnEngineAdapter
   bool _connectedInTun = false;
   bool _killSwitchEngaged = false;
   int? _connectedMixedPort;
-  String _preferMasqueVariant = 'quic';
+  String _preferMasqueVariant = 'h2';
   bool _forceGatewayRescan = false;
 
   @override
@@ -96,7 +96,7 @@ class WindowsVpnEngineAdapter
   @override
   void prepareGatewayRescan() {
     _forceGatewayRescan = true;
-    _preferMasqueVariant = 'quic';
+    _preferMasqueVariant = 'h2';
     _quickReconnectManager.requestFullScan();
   }
 
@@ -170,7 +170,7 @@ class WindowsVpnEngineAdapter
       final forceRescan = _forceGatewayRescan;
       _forceGatewayRescan = false;
       _preferMasqueVariant = forceRescan
-          ? 'quic'
+          ? 'h2'
           : settings.lastSuccessfulMasqueVariant;
       final mode = settings.windowsConnectionMode;
 
@@ -239,11 +239,20 @@ class WindowsVpnEngineAdapter
         }
       }
 
+      final resolvedMasqueSni = usesAetherInChain
+          ? await AetherLaunchBuilder.pickPreferredWorkingSni(
+              warpProfile.masqueSni,
+            )
+          : warpProfile.masqueSni;
+      final effectiveWarpProfile = warpProfile.copyWith(
+        masqueSni: resolvedMasqueSni,
+      );
+
       // Only treat WARP as warm when an actual `aether-*-lastconn.toml` file
-      // exists on disk; otherwise Cold-Start WARP gets the 20s-25s discovery budget
+      // exists on disk; otherwise Cold-Start WARP gets the full discovery budget
       // and never exposes `quickReconnecting`.
       var hasWarmCacheOnDisk = false;
-      if (!effectiveForceRescan && warpProfile.quickReconnect) {
+      if (!effectiveForceRescan && effectiveWarpProfile.quickReconnect) {
         if (inboundMode == SingBoxInboundMode.tun) {
           try {
             hasWarmCacheOnDisk =
@@ -343,7 +352,7 @@ class WindowsVpnEngineAdapter
                 socksPort: socksPort,
                 mtu: mtu,
                 settings: settings,
-                warpProfile: warpProfile,
+                warpProfile: effectiveWarpProfile,
                 smartRouteEnabled: routing.smartRouteEnabled,
                 dnsServer: routing.dnsServer,
                 connectTimeoutMs: connectTimeoutMs,
@@ -363,7 +372,7 @@ class WindowsVpnEngineAdapter
               socksPort: socksPort,
               mixedPort: EndpointConstants.windowsMixedProxyPort,
               settings: settings,
-              warpProfile: warpProfile,
+              warpProfile: effectiveWarpProfile,
               connectTimeoutMs: connectTimeoutMs,
               probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
               isCancelled: () => _orchestrator.isCancelled || _isStopping,
@@ -524,8 +533,7 @@ class WindowsVpnEngineAdapter
         warpProfile: warpProfile,
         preferredVariant: _preferMasqueVariant,
       );
-      final useFragmentFromProfile =
-          settings.tlsFragmentEnabled || warpProfile.fragment.enabled;
+      final useFragmentFromProfile = settings.tlsFragmentEnabled;
       final effectiveFragSize = settings.tlsFragmentEnabled
           ? settings.tlsFragmentSize
           : warpProfile.fragment.length;
@@ -554,14 +562,12 @@ class WindowsVpnEngineAdapter
         );
 
         final baseVariantWaitMs = effProto == AetherProtocol.mim
-            ? 34000
+            ? 40000
             : (variant == 'h2_frag'
-                ? 26000
+                ? 40000
                 : (variant == 'h2'
-                    ? 22000
-                    : (effProto == AetherProtocol.wireguard
-                        ? 26000
-                        : (isWarmQuickAttempt ? 18000 : 22000))));
+                    ? 35000
+                    : (effProto == AetherProtocol.wireguard ? 32000 : 30000)));
         final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
             ? baseVariantWaitMs.clamp(4500, connectTimeoutMs)
             : (baseVariantWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000

@@ -190,9 +190,15 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
 class VpnController extends Notifier<VpnSessionState> {
   static const int maxAutoReconnectAttempts = 3;
   static const int consecutiveFailuresBeforeReconnect = 2;
+  @visibleForTesting
+  static const Duration initialWarmLatencyDelay = Duration(milliseconds: 1500);
+  @visibleForTesting
+  static const Duration warmLatencyRefreshInterval = Duration(seconds: 20);
 
   final List<Timer> _pendingTimers = <Timer>[];
   Timer? _healthWatchdogTimer;
+  Timer? _initialWarmLatencyTimer;
+  Timer? _warmLatencyTimer;
   DateTime Function() _clock = DateTime.now;
   bool _disposed = false;
   bool _cancelRequested = false;
@@ -200,6 +206,7 @@ class VpnController extends Notifier<VpnSessionState> {
   int _consecutiveHealthFailures = 0;
   int _consecutiveAutoReconnects = 0;
   bool _healthCheckInFlight = false;
+  bool _warmLatencyInFlight = false;
   bool _connectCallInFlight = false;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
@@ -232,15 +239,19 @@ class VpnController extends Notifier<VpnSessionState> {
     ref.listen<bool>(
       windowVisibilityProvider,
       (prev, visible) {
-        if (prev == visible ||
-            kIsWeb ||
-            defaultTargetPlatform != TargetPlatform.android) {
-          return;
-        }
+        if (prev == visible) return;
+        final isAndroid =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
         if (!visible) {
-          _pauseHealthWatchdogForAndroidBackground();
+          _pauseWarmLatencyMonitoring();
+          if (isAndroid) {
+            _pauseHealthWatchdogForAndroidBackground();
+          }
         } else {
-          _resumeHealthWatchdogForAndroidForeground();
+          if (isAndroid) {
+            _resumeHealthWatchdogForAndroidForeground();
+          }
+          _resumeWarmLatencyMonitoring();
         }
       },
     );
@@ -366,11 +377,15 @@ class VpnController extends Notifier<VpnSessionState> {
     if (!changed) return;
 
     await ref.read(settingsProvider.notifier).selectFreePlanMode(mode);
-    unawaited(
-      ref.read(stage1RelaysProvider.notifier).runPingTests(
-            remoteConfig: ref.read(remoteConfigProvider).config,
-          ),
-    );
+    if (!state.isConnected) {
+      unawaited(
+        ref.read(stage1RelaysProvider.notifier).measureSelectedRelayPing(
+              remoteConfig: ref.read(remoteConfigProvider).config,
+              routeMode: mode,
+              preferredRelayId: 'auto',
+            ),
+      );
+    }
 
     final modeLabel = switch (mode) {
       AzadiRouteMode.smartConnect => 'Smart Connect',
@@ -555,15 +570,11 @@ class VpnController extends Notifier<VpnSessionState> {
         _playEffect(AzadiSoundEffect.connected);
       }
       _startHealthWatchdog(attemptId: attemptId, adapter: adapter);
-
-      if (adapter is LiveLatencyMeasurableAdapter) {
-        unawaited(
-          _refreshWarmConnectedLatency(
-            attemptId: attemptId,
-            measurable: adapter as LiveLatencyMeasurableAdapter,
-          ),
-        );
-      }
+      _startWarmLatencyMonitoring(
+        attemptId: attemptId,
+        adapter: adapter,
+        immediateFirst: false,
+      );
 
       unawaited(ref.read(remoteConfigProvider.notifier).onVpnConnected());
       unawaited(
@@ -737,6 +748,13 @@ class VpnController extends Notifier<VpnSessionState> {
           _startHealthWatchdog(
             attemptId: _connectAttemptSeq,
             adapter: ref.read(vpnEngineAdapterProvider),
+          );
+        }
+        if (_warmLatencyTimer == null && _initialWarmLatencyTimer == null) {
+          _startWarmLatencyMonitoring(
+            attemptId: _connectAttemptSeq,
+            adapter: ref.read(vpnEngineAdapterProvider),
+            immediateFirst: true,
           );
         }
         if (!alreadyConnected && !update.isReconnecting && !isReplayHydration) {
@@ -938,23 +956,137 @@ class VpnController extends Notifier<VpnSessionState> {
         );
   }
 
-  Future<void> _refreshWarmConnectedLatency({
+  @visibleForTesting
+  bool get isWarmLatencyTimerActiveForTesting =>
+      _warmLatencyTimer != null && _warmLatencyTimer!.isActive;
+
+  @visibleForTesting
+  bool get isInitialWarmLatencyTimerPendingForTesting =>
+      _initialWarmLatencyTimer != null && _initialWarmLatencyTimer!.isActive;
+
+  void _startWarmLatencyMonitoring({
+    required int attemptId,
+    required VpnEngineAdapter adapter,
+    bool immediateFirst = false,
+  }) {
+    _pauseWarmLatencyMonitoring();
+    if (_disposed ||
+        _cancelRequested ||
+        !state.isConnected ||
+        adapter is! LiveLatencyMeasurableAdapter) {
+      return;
+    }
+    if (!ref.read(windowVisibilityProvider)) {
+      return;
+    }
+    final measurable = adapter as LiveLatencyMeasurableAdapter;
+    if (immediateFirst) {
+      unawaited(
+        _measureWarmLatencyOnce(
+          attemptId: attemptId,
+          measurable: measurable,
+        ),
+      );
+    } else {
+      _initialWarmLatencyTimer = Timer(initialWarmLatencyDelay, () {
+        _initialWarmLatencyTimer = null;
+        if (_disposed ||
+            _cancelRequested ||
+            attemptId != _connectAttemptSeq ||
+            !state.isConnected ||
+            !ref.read(windowVisibilityProvider)) {
+          return;
+        }
+        unawaited(
+          _measureWarmLatencyOnce(
+            attemptId: attemptId,
+            measurable: measurable,
+          ),
+        );
+      });
+    }
+    _warmLatencyTimer = Timer.periodic(warmLatencyRefreshInterval, (_) {
+      if (_disposed ||
+          _cancelRequested ||
+          attemptId != _connectAttemptSeq ||
+          !state.isConnected ||
+          !ref.read(windowVisibilityProvider)) {
+        _pauseWarmLatencyMonitoring();
+        return;
+      }
+      unawaited(
+        _measureWarmLatencyOnce(
+          attemptId: attemptId,
+          measurable: measurable,
+        ),
+      );
+    });
+  }
+
+  void _pauseWarmLatencyMonitoring() {
+    _initialWarmLatencyTimer?.cancel();
+    _initialWarmLatencyTimer = null;
+    _warmLatencyTimer?.cancel();
+    _warmLatencyTimer = null;
+  }
+
+  void _resumeWarmLatencyMonitoring() {
+    if (_disposed || _cancelRequested || !state.isConnected) return;
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (_warmLatencyTimer == null) {
+      _startWarmLatencyMonitoring(
+        attemptId: _connectAttemptSeq,
+        adapter: adapter,
+        immediateFirst: true,
+      );
+    } else if (adapter is LiveLatencyMeasurableAdapter) {
+      unawaited(
+        _measureWarmLatencyOnce(
+          attemptId: _connectAttemptSeq,
+          measurable: adapter as LiveLatencyMeasurableAdapter,
+        ),
+      );
+    }
+  }
+
+  /// Refreshes live end-to-end tunnel latency immediately on manual user
+  /// request while connected (instead of running bogus direct server pings).
+  Future<int?> refreshLiveLatencyNow() async {
+    if (_disposed || _cancelRequested || !state.isConnected) return null;
+    final adapter = ref.read(vpnEngineAdapterProvider);
+    if (adapter is! LiveLatencyMeasurableAdapter) return null;
+    await _measureWarmLatencyOnce(
+      attemptId: _connectAttemptSeq,
+      measurable: adapter as LiveLatencyMeasurableAdapter,
+    );
+    return state.latencyMs;
+  }
+
+  Future<void> _measureWarmLatencyOnce({
     required int attemptId,
     required LiveLatencyMeasurableAdapter measurable,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
-      return;
-    }
-    final warmMs = await measurable.measureLiveLatencyMs();
     if (_disposed ||
         _cancelRequested ||
+        _warmLatencyInFlight ||
         attemptId != _connectAttemptSeq ||
-        !state.isConnected ||
-        warmMs == null) {
+        !state.isConnected) {
       return;
     }
-    state = state.copyWith(latencyMs: warmMs);
+    _warmLatencyInFlight = true;
+    try {
+      final warmMs = await measurable.measureLiveLatencyMs();
+      if (_disposed ||
+          _cancelRequested ||
+          attemptId != _connectAttemptSeq ||
+          !state.isConnected ||
+          warmMs == null) {
+        return;
+      }
+      state = state.copyWith(latencyMs: warmMs);
+    } finally {
+      _warmLatencyInFlight = false;
+    }
   }
 
   /// Debug-only instant state jump for inspecting all 4 Squircle states & SFX.
@@ -1079,6 +1211,9 @@ class VpnController extends Notifier<VpnSessionState> {
           : null,
       transitionSeq: state.transitionSeq + 1,
     );
+    ref
+        .read(tunnelConnectedFlagProvider.notifier)
+        .setConnected(nextStatus == VpnConnectionStatus.connected);
   }
 
   void _playEffect(AzadiSoundEffect effect) {
@@ -1100,6 +1235,7 @@ class VpnController extends Notifier<VpnSessionState> {
   void _cancelTimers() {
     _healthWatchdogTimer?.cancel();
     _healthWatchdogTimer = null;
+    _pauseWarmLatencyMonitoring();
     for (final timer in _pendingTimers) {
       timer.cancel();
     }

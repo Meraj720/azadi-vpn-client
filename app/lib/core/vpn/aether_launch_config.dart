@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import '../../config/settings/app_settings.dart';
 import '../remote_config/remote_config_models.dart';
 import 'singbox_config_builder.dart';
@@ -54,6 +57,122 @@ abstract final class AetherLaunchBuilder {
     return validTokens.join(',');
   }
 
+  /// Parallel TLS pre-probe across comma-separated SNI candidates against a
+  /// WARP MASQUE edge (`162.159.198.2:443`), selecting the highest-priority SNI
+  /// whose ClientHello completes without reset/stall (matching ArmanVPN `sni.go`).
+  /// Falls back to the sanitized CSV if probing cannot isolate a single winner.
+  static Future<String> pickPreferredWorkingSni(
+    String rawSniCsv, {
+    String gatewayHost = '162.159.198.2',
+    int gatewayPort = 443,
+    Duration timeout = const Duration(milliseconds: 3500),
+    Duration preferEarlyWait = const Duration(milliseconds: 1200),
+  }) async {
+    final normalized = sanitizeMasqueSni(rawSniCsv);
+    final candidates = normalized.split(',').take(8).toList(growable: false);
+    if (candidates.length <= 1 || Platform.environment.containsKey('FLUTTER_TEST')) {
+      return normalized;
+    }
+
+    final winners = List<bool?>.filled(candidates.length, null);
+    final completer = Completer<String>();
+    var settledCount = 0;
+    Timer? preferTimer;
+
+    void finish(String value) {
+      preferTimer?.cancel();
+      if (!completer.isCompleted) {
+        completer.complete(value);
+      }
+    }
+
+    final totalTimer = Timer(timeout, () {
+      for (var i = 0; i < candidates.length; i++) {
+        if (winners[i] == true) {
+          finish(candidates[i]);
+          return;
+        }
+      }
+      finish(normalized);
+    });
+
+    Future<void> probeOne(int index, String sni) async {
+      Socket? raw;
+      SecureSocket? tls;
+      try {
+        raw = await Socket.connect(
+          gatewayHost,
+          gatewayPort,
+          timeout: const Duration(milliseconds: 2500),
+        );
+        tls = await SecureSocket.secure(
+          raw,
+          host: sni,
+          supportedProtocols: const <String>['h2'],
+          onBadCertificate: (_) => true,
+        ).timeout(const Duration(milliseconds: 2500));
+        winners[index] = true;
+      } on Object {
+        winners[index] = false;
+      } finally {
+        try {
+          await tls?.close();
+        } on Object {
+          // Ignore close errors cleanly.
+        }
+        try {
+          raw?.destroy();
+        } on Object {
+          // Ignore close errors cleanly.
+        }
+      }
+
+      if (completer.isCompleted) return;
+      settledCount++;
+
+      for (var i = 0; i < candidates.length; i++) {
+        if (winners[i] == null) break;
+        if (winners[i] == true) {
+          finish(candidates[i]);
+          return;
+        }
+      }
+
+      if (winners[index] == true && preferTimer == null) {
+        preferTimer = Timer(preferEarlyWait, () {
+          for (var i = 0; i < candidates.length; i++) {
+            if (winners[i] == true) {
+              finish(candidates[i]);
+              return;
+            }
+          }
+          finish(normalized);
+        });
+      }
+
+      if (settledCount >= candidates.length) {
+        for (var i = 0; i < candidates.length; i++) {
+          if (winners[i] == true) {
+            finish(candidates[i]);
+            return;
+          }
+        }
+        finish(normalized);
+      }
+    }
+
+    for (var i = 0; i < candidates.length; i++) {
+      unawaited(probeOne(i, candidates[i]));
+    }
+
+    try {
+      return await completer.future;
+    } finally {
+      totalTimer.cancel();
+      preferTimer?.cancel();
+    }
+  }
+
   /// Resolves effective WARP MTU (`1200..1500`), applying `warp_profile.mtu`
   /// when user MTU is at default (`1280`) or clamping user preference.
   static int resolveEffectiveMtu({
@@ -104,9 +223,9 @@ abstract final class AetherLaunchBuilder {
 
     if (safeProto == AetherProtocol.mim) {
       if (!warpProfile.enableH2Fallback) return const <String>['quic'];
-      return preferredVariant == 'h2'
-          ? const <String>['h2', 'quic']
-          : const <String>['quic', 'h2'];
+      return preferredVariant == 'quic'
+          ? const <String>['quic', 'h2']
+          : const <String>['h2', 'quic'];
     }
 
     if (safeProto == AetherProtocol.masqueH3) {
@@ -119,16 +238,16 @@ abstract final class AetherLaunchBuilder {
           : const <String>['quic'];
     }
 
-    // masqueAuto
+    // masqueAuto: prefer unfragmented TCP HTTP/2 first (Iran ISP reliability),
+    // then fragmented HTTP/2, then HTTP/3 QUIC unless QUIC previously won.
     if (!warpProfile.enableH2Fallback) {
       return const <String>['quic'];
     }
     return switch (preferredVariant) {
-      'h2' => const <String>['h2', 'h2_frag', 'quic'],
+      'quic' => const <String>['quic', 'h2', 'h2_frag'],
       'h2_frag' when hasMasqueIdentity =>
         const <String>['h2_frag', 'h2', 'quic'],
-      'h2_frag' => const <String>['h2', 'h2_frag', 'quic'],
-      _ => const <String>['quic', 'h2', 'h2_frag'],
+      _ => const <String>['h2', 'h2_frag', 'quic'],
     };
   }
 
@@ -139,7 +258,7 @@ abstract final class AetherLaunchBuilder {
     required WarpProfileConfig warpProfile,
     required int socksPort,
     required String configFilePath,
-    String masqueVariant = 'quic',
+    String masqueVariant = 'h2',
     String? cleanWarpEndpoint,
     bool forceFullScan = false,
     bool isAndroid = false,
@@ -159,10 +278,12 @@ abstract final class AetherLaunchBuilder {
         warpProfile.enableH2Fallback &&
         (masqueVariant != 'quic' || effProto == AetherProtocol.masqueH2);
 
+    // Keep clean HTTP/2 unfragmented on first pass; fragment only on explicit
+    // user toggle, `h2_frag` fallback, or WARP API calls under QUIC.
     final useFragment = !isWireguard &&
-        (warpProfile.fragment.enabled ||
-            settings.tlsFragmentEnabled ||
-            masqueVariant == 'h2_frag');
+        (settings.tlsFragmentEnabled ||
+            masqueVariant == 'h2_frag' ||
+            (!useH2 && warpProfile.fragment.enabled));
     final fragSize = settings.tlsFragmentEnabled
         ? VpnOptionValidators.sanitizeFragmentSpec(
             settings.tlsFragmentSize,
@@ -228,8 +349,8 @@ abstract final class AetherLaunchBuilder {
         !forceFullScan &&
         masqueVariant != 'h2_frag';
 
-    final startupSecs = useH2 ? (isAndroid ? '17' : '14') : '9';
-    final validateSecs = useH2 ? (isAndroid ? '8' : '6') : '7';
+    const startupSecs = '30';
+    const validateSecs = '10';
 
     final args = <String>[
       ...protoArgs,

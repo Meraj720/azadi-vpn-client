@@ -187,14 +187,12 @@ class WindowsUserProxyRunner {
         }
 
         final baseWaitMs = effProto == AetherProtocol.mim
-            ? 34000
+            ? 40000
             : (variant == 'h2_frag'
-                ? 26000
+                ? 40000
                 : (variant == 'h2'
-                    ? 22000
-                    : (effProto == AetherProtocol.wireguard
-                        ? 26000
-                        : (isWarmQuickAttempt ? 18000 : 22000))));
+                    ? 35000
+                    : (effProto == AetherProtocol.wireguard ? 32000 : 30000)));
         final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
             ? baseWaitMs.clamp(4500, connectTimeoutMs)
             : (baseWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000
@@ -210,7 +208,16 @@ class WindowsUserProxyRunner {
         );
         _upstreamProcess = proc;
         final stderrTail = <String>[];
-        _captureStderrTailZeroDisk(proc, stderrTail);
+        final socksListeningCompleter = Completer<void>();
+        _captureStderrTailZeroDisk(
+          proc,
+          stderrTail,
+          onSocksListening: () {
+            if (!socksListeningCompleter.isCompleted) {
+              socksListeningCompleter.complete();
+            }
+          },
+        );
 
         var upstreamExited = false;
         int? upstreamExitCode;
@@ -218,6 +225,9 @@ class WindowsUserProxyRunner {
           proc.exitCode.then((code) {
             upstreamExited = true;
             upstreamExitCode = code;
+            if (!socksListeningCompleter.isCompleted) {
+              socksListeningCompleter.complete();
+            }
             if (epoch == _sessionEpoch &&
                 !_stopping &&
                 _singboxProcess != null) {
@@ -226,13 +236,34 @@ class WindowsUserProxyRunner {
           }),
         );
 
-        verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
-          socksPort: activeSocksPort,
-          timeoutMs: variantWaitMs,
-          perAttemptTimeoutMs: probeTimeoutMs.clamp(7000, 9000),
-          isProcessAlive: () => !upstreamExited,
-          isCancelled: isCancelled,
-        );
+        // Wait up to variantWaitMs for Aether's own internal scan + validation
+        // (`[+] socks5 server listening`) before giving HealthProber its own
+        // fresh verification budget (so scan duration never starves the 204 probe).
+        final scanDeadline =
+            DateTime.now().add(Duration(milliseconds: variantWaitMs));
+        while (!socksListeningCompleter.isCompleted &&
+            !upstreamExited &&
+            !isCancelled() &&
+            DateTime.now().isBefore(scanDeadline)) {
+          await Future.any<void>(<Future<void>>[
+            socksListeningCompleter.future,
+            Future<void>.delayed(const Duration(milliseconds: 250)),
+          ]);
+        }
+
+        if (!upstreamExited && !isCancelled()) {
+          final probeVerifyBudgetMs =
+              isWarmQuickAttempt && connectTimeoutMs <= 20000
+                  ? connectTimeoutMs.clamp(4500, 10000)
+                  : 10000;
+          verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
+            socksPort: activeSocksPort,
+            timeoutMs: probeVerifyBudgetMs,
+            perAttemptTimeoutMs: probeTimeoutMs.clamp(7000, 9000),
+            isProcessAlive: () => !upstreamExited,
+            isCancelled: isCancelled,
+          );
+        }
         if (verifiedLatencyMs != null && !isCancelled()) {
           succeededVariant = variant;
           if (autoMasque) {
@@ -526,7 +557,11 @@ class WindowsUserProxyRunner {
     return out.join(' ');
   }
 
-  void _captureStderrTailZeroDisk(Process proc, List<String> tailBuffer) {
+  void _captureStderrTailZeroDisk(
+    Process proc,
+    List<String> tailBuffer, {
+    void Function()? onSocksListening,
+  }) {
     // Discard stdout and keep only an ephemeral 8-line in-memory tail of
     // stderr so failures expose exact exit diagnostics without logging to disk.
     proc.stdout.drain<void>().catchError((Object _) {});
@@ -537,6 +572,10 @@ class WindowsUserProxyRunner {
       (line) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) return;
+        if (onSocksListening != null &&
+            trimmed.contains('socks5 server listening')) {
+          onSocksListening();
+        }
         tailBuffer.add(trimmed.length > 220 ? trimmed.substring(trimmed.length - 220) : trimmed);
         if (tailBuffer.length > 8) {
           tailBuffer.removeAt(0);

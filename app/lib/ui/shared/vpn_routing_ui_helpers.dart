@@ -426,10 +426,19 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
     final isTurbo = !isEmergency && settings.isTurboMode;
     final isGlobal = !isEmergency && settings.isGlobalAntiSanction;
 
-    final turboPing =
+    final rawTurboPing =
         relaysUi.pingsMs['aether_masque'] ?? relaysUi.pingsMs['aether_wg'];
-    final globalPing = relaysUi.pingsMs['global_reality'];
-    final smartPing = bestSmartConnectPingMs(relaysUi.pingsMs);
+    final rawGlobalPing = relaysUi.pingsMs['global_reality'];
+    final rawSmartPing = bestSmartConnectPingMs(relaysUi.pingsMs);
+
+    final livePing = vpn.isConnected ? vpn.latencyMs : null;
+    final smartPing =
+        (vpn.isConnected && isSmart) ? (livePing ?? rawSmartPing) : rawSmartPing;
+    final turboPing =
+        (vpn.isConnected && isTurbo) ? (livePing ?? rawTurboPing) : rawTurboPing;
+    final globalPing = (vpn.isConnected && isGlobal)
+        ? (livePing ?? rawGlobalPing)
+        : rawGlobalPing;
 
     final normalizedQuery = searchQuery.trim().toLowerCase();
     bool matchesMode(String title, String badge, String subtitle) {

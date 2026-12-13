@@ -27,7 +27,6 @@ import '../shared/azadi_dialogs.dart';
 import '../shared/azadi_formatters.dart';
 import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
-import '../shared/country_flag_icon.dart';
 import '../shared/vpn_connect_action.dart';
 import '../theme/azadi_colors.dart';
 import '../theme/azadi_typography.dart';
@@ -701,13 +700,14 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                           AzadiRelaySelectorCard(
                             title: homeRelayTitle,
                             subtitle: homeRelaySubtitle,
-                            countryCode: (vpn.isConnected &&
-                                    telemetry.exitCountryCode != null &&
-                                    CountryFlagIcon.isSupportedCountry(
-                                      telemetry.exitCountryCode!,
-                                    ))
-                                ? telemetry.exitCountryCode!
-                                : activeRelay.countryCode,
+                            countryCode: resolveHomeCardEmblemCode(
+                              preferredRelayId: settings.preferredRelayId,
+                              routeMode: settings.routeMode,
+                              vpnStatus: vpn.status,
+                              defaultEmblemCode: activeRelay.countryCode,
+                              activeTransport: vpn.activeTransport,
+                              exitCountryCode: telemetry.exitCountryCode,
+                            ),
                             pingMs: activeRelay.pingMs,
                             isFa: isFa,
                             borderColor: palette.borderStrong,

@@ -165,7 +165,7 @@ class AzadiRelayEmblem extends StatelessWidget {
       );
     }
 
-    if (countryCode == 'turbo') {
+    if (countryCode == 'turbo' || countryCode == 'warp') {
       return Container(
         width: size,
         height: size,
@@ -180,8 +180,8 @@ class AzadiRelayEmblem extends StatelessWidget {
           ),
         ),
         child: Center(
-          child: AzadiTurboGaugeIcon(
-            size: size * 0.52,
+          child: AzadiWarpEmblemIcon(
+            size: size * 0.56,
             color: active ? palette.accent : palette.iconDefault,
           ),
         ),
@@ -1161,4 +1161,57 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
     countryCode: emblemCode,
     pingMs: activeRelay.pingMs,
   );
+}
+
+/// Returns `true` when the current Free mode or active session transport uses
+/// Cloudflare WARP (`Aether MASQUE` / `Aether WireGuard`).
+bool isWarpRouteOrTransportActive({
+  required String preferredRelayId,
+  required AzadiRouteMode routeMode,
+  required VpnConnectionStatus vpnStatus,
+  String? activeTransport,
+}) {
+  if (preferredRelayId.startsWith('emergency:')) return false;
+  if (routeMode == AzadiRouteMode.autoDirect) return true;
+  final isActive = vpnStatus == VpnConnectionStatus.connected ||
+      vpnStatus == VpnConnectionStatus.connecting;
+  if (!isActive) return false;
+  final normalized = activeTransport?.trim().toLowerCase() ?? '';
+  return normalized.contains('aether') ||
+      normalized.contains('warp') ||
+      normalized.contains('masque');
+}
+
+/// Resolves the Home / Tray relay emblem so WARP sessions never display an `IR`
+/// GeoIP flag (for example Cloudflare `104.28.x.x` edges) and always render
+/// [AzadiWarpEmblemIcon] on the Home server card.
+String resolveHomeCardEmblemCode({
+  required String preferredRelayId,
+  required AzadiRouteMode routeMode,
+  required VpnConnectionStatus vpnStatus,
+  required String defaultEmblemCode,
+  String? activeTransport,
+  String? exitCountryCode,
+  bool suppressAllCountryFlagsForWarp = true,
+}) {
+  final isWarp = isWarpRouteOrTransportActive(
+    preferredRelayId: preferredRelayId,
+    routeMode: routeMode,
+    vpnStatus: vpnStatus,
+    activeTransport: activeTransport,
+  );
+  if (isWarp) {
+    final normalizedCountry = exitCountryCode?.trim().toUpperCase() ?? '';
+    if (suppressAllCountryFlagsForWarp ||
+        normalizedCountry.isEmpty ||
+        normalizedCountry == 'IR') {
+      return 'warp';
+    }
+  }
+  if (vpnStatus == VpnConnectionStatus.connected &&
+      exitCountryCode != null &&
+      CountryFlagIcon.isSupportedCountry(exitCountryCode)) {
+    return exitCountryCode;
+  }
+  return defaultEmblemCode;
 }

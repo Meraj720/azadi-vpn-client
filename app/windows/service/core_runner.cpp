@@ -1279,9 +1279,9 @@ bool CoreRunner::StartUpstreamCoreLocked(
             {"off", "light", "firewall", "balanced", "gfw", "aggressive"},
             "firewall")
       : "off";
-  const std::string masque_sni =
-      SanitizeMasqueSni(req.GetString("masqueSni"),
-                        "www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com");
+  const std::string masque_sni = SanitizeMasqueSni(
+      req.GetString("masqueSni"),
+      "android.chat.openai.com,openai.com,chatgpt.com,grok.com,nodejs.org,hubspot.com");
   const bool enable_quic_v2_opener = req.GetBool("enableQuicV2Opener", true);
   const bool enable_h2_fallback = req.GetBool("enableH2Fallback", true);
   const bool tls_fragment = req.GetBool("tlsFragmentEnabled", false);
@@ -1342,10 +1342,8 @@ bool CoreRunner::StartUpstreamCoreLocked(
     variants = prefer_masque_h2_
                    ? std::vector<MasqueVariant>{MasqueVariant::kH2, MasqueVariant::kQuic}
                    : std::vector<MasqueVariant>{MasqueVariant::kQuic, MasqueVariant::kH2};
-  } else if (prefer_masque_h2_) {
-    variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
   } else {
-    variants = {MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag};
+    variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
   }
 
   const std::wstring ip_flag =
@@ -1418,13 +1416,10 @@ bool CoreRunner::StartUpstreamCoreLocked(
                       : L" --peer \"" + clean_ep_wide + L"\"");
     const std::wstring reconnect_flag =
         (no_quick_reconnect || variant == MasqueVariant::kH2Frag)
-            ? L" --no-quick-reconnect --validate-secs 6"
-            : (use_h2 ? L" --quick-reconnect --validate-secs 6"
-                      : L" --quick-reconnect --validate-secs 7");
+            ? L" --no-quick-reconnect --validate-secs 10"
+            : L" --quick-reconnect --validate-secs 10";
     const std::wstring startup_flag =
-        (step_proto == "wireguard")
-            ? L""
-            : (use_h2 ? L" --startup-secs 14" : L" --startup-secs 9");
+        (step_proto == "wireguard") ? L"" : L" --startup-secs 30";
 
     const std::wstring bind_flag =
         L" --bind 127.0.0.1:" + std::to_wstring(attempt_socks_port);
@@ -1447,12 +1442,12 @@ bool CoreRunner::StartUpstreamCoreLocked(
 
     const int wait_budget =
         (step_proto == "mim")
-            ? 34000
+            ? 40000
             : (variant == MasqueVariant::kH2Frag
-                   ? 26000
+                   ? 40000
                    : (use_h2
-                          ? 22000
-                          : (step_proto == "wireguard" ? 26000 : 18000)));
+                          ? 35000
+                          : (step_proto == "wireguard" ? 32000 : 30000)));
 
     upstream_job_ = CreateKillOnCloseJob();
     if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},

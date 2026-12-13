@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../config/settings/settings_provider.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/remote_config/remote_config_service.dart';
 import '../../core/vpn/stage1_relays.dart';
+import '../../core/vpn/vpn_controller.dart';
 import '../icons/azadi_icon.dart';
 import '../icons/azadi_icons.dart';
 import '../shared/azadi_ui_primitives.dart';
@@ -29,6 +32,21 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(vpnControllerProvider).isConnected) return;
+      unawaited(
+        ref.read(stage1RelaysProvider.notifier).runPingTests(
+              remoteConfig: ref.read(remoteConfigProvider).config,
+              force: false,
+            ),
+      );
+    });
+  }
+
+  @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
@@ -41,6 +59,7 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
     final remoteConfig = ref.watch(remoteConfigProvider).config;
     final relaysUi = ref.watch(stage1RelaysProvider);
     final relaysNotifier = ref.read(stage1RelaysProvider.notifier);
+    final vpn = ref.watch(vpnControllerProvider);
 
     final emergencyGroups = relaysNotifier
         .buildGroups(remoteConfig: remoteConfig)
@@ -97,9 +116,22 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
                   const SizedBox(width: 12),
                   AzadiServersTestPingButton(
                     isPinging: relaysUi.isPinging,
-                    onPressed: () => relaysNotifier.runPingTests(
-                      remoteConfig: remoteConfig,
-                    ),
+                    onPressed: () {
+                      if (vpn.isConnected) {
+                        unawaited(
+                          ref
+                              .read(vpnControllerProvider.notifier)
+                              .refreshLiveLatencyNow(),
+                        );
+                      } else {
+                        unawaited(
+                          relaysNotifier.runPingTests(
+                            remoteConfig: remoteConfig,
+                            force: true,
+                          ),
+                        );
+                      }
+                    },
                   ),
                   if (remoteConfig.featureFlags.customConfigsEnabled) ...[
                     const SizedBox(width: 8),
@@ -201,6 +233,7 @@ class _EmergencyGroupCard extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final settingsNotifier = ref.read(settingsProvider.notifier);
     final relaysUi = ref.watch(stage1RelaysProvider);
+    final vpn = ref.watch(vpnControllerProvider);
 
     return AzadiSurfaceCard(
       padding: EdgeInsets.zero,
@@ -252,9 +285,15 @@ class _EmergencyGroupCard extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    if (relaysUi.pingsMs[relay.id] != null)
+                    if ((vpn.isConnected && settings.preferredRelayId == relay.id
+                            ? (vpn.latencyMs ?? relaysUi.pingsMs[relay.id])
+                            : relaysUi.pingsMs[relay.id]) !=
+                        null)
                       AzadiLatencyCapsule(
-                        pingMs: relaysUi.pingsMs[relay.id]!,
+                        pingMs: vpn.isConnected &&
+                                settings.preferredRelayId == relay.id
+                            ? (vpn.latencyMs ?? relaysUi.pingsMs[relay.id]!)
+                            : relaysUi.pingsMs[relay.id]!,
                         isFa: isFa,
                       ),
                   ],

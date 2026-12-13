@@ -693,7 +693,7 @@ class TlsFragmentSpec {
 @immutable
 class WarpProfileConfig {
   static const String defaultMasqueSniList =
-      'www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com';
+      'android.chat.openai.com,openai.com,chatgpt.com,grok.com,nodejs.org,hubspot.com';
 
   static final RegExp _sniHostPattern = RegExp(
     r'^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?)*$',
@@ -779,6 +779,22 @@ class WarpProfileConfig {
       gool: false,
     );
   }
+
+  WarpProfileConfig copyWith({
+    String? masqueSni,
+  }) =>
+      WarpProfileConfig(
+        engine: engine,
+        minVersion: minVersion,
+        masqueSni: masqueSni ?? this.masqueSni,
+        enableQuicV2Opener: enableQuicV2Opener,
+        enableH2Fallback: enableH2Fallback,
+        enableNoize: enableNoize,
+        fragment: fragment,
+        mtu: mtu,
+        quickReconnect: quickReconnect,
+        gool: gool,
+      );
 
   Map<String, Object?> toJson() => <String, Object?>{
         'engine': engine,

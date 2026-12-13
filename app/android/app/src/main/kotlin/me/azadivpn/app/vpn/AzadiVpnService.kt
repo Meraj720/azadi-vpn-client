@@ -851,13 +851,13 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             val gateTimeoutMs = if (isDirectSingBox) {
                 connectTimeoutMs.coerceIn(6000, 20000)
             } else {
-                9000
+                12000
             }
             val verifiedLatency = HealthProber.waitForSocks5Ready(
                 host = "127.0.0.1",
                 port = loopbackProxyPort,
                 timeoutMs = gateTimeoutMs,
-                perAttemptTimeoutMs = probeTimeoutMs.coerceIn(4000, 6500),
+                perAttemptTimeoutMs = probeTimeoutMs.coerceIn(6000, 9000),
                 isProcessAlive = {
                     !isStopping.get() &&
                         !VpnSessionCoordinator.isCancelled() &&

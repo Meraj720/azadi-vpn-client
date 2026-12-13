@@ -1,0 +1,566 @@
+import 'dart:async';
+
+import 'package:azadi_vpn/config/settings/app_settings.dart';
+import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/config/settings/settings_repository.dart';
+import 'package:azadi_vpn/core/audio/audio_service.dart';
+import 'package:azadi_vpn/core/audio/sound_effect.dart';
+import 'package:azadi_vpn/core/l10n/app_localizations.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
+import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
+import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
+import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/core/vpn/vpn_state.dart';
+import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/platform/window/window_bridge.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
+import 'package:azadi_vpn/ui/desktop/desktop_servers_screen.dart';
+import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
+import 'package:azadi_vpn/ui/mobile/mobile_servers_screen.dart';
+import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
+import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
+import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _SilentAudioBridge extends PlatformAudioBridge {
+  @override
+  Future<bool> play(AzadiSoundEffect effect) async => false;
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeLiveTelemetryNotifier extends LiveTrafficMonitorNotifier {
+  _FakeLiveTelemetryNotifier(this._fixed);
+  final LiveTelemetryState _fixed;
+
+  @override
+  LiveTelemetryState build() => _fixed;
+}
+
+class _LiveWarmLatencyAdapter
+    implements VpnEngineAdapter, LiveLatencyMeasurableAdapter {
+  _LiveWarmLatencyAdapter({
+    this.initialColdLatencyMs = 1561,
+    this.warmSequence = const <int>[260, 215],
+    this.transportLabel = 'Aether MASQUE (TUN)',
+  });
+
+  final int initialColdLatencyMs;
+  final List<int> warmSequence;
+  final String transportLabel;
+  int warmCallCount = 0;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => const Stream.empty();
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    onProgress?.call(transportLabel);
+    return VpnConnectResult(
+      transportLabel: transportLabel,
+      latencyMs: initialColdLatencyMs,
+      warpStage: WarpConnectionStage.connected,
+    );
+  }
+
+  @override
+  Future<int?> measureLiveLatencyMs() async {
+    final idx = warmCallCount < warmSequence.length
+        ? warmCallCount
+        : warmSequence.length - 1;
+    warmCallCount++;
+    return warmSequence[idx];
+  }
+}
+
+class _ControllableWindowBridge extends PlatformWindowBridge {
+  final StreamController<bool> _visibilityController =
+      StreamController<bool>.broadcast();
+  bool _visible = true;
+
+  @override
+  bool get isWindowVisible => _visible;
+
+  void emitVisibility(bool visible) {
+    _visible = visible;
+    _visibilityController.add(visible);
+  }
+
+  @override
+  Stream<bool> get windowVisibilityChanges => _visibilityController.stream;
+
+  @override
+  Future<void> dispose() async {
+    await _visibilityController.close();
+    super.dispose();
+  }
+}
+
+RemoteConfigPayload _buildRichStage1Config() {
+  return RemoteConfigPayload.tryParse(<String, Object?>{
+    'schema_version': 1,
+    'feature_flags': <String, Object?>{
+      'emergency_rescue_enabled': true,
+    },
+    'vpn_routing': <String, Object?>{
+      'clean_warp_endpoints': <String>['162.159.193.1:443'],
+      'global_nodes': <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'de-1',
+          'country': 'DE',
+          'server': '203.0.113.50',
+          'server_port': 8443,
+          'uuid': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          'flow': 'xtls-rprx-vision',
+          'sni': 'www.microsoft.com',
+          'public_key': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        },
+      ],
+      'emergency_nodes': <Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'rescue-nl',
+          'type': 'vless',
+          'server': '198.51.100.10',
+          'server_port': 443,
+          'uuid': '11111111-2222-4333-8444-555555555555',
+        },
+      ],
+    },
+  })!;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Stage 1 Ping Lifecycle & Warm Refresh Architecture', () {
+    test(
+      'App open (Disconnected) measures ONLY currently selected target once, not full list',
+      () async {
+        final probedTargets = <String>[];
+        final container = ProviderContainer(
+          overrides: [
+            stage1TcpPingProbeProvider.overrideWithValue((host, port, _) async {
+              probedTargets.add('$host:$port');
+              if (host == '203.0.113.50') return 180;
+              if (host == '198.51.100.10') return 310;
+              return 95;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final cfg = _buildRichStage1Config();
+        final notifier = container.read(stage1RelaysProvider.notifier);
+
+        // Selected mode: WARP -> probes only Cloudflare endpoint, not Global/Emergency.
+        await notifier.measureSelectedRelayPing(
+          remoteConfig: cfg,
+          routeMode: AzadiRouteMode.autoDirect,
+          preferredRelayId: 'auto',
+        );
+        expect(probedTargets, <String>['162.159.193.1:443']);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['aether_masque'],
+          95,
+        );
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['global_reality'],
+          isNull,
+        );
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['emergency:rescue-nl'],
+          isNull,
+        );
+
+        // Selected mode: Global -> probes only Global node, not Emergency.
+        probedTargets.clear();
+        await notifier.measureSelectedRelayPing(
+          remoteConfig: cfg,
+          routeMode: AzadiRouteMode.globalReality,
+          preferredRelayId: 'auto',
+        );
+        expect(probedTargets, <String>['203.0.113.50:8443']);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['global_reality'],
+          180,
+        );
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['emergency:rescue-nl'],
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'Servers open enforces 30s debounce cache and blocks direct probes while Connected',
+      () async {
+        var now = DateTime.utc(2026, 12, 13, 12, 0, 0);
+        final probedTargets = <String>[];
+        var nextPing = 120;
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            vpnEngineAdapterProvider.overrideWithValue(_LiveWarmLatencyAdapter()),
+            stage1TcpPingProbeProvider.overrideWithValue((host, port, _) async {
+              probedTargets.add('$host:$port');
+              return nextPing;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final cfg = _buildRichStage1Config();
+        final notifier = container.read(stage1RelaysProvider.notifier)
+          ..setClockForTesting(() => now);
+
+        // First Servers open -> measures WARP, Global & Emergency.
+        await notifier.runPingTests(remoteConfig: cfg, force: false);
+        expect(probedTargets.length, 3);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['aether_masque'],
+          120,
+        );
+
+        // Second Servers open after 15s -> served from 30s cache (0 probes).
+        probedTargets.clear();
+        nextPing = 88;
+        now = now.add(const Duration(seconds: 15));
+        await notifier.runPingTests(remoteConfig: cfg, force: false);
+        expect(probedTargets, isEmpty);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['aether_masque'],
+          120,
+        );
+
+        // Third Servers open after 31s -> cache expired, refreshes cleanly.
+        now = now.add(const Duration(seconds: 16));
+        await notifier.runPingTests(remoteConfig: cfg, force: false);
+        expect(probedTargets.length, 3);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['aether_masque'],
+          88,
+        );
+
+        // Connect tunnel -> direct probes MUST be blocked while Connected
+        // so active server is never probed to fake `1 ms / 2 ms`.
+        probedTargets.clear();
+        nextPing = 1;
+        await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+        expect(container.read(vpnControllerProvider).isConnected, isTrue);
+
+        await notifier.runPingTests(remoteConfig: cfg, force: true);
+        await notifier.measureSelectedRelayPing(
+          remoteConfig: cfg,
+          routeMode: AzadiRouteMode.autoDirect,
+          preferredRelayId: 'auto',
+          force: true,
+        );
+        expect(probedTargets, isEmpty);
+        expect(
+          container.read(stage1RelaysProvider).pingsMs['aether_masque'],
+          88,
+        );
+      },
+    );
+
+    test(
+      'Connected tunnel replaces cold 1561ms at 1.5s warm probe, refreshes periodically while visible, and pauses in background/tray',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+        final adapter = _LiveWarmLatencyAdapter(
+          initialColdLatencyMs: 1561,
+          warmSequence: const <int>[275, 230, 195],
+        );
+        final windowBridge = _ControllableWindowBridge();
+        addTearDown(windowBridge.dispose);
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repo),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            windowBridgeProvider.overrideWithValue(windowBridge),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ctrl = container.read(vpnControllerProvider.notifier);
+        await ctrl.handlePrimaryTap();
+
+        // Initially connected with startup gate reading (`1561`), periodic timer armed.
+        expect(container.read(vpnControllerProvider).isConnected, isTrue);
+        expect(container.read(vpnControllerProvider).latencyMs, 1561);
+        expect(ctrl.isInitialWarmLatencyTimerPendingForTesting, isTrue);
+        expect(ctrl.isWarmLatencyTimerActiveForTesting, isTrue);
+
+        // At 1.5s, warm tunnel probe replaces cold 1561ms -> 275ms.
+        await Future<void>.delayed(const Duration(milliseconds: 1650));
+        expect(container.read(vpnControllerProvider).latencyMs, 275);
+        expect(adapter.warmCallCount, 1);
+
+        // Hiding window (Tray / Android background) immediately stops periodic timer.
+        windowBridge.emitVisibility(false);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(container.read(windowVisibilityProvider), isFalse);
+        expect(ctrl.isWarmLatencyTimerActiveForTesting, isFalse);
+
+        // Returning visible immediately resumes timer and probes fresh RTT (230ms).
+        windowBridge.emitVisibility(true);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(container.read(windowVisibilityProvider), isTrue);
+        expect(ctrl.isWarmLatencyTimerActiveForTesting, isTrue);
+        expect(container.read(vpnControllerProvider).latencyMs, 230);
+        expect(adapter.warmCallCount, 2);
+
+        // Manual refresh while connected updates live tunnel RTT (195ms).
+        final refreshed = await ctrl.refreshLiveLatencyNow();
+        expect(refreshed, 195);
+        expect(container.read(vpnControllerProvider).latencyMs, 195);
+      },
+    );
+  });
+
+  group('Connected Home <-> Servers Sync & WARP Emblem Preservation', () {
+    testWidgets(
+      'MobileHomeScreen preserves AzadiWarpEmblemIcon (never IR flag) when WARP GeoIP resolves to IR',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final adapter = _LiveWarmLatencyAdapter(
+          initialColdLatencyMs: 280,
+          transportLabel: 'Aether MASQUE (TUN)',
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+            liveTrafficMonitorProvider.overrideWith(
+              () => _FakeLiveTelemetryNotifier(
+                const LiveTelemetryState(
+                  exitIp: '104.28.10.20',
+                  exitCountryCode: 'IR',
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(settingsProvider.notifier)
+            .selectFreePlanMode(AzadiRouteMode.autoDirect);
+        await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: Scaffold(
+                body: MobileHomeScreen(onOpenServers: () {}),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.descendant(
+            of: find.byType(AzadiRelaySelectorCard),
+            matching: find.byType(AzadiWarpEmblemIcon),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AzadiRelaySelectorCard),
+            matching: find.byType(CountryFlagIcon),
+          ),
+          findsNothing,
+        );
+
+        // Even after switching into Servers screen, active card syncs `280 ms` cleanly.
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: MobileServersScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('280 ms'), findsOneWidget);
+        expect(find.text('1 ms'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'DesktopHomeScreen preserves AzadiWarpEmblemIcon (never IR flag) on WARP, shows flag only on Global, and syncs Servers ping',
+      (tester) async {
+        tester.view.physicalSize = const Size(1140, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final adapter = _LiveWarmLatencyAdapter(
+          initialColdLatencyMs: 315,
+          transportLabel: 'Aether MASQUE (System Proxy)',
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+            liveTrafficMonitorProvider.overrideWith(
+              () => _FakeLiveTelemetryNotifier(
+                const LiveTelemetryState(
+                  exitIp: '104.28.10.20',
+                  exitCountryCode: 'IR',
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(settingsProvider.notifier)
+            .selectFreePlanMode(AzadiRouteMode.smartConnect);
+        await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: Scaffold(
+                body: DesktopHomeScreen(
+                  onOpenServers: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // Even under Smart Connect, because Aether MASQUE is active with GeoIP IR,
+        // Desktop Home card displays AzadiWarpEmblemIcon and NOT CountryFlagIcon('IR').
+        expect(
+          find.descendant(
+            of: find.byType(AzadiRelaySelectorCard),
+            matching: find.byType(AzadiWarpEmblemIcon),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AzadiRelaySelectorCard),
+            matching: find.byType(CountryFlagIcon),
+          ),
+          findsNothing,
+        );
+
+        // Non-WARP Global transport with DE flag keeps DE flag intact.
+        expect(
+          resolveHomeCardEmblemCode(
+            preferredRelayId: 'auto',
+            routeMode: AzadiRouteMode.globalReality,
+            vpnStatus: VpnConnectionStatus.connected,
+            defaultEmblemCode: 'global',
+            activeTransport: 'Global • VLESS + Reality',
+            exitCountryCode: 'DE',
+          ),
+          'DE',
+        );
+
+        // DesktopServersScreen matches active live tunnel ping `315 ms` without `1 ms`.
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: DesktopServersScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('315 ms'), findsOneWidget);
+        expect(find.text('1 ms'), findsNothing);
+      },
+    );
+  });
+}
