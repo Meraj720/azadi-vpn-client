@@ -6,8 +6,40 @@ import 'dart:typed_data';
 import '../constants/endpoint_constants.dart';
 
 /// Probes live internet connectivity over a local SOCKS5 loopback proxy via
-/// RFC 1928 domain-name tunneling + TLS + HTTPS 204 without leaking local DNS.
+/// RFC 1928 domain-name tunneling (`ATYP=0x03`, i.e. remote DNS resolution
+/// inside tunnel) + TLS + HTTPS 204 without leaking or using local DNS.
 abstract final class Socks5HealthProber {
+  static String? _lastFailureDiagnostic;
+
+  /// Ephemeral, Zero-PII diagnostic reason for the most recent failed SOCKS5 probe.
+  static String? get lastFailureDiagnostic => _lastFailureDiagnostic;
+
+  static void clearLastFailureDiagnostic() {
+    _lastFailureDiagnostic = null;
+  }
+
+  static String _socks5RepLabel(int rep) => switch (rep) {
+        0x01 => 'general_failure',
+        0x02 => 'not_allowed',
+        0x03 => 'net_unreachable',
+        0x04 => 'host_unreachable',
+        0x05 => 'conn_refused',
+        0x06 => 'ttl_expired',
+        0x07 => 'cmd_unsupported',
+        0x08 => 'atyp_unsupported',
+        _ => 'unknown',
+      };
+
+  static String _describeException(Object err) {
+    if (err is TimeoutException) return 'timeout';
+    if (err is SocketException) {
+      final code = err.osError?.errorCode;
+      return code != null ? 'socket_err($code)' : 'socket_err';
+    }
+    if (err is HandshakeException) return 'tls_handshake_err';
+    if (err is TlsException) return 'tls_err';
+    return err.runtimeType.toString();
+  }
   static Future<bool> waitForTcpPort({
     String host = '127.0.0.1',
     required int port,
@@ -66,12 +98,13 @@ abstract final class Socks5HealthProber {
     String socksHost = '127.0.0.1',
     required int socksPort,
     required int timeoutMs,
-    int perAttemptTimeoutMs = 4500,
+    int perAttemptTimeoutMs = 8000,
     int tcpGraceExtensionMs = 5000,
     List<String> probeUrls = EndpointConstants.healthProbeUrls,
     FutureOr<bool> Function()? isProcessAlive,
     bool Function()? isCancelled,
   }) async {
+    _lastFailureDiagnostic = null;
     var deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
     var graceExtended = false;
 
@@ -85,7 +118,10 @@ abstract final class Socks5HealthProber {
         isProcessAlive: isProcessAlive,
         isCancelled: isCancelled,
       );
-      if (!tcpReady) return null;
+      if (!tcpReady) {
+        _lastFailureDiagnostic ??= 'loopback_tcp_port_not_ready';
+        return null;
+      }
     }
 
     while (true) {
@@ -315,7 +351,9 @@ abstract final class Socks5HealthProber {
       try {
         rawSocket =
             await RawSocket.connect(socksHost, socksPort, timeout: timeout);
-      } on Object {
+      } on Object catch (err) {
+        _lastFailureDiagnostic =
+            'tcp_connect($targetHost):${_describeException(err)}';
         return (latencyMs: null, localConnectFailed: true);
       }
       if (isCancelled?.call() == true) {
@@ -331,6 +369,7 @@ abstract final class Socks5HealthProber {
         isCancelled: isCancelled,
       );
       if (!greetingSent) {
+        _lastFailureDiagnostic = 'socks5_greeting_write_timeout($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
 
@@ -339,10 +378,13 @@ abstract final class Socks5HealthProber {
       if (methodReply == null ||
           methodReply[0] != 0x05 ||
           methodReply[1] != 0x00) {
+        _lastFailureDiagnostic = methodReply == null
+            ? 'socks5_greeting_timeout_or_eof($targetHost)'
+            : 'socks5_method_rejected=0x${methodReply[1].toRadixString(16)}($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
 
-      // SOCKS5 CONNECT with domain ATYP=0x03 so DNS stays inside tunnel.
+      // SOCKS5 CONNECT strictly with ATYP=0x03 (domain name) so DNS resolves inside tunnel.
       final hostBytes = utf8.encode(targetHost);
       if (hostBytes.length > 255) {
         return (latencyMs: null, localConnectFailed: false);
@@ -363,6 +405,7 @@ abstract final class Socks5HealthProber {
         isCancelled: isCancelled,
       );
       if (!connectSent) {
+        _lastFailureDiagnostic = 'socks5_connect_write_timeout($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
 
@@ -371,6 +414,13 @@ abstract final class Socks5HealthProber {
       if (connectReplyHead == null ||
           connectReplyHead[0] != 0x05 ||
           connectReplyHead[1] != 0x00) {
+        if (connectReplyHead == null) {
+          _lastFailureDiagnostic = 'socks5_connect_timeout_or_eof($targetHost)';
+        } else {
+          final rep = connectReplyHead[1];
+          _lastFailureDiagnostic =
+              'socks5_connect_rep=0x${rep.toRadixString(16).padLeft(2, '0')}(${_socks5RepLabel(rep)})[$targetHost]';
+        }
         return (latencyMs: null, localConnectFailed: false);
       }
 
@@ -382,12 +432,15 @@ abstract final class Socks5HealthProber {
         _ => -1,
       };
       if (extraBytes == -1) {
+        _lastFailureDiagnostic =
+            'socks5_invalid_bnd_atyp=0x${addrType.toRadixString(16)}($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
       if (extraBytes != null) {
         if (await rawReader.readExact(extraBytes, remainingTimeout(),
                 isCancelled: isCancelled) ==
             null) {
+          _lastFailureDiagnostic = 'socks5_bind_addr_eof($targetHost)';
           return (latencyMs: null, localConnectFailed: false);
         }
       } else {
@@ -397,6 +450,7 @@ abstract final class Socks5HealthProber {
             await rawReader.readExact(lenBuf[0] + 2, remainingTimeout(),
                     isCancelled: isCancelled) ==
                 null) {
+          _lastFailureDiagnostic = 'socks5_bind_domain_eof($targetHost)';
           return (latencyMs: null, localConnectFailed: false);
         }
       }
@@ -406,13 +460,20 @@ abstract final class Socks5HealthProber {
         rawReader = null;
         final rem = remainingTimeout();
         if (rem <= Duration.zero || isCancelled?.call() == true) {
+          _lastFailureDiagnostic = 'tls_budget_exhausted($targetHost)';
           return (latencyMs: null, localConnectFailed: false);
         }
-        tlsSocket = await RawSecureSocket.secure(
-          rawSocket,
-          subscription: sub,
-          host: targetHost,
-        ).timeout(rem);
+        try {
+          tlsSocket = await RawSecureSocket.secure(
+            rawSocket,
+            subscription: sub,
+            host: targetHost,
+          ).timeout(rem);
+        } on Object catch (err) {
+          _lastFailureDiagnostic =
+              'tls_handshake($targetHost):${_describeException(err)}';
+          return (latencyMs: null, localConnectFailed: false);
+        }
         if (isCancelled?.call() == true) {
           return (latencyMs: null, localConnectFailed: false);
         }
@@ -431,6 +492,7 @@ abstract final class Socks5HealthProber {
         isCancelled: isCancelled,
       );
       if (!reqSent) {
+        _lastFailureDiagnostic = 'http_write_timeout($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
 
@@ -439,16 +501,19 @@ abstract final class Socks5HealthProber {
         isCancelled: isCancelled,
       );
       if (line == null) {
+        _lastFailureDiagnostic = 'http_read_timeout_or_eof($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
       final statusMatch = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(line);
       if (statusMatch == null) {
+        _lastFailureDiagnostic = 'http_malformed_status($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
       }
       final statusCode = int.tryParse(statusMatch.group(1) ?? '');
       if (statusCode == 204 ||
           (statusCode != null && statusCode >= 200 && statusCode < 300)) {
         stopwatch.stop();
+        _lastFailureDiagnostic = null;
         return (
           latencyMs: stopwatch.elapsedMilliseconds < 1
               ? 1
@@ -456,8 +521,11 @@ abstract final class Socks5HealthProber {
           localConnectFailed: false,
         );
       }
+      _lastFailureDiagnostic = 'http_status=${statusCode ?? -1}($targetHost)';
       return (latencyMs: null, localConnectFailed: false);
-    } on Object {
+    } on Object catch (err) {
+      _lastFailureDiagnostic =
+          'probe_error($targetHost):${_describeException(err)}';
       return (latencyMs: null, localConnectFailed: false);
     } finally {
       stopwatch.stop();

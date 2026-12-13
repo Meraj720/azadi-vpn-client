@@ -217,32 +217,17 @@ class WindowsVpnEngineAdapter
         remoteConfig: remoteConfig,
       );
 
-      final routingPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
-        settings: settings,
-        remoteConfig: remoteConfig,
-        routing: routing,
-        smartConnectEngine: _smartConnectEngine,
-        hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
-      );
-      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
-          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
-              settings: settings,
-              remoteConfig: remoteConfig,
-              routing: routing,
-              smartConnectEngine: _smartConnectEngine,
-              hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
-            )
-          : null;
-      final resolvedPriority = routingPlan.priorityKeys;
-      final resolvedGlobalNodes = routingPlan.globalNodes;
+      final usesAetherInChain = routing.priorityKeys.any(
+            (k) =>
+                k == VpnCoreEngine.aetherMasque.remoteKey ||
+                k == VpnCoreEngine.aetherWireGuard.remoteKey,
+          ) ||
+          (settings.routeMode == AzadiRouteMode.smartConnect &&
+              (remoteConfig.smartConnectPriority.isEmpty ||
+                  remoteConfig.smartConnectPriority.contains('warp')));
 
-      final usesAether = resolvedPriority.any(
-        (k) =>
-            k == VpnCoreEngine.aetherMasque.remoteKey ||
-            k == VpnCoreEngine.aetherWireGuard.remoteKey,
-      );
       var effectiveForceRescan = forceRescan || !warpProfile.quickReconnect;
-      if (usesAether) {
+      if (usesAetherInChain) {
         final invalidated = await _quickReconnectManager.prepareBeforeConnect(
           invalidateCache: _invalidateAllAetherCaches,
         );
@@ -253,6 +238,42 @@ class WindowsVpnEngineAdapter
           );
         }
       }
+
+      // Only treat WARP as warm when an actual `aether-*-lastconn.toml` file
+      // exists on disk; otherwise Cold-Start WARP gets the 20s-25s discovery budget
+      // and never exposes `quickReconnecting`.
+      var hasWarmCacheOnDisk = false;
+      if (!effectiveForceRescan && warpProfile.quickReconnect) {
+        if (inboundMode == SingBoxInboundMode.tun) {
+          try {
+            hasWarmCacheOnDisk =
+                (await pipeClient.tryPing())?.hasQuickReconnectCache == true;
+          } on Object {
+            hasWarmCacheOnDisk = false;
+          }
+        } else {
+          hasWarmCacheOnDisk = await _userProxyRunner.hasQuickReconnectCache();
+        }
+      }
+
+      final routingPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+        settings: settings,
+        remoteConfig: remoteConfig,
+        routing: routing,
+        smartConnectEngine: _smartConnectEngine,
+        hasWarmWarpCache: hasWarmCacheOnDisk,
+      );
+      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
+          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
+              settings: settings,
+              remoteConfig: remoteConfig,
+              routing: routing,
+              smartConnectEngine: _smartConnectEngine,
+              hasWarmWarpCache: hasWarmCacheOnDisk,
+            )
+          : null;
+      final resolvedPriority = routingPlan.priorityKeys;
+      final resolvedGlobalNodes = routingPlan.globalNodes;
 
       final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
         settings: settings,
@@ -538,10 +559,14 @@ class WindowsVpnEngineAdapter
                 ? 26000
                 : (variant == 'h2'
                     ? 22000
-                    : (effProto == AetherProtocol.wireguard ? 26000 : 18000)));
-        final variantWaitMs = connectTimeoutMs <= 20000
-            ? baseVariantWaitMs.clamp(2500, connectTimeoutMs)
-            : baseVariantWaitMs;
+                    : (effProto == AetherProtocol.wireguard
+                        ? 26000
+                        : (isWarmQuickAttempt ? 18000 : 22000))));
+        final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
+            ? baseVariantWaitMs.clamp(4500, connectTimeoutMs)
+            : (baseVariantWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000
+                ? connectTimeoutMs
+                : baseVariantWaitMs);
         final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
           'op': 'start_core',
           'engineKey': engine.remoteKey,
@@ -592,7 +617,7 @@ class WindowsVpnEngineAdapter
         latencyMs = await Socks5HealthProber.waitForSocks5Ready(
           socksPort: activeSocksPort,
           timeoutMs: variantWaitMs,
-          perAttemptTimeoutMs: 5000,
+          perAttemptTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
           isProcessAlive: () async {
             final now = DateTime.now();
             if (now.difference(lastPingCheck).inMilliseconds < 650) {
@@ -623,10 +648,13 @@ class WindowsVpnEngineAdapter
         if (!_orchestrator.isCancelled && !_isStopping) {
           final diag = crashPing?.lastDiagnostic ??
               (await pipeClient.tryPing())?.lastDiagnostic;
+          final probeErr = Socks5HealthProber.lastFailureDiagnostic;
+          final probePart =
+              (probeErr != null && probeErr.isNotEmpty) ? ' | probe=$probeErr' : '';
           onDiagnosticLog?.call(
             diag != null && diag.isNotEmpty
-                ? '${engine.displayName} [$variant] failed: $diag'
-                : '${engine.displayName} [$variant] timed out after ${variantWaitMs}ms on port $activeSocksPort.',
+                ? '${engine.displayName} [$variant] failed: $diag$probePart'
+                : '${engine.displayName} [$variant] timed out after ${variantWaitMs}ms on port $activeSocksPort$probePart.',
           );
         }
         await _safeStopService(preserveKillSwitch: _killSwitchEngaged);

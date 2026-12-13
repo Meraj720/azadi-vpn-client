@@ -124,6 +124,12 @@ class _FakeAndroidVpnBridge extends AndroidVpnBridge {
   }
 
   @override
+  Future<int> invalidateAetherCache() async => 0;
+
+  @override
+  Future<bool> hasAetherQuickReconnectCache() async => false;
+
+  @override
   Future<AndroidPreparedRuleSets> prepareRuleSets() async {
     return const AndroidPreparedRuleSets(
       geoipIrPath: '/data/user/0/me.azadivpn.app/files/rules/geoip-ir.srs',

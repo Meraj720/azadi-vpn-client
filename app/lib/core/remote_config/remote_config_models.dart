@@ -692,10 +692,45 @@ class TlsFragmentSpec {
 /// Remote-tunable `Aether v2.4.0+` WARP parameters (`docs/08` §3).
 @immutable
 class WarpProfileConfig {
+  static const String defaultMasqueSniList =
+      'www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com';
+
+  static final RegExp _sniHostPattern = RegExp(
+    r'^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?)*$',
+  );
+
+  /// Normalizes a single hostname or comma-separated hostname list into a
+  /// deduplicated CSV string, returning `null` if empty or invalid.
+  static String? normalizeMasqueSniList(String? raw, {int maxLength = 512}) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > maxLength ||
+        RegExp(r'[\r\n\x00-\x1f]').hasMatch(trimmed)) {
+      return null;
+    }
+    final cleaned = <String>[];
+    for (final segment in trimmed.split(',')) {
+      final token = segment.trim();
+      if (token.isEmpty ||
+          token.length > 253 ||
+          RegExp(r'\s').hasMatch(token) ||
+          !_sniHostPattern.hasMatch(token)) {
+        return null;
+      }
+      if (!cleaned.contains(token)) {
+        cleaned.add(token);
+      }
+    }
+    if (cleaned.isEmpty) return null;
+    final joined = cleaned.join(',');
+    return joined.length <= maxLength ? joined : null;
+  }
+
   const WarpProfileConfig({
     this.engine = 'aether',
     this.minVersion = '2.4.0',
-    this.masqueSni = 'www.cloudflare.com',
+    this.masqueSni = defaultMasqueSniList,
     this.enableQuicV2Opener = true,
     this.enableH2Fallback = true,
     this.enableNoize = true,
@@ -723,10 +758,8 @@ class WarpProfileConfig {
     if (raw['gool'] == true) return null; // --gool is explicitly prohibited.
 
     final minVersion = raw['min_version']?.toString().trim() ?? '2.4.0';
-    final masqueSni = raw['masque_sni']?.toString().trim() ?? '';
-    if (masqueSni.isEmpty ||
-        masqueSni.length > 255 ||
-        RegExp(r'[\s\x00-\x1f]').hasMatch(masqueSni)) {
+    final masqueSni = normalizeMasqueSniList(raw['masque_sni']?.toString());
+    if (masqueSni == null) {
       return null;
     }
 

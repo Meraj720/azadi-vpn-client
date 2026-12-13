@@ -139,7 +139,7 @@ class _DesktopLogsScreenState extends ConsumerState<DesktopLogsScreen> {
                                       Directionality(
                                         textDirection: TextDirection.ltr,
                                         child: Text(
-                                          'sing-box + Aether 2.4.0',
+                                          'sing-box + Aether 2.5.0',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(

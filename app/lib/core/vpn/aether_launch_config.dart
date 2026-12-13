@@ -9,8 +9,8 @@ import 'singbox_config_builder.dart';
 /// Hard Guardrail: `--gool` / WARP-on-WARP is strictly prohibited and NEVER
 /// emitted under any configuration (`docs/08` §1).
 abstract final class AetherLaunchBuilder {
-  static final RegExp _masqueSniPattern = RegExp(
-    r'^[A-Za-z0-9](?:[A-Za-z0-9.,_-]{0,253}[A-Za-z0-9])?$',
+  static final RegExp _sniHostPattern = RegExp(
+    r'^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?)*$',
   );
 
   static const Set<String> forbiddenGoolFlags = <String>{
@@ -24,19 +24,34 @@ abstract final class AetherLaunchBuilder {
     '--wiw-scan',
   };
 
-  /// Sanitizes `--masque-sni` (single hostname or comma-separated hostnames).
+  /// Sanitizes `--masque-sni` (single hostname or comma-separated hostname list).
   static String sanitizeMasqueSni(
     String raw, {
-    String fallback = 'www.cloudflare.com',
+    String fallback = WarpProfileConfig.defaultMasqueSniList,
   }) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty ||
-        trimmed.length > 255 ||
-        RegExp(r'[\s\x00-\x1f]').hasMatch(trimmed) ||
-        !_masqueSniPattern.hasMatch(trimmed)) {
+        trimmed.length > 512 ||
+        RegExp(r'[\r\n\x00-\x1f]').hasMatch(trimmed)) {
       return fallback;
     }
-    return trimmed;
+    final validTokens = <String>[];
+    for (final segment in trimmed.split(',')) {
+      final token = segment.trim();
+      if (token.isEmpty ||
+          token.length > 253 ||
+          RegExp(r'\s').hasMatch(token) ||
+          !_sniHostPattern.hasMatch(token)) {
+        return fallback;
+      }
+      if (!validTokens.contains(token)) {
+        validTokens.add(token);
+      }
+    }
+    if (validTokens.isEmpty) {
+      return fallback;
+    }
+    return validTokens.join(',');
   }
 
   /// Resolves effective WARP MTU (`1200..1500`), applying `warp_profile.mtu`
@@ -220,8 +235,11 @@ abstract final class AetherLaunchBuilder {
       ...protoArgs,
       ipFlag,
       ...scanArgs,
-      '--noize',
-      effNoise,
+      // Apply --noize strictly for QUIC/HTTP3 (or WireGuard); never pass --noize on TCP HTTP/2 (--h2).
+      if (!useH2) ...<String>[
+        '--noize',
+        effNoise,
+      ],
       if (!isWireguard) ...<String>[
         '--masque-sni',
         safeMasqueSni,

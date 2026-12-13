@@ -576,16 +576,37 @@ std::string SanitizeFragmentSpec(const std::string& s,
 
 std::string SanitizeMasqueSni(const std::string& s,
                               const std::string& fallback) {
-  if (s.empty() || s.size() > 255) return fallback;
-  const unsigned char first = static_cast<unsigned char>(s.front());
-  const unsigned char last = static_cast<unsigned char>(s.back());
-  if (!std::isalnum(first) || !std::isalnum(last)) return fallback;
-  for (const unsigned char c : s) {
-    if (!(std::isalnum(c) || c == '.' || c == ',' || c == '_' || c == '-')) {
+  if (s.empty() || s.size() > 512) return fallback;
+  std::string normalized;
+  size_t pos = 0;
+  while (pos <= s.size()) {
+    size_t comma = s.find(',', pos);
+    if (comma == std::string::npos) comma = s.size();
+    size_t start = pos;
+    size_t end = comma;
+    while (start < end && (s[start] == ' ' || s[start] == '\t')) ++start;
+    while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t')) --end;
+    if (start >= end || (end - start) > 253) return fallback;
+    const std::string token = s.substr(start, end - start);
+    if (!std::isalnum(static_cast<unsigned char>(token.front())) ||
+        !std::isalnum(static_cast<unsigned char>(token.back()))) {
       return fallback;
     }
+    for (size_t i = 0; i < token.size(); ++i) {
+      const unsigned char c = static_cast<unsigned char>(token[i]);
+      if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) {
+        return fallback;
+      }
+      if (c == '.' && i + 1 < token.size() && token[i + 1] == '.') {
+        return fallback;
+      }
+    }
+    if (!normalized.empty()) normalized.push_back(',');
+    normalized.append(token);
+    if (comma == s.size()) break;
+    pos = comma + 1;
   }
-  return s;
+  return normalized.empty() ? fallback : normalized;
 }
 
 bool IsSafeUpstreamUrl(const std::string& s) {
@@ -1259,7 +1280,8 @@ bool CoreRunner::StartUpstreamCoreLocked(
             "firewall")
       : "off";
   const std::string masque_sni =
-      SanitizeMasqueSni(req.GetString("masqueSni"), "www.cloudflare.com");
+      SanitizeMasqueSni(req.GetString("masqueSni"),
+                        "www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com");
   const bool enable_quic_v2_opener = req.GetBool("enableQuicV2Opener", true);
   const bool enable_h2_fallback = req.GetBool("enableH2Fallback", true);
   const bool tls_fragment = req.GetBool("tlsFragmentEnabled", false);
@@ -1372,6 +1394,8 @@ bool CoreRunner::StartUpstreamCoreLocked(
       proto_flags = use_h2 ? L"--masque --h2" : L"--masque";
     }
 
+    const std::wstring noize_flag =
+        use_h2 ? L"" : (L" --noize " + Utf8ToWide(eff_noise));
     const std::wstring masque_sni_flag =
         (step_proto == "wireguard")
             ? L""
@@ -1414,7 +1438,7 @@ bool CoreRunner::StartUpstreamCoreLocked(
             : L"";
 
     cmd_line = L"\"" + exe_path + L"\" " + proto_flags + ip_flag +
-               scan_flag + L" --noize " + Utf8ToWide(eff_noise) +
+               scan_flag + noize_flag +
                masque_sni_flag + opener_flag +
                startup_flag + frag_flags + ech_flags + peer_flag +
                bind_flag + exit_loc_flag + upstream_flag +

@@ -29,7 +29,7 @@ data class AetherStartOptions(
     val upstreamProxyUrl: String = "",
     val preferredMasqueVariant: String = "quic",
     val forceGatewayRescan: Boolean = false,
-    val masqueSni: String = "www.cloudflare.com",
+    val masqueSni: String = "www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com",
     val enableQuicV2Opener: Boolean = true,
     val enableH2Fallback: Boolean = true,
     val enableNoize: Boolean = true,
@@ -95,9 +95,26 @@ class LocalCoreProcessManager(private val context: Context) {
         private const val KEY_PREFERRED_MASQUE_VARIANT = "preferred_masque_variant"
 
         private val FRAGMENT_RANGE_RE = Regex("^\\d{1,4}(-\\d{1,4})?$")
-        private val MASQUE_SNI_RE = Regex("^[A-Za-z0-9](?:[A-Za-z0-9.,_-]{0,253}[A-Za-z0-9])?$")
+        private val SNI_HOST_TOKEN_RE = Regex("^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?)*$")
         private val ALLOWED_SCAN_MODES = setOf("turbo", "balanced", "thorough", "verified", "ironclad")
         private val ALLOWED_NOISE_PROFILES = setOf("off", "light", "firewall", "balanced", "gfw", "aggressive")
+        private const val DEFAULT_MASQUE_SNI_LIST = "www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com"
+
+        internal fun sanitizeMasqueSniList(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.length > 512) return DEFAULT_MASQUE_SNI_LIST
+            val validTokens = mutableListOf<String>()
+            for (seg in trimmed.split(',')) {
+                val token = seg.trim()
+                if (token.isEmpty() || token.length > 253 || token.any(Char::isWhitespace) || !SNI_HOST_TOKEN_RE.matches(token)) {
+                    return DEFAULT_MASQUE_SNI_LIST
+                }
+                if (!validTokens.contains(token)) {
+                    validTokens.add(token)
+                }
+            }
+            return if (validTokens.isEmpty()) DEFAULT_MASQUE_SNI_LIST else validTokens.joinToString(",")
+        }
     }
 
     private val processLock = Any()
@@ -357,7 +374,7 @@ class LocalCoreProcessManager(private val context: Context) {
             host = "127.0.0.1",
             port = socksPort,
             timeoutMs = waitTimeoutMs,
-            perAttemptTimeoutMs = options.probeTimeoutMs.coerceIn(4000, 6500),
+            perAttemptTimeoutMs = options.probeTimeoutMs.coerceIn(6000, 9000),
             isProcessAlive = { isProcessAlive(proc) },
             isCancelled = isCancelled,
         )
@@ -376,8 +393,9 @@ class LocalCoreProcessManager(private val context: Context) {
                 val lastErr = synchronized(stderrTail) {
                     stderrTail.lastOrNull() ?: "no stderr output"
                 }
+                val probeErr = HealthProber.lastFailureDiagnostic?.let { " | probe=$it" } ?: ""
                 val summary = summarizeSafeCmd(command)
-                val diag = "${describeVariantStage(options, variant)} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel | stderr=$lastErr"
+                val diag = "${describeVariantStage(options, variant)} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel$probeErr | stderr=$lastErr"
                 lastDiagnostic = diag
                 onDiagnosticLog?.invoke(diag)
                 Log.w(TAG, diag)
@@ -471,9 +489,7 @@ class LocalCoreProcessManager(private val context: Context) {
         } else {
             baseNoise
         }
-        val safeMasqueSni = options.masqueSni.trim().takeIf {
-            it.isNotEmpty() && !it.any(Char::isWhitespace) && MASQUE_SNI_RE.matches(it)
-        } ?: "www.cloudflare.com"
+        val safeMasqueSni = sanitizeMasqueSniList(options.masqueSni)
         val ipFlag = when (options.ipPreference.trim().lowercase()) {
             "both" -> "--dual"
             "v6" -> "-6"
@@ -516,8 +532,11 @@ class LocalCoreProcessManager(private val context: Context) {
             addAll(protoArgs)
             add(ipFlag)
             addAll(scanArgs)
-            add("--noize")
-            add(effNoise)
+            // Apply --noize strictly for QUIC/HTTP3 (or WireGuard); never pass --noize on TCP HTTP/2 (--h2).
+            if (!useH2) {
+                add("--noize")
+                add(effNoise)
+            }
             if (!isWireguard) {
                 add("--masque-sni")
                 add(safeMasqueSni)

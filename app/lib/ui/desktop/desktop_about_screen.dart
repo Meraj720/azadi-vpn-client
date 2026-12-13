@@ -24,7 +24,7 @@ import '../theme/azadi_colors.dart';
 import '../widgets/remote/support_report_dialog.dart';
 
 /// Desktop About screen matching `assets/ui-layouts/windows/*/azadi_vpn_about_desktop_*`
-/// with locked Stage 1 metadata (`sing-box + Aether 2.4.0`, `AGPL-3.0`, real
+/// with locked Stage 1 metadata (`sing-box + Aether 2.5.0`, `AGPL-3.0`, real
 /// version `v1.0.0`, live inline update/diagnostics states, official links,
 /// and open-source credits).
 class DesktopAboutScreen extends ConsumerStatefulWidget {
@@ -366,7 +366,7 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                             _SpecRow(
                               label: isFa ? 'موتور هسته' : 'Core Engine',
                               value:
-                                  'sing-box + Aether 2.4.0 (MASQUE & VLESS Reality)',
+                                  'sing-box + Aether 2.5.0 (MASQUE & VLESS Reality)',
                               accent: true,
                             ),
                             _div(palette),
@@ -406,8 +406,8 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                                   ? 'فایل‌های اجرایی تاییدشده'
                                   : 'Verified Core Binaries',
                               body: isFa
-                                  ? 'اصالت باینری‌های sing-box، Aether 2.4.0 و Wintun با SHA-256 و Ed25519 بررسی می‌شود.'
-                                  : 'SHA-256 pinned sing-box, Aether 2.4.0 & Wintun binaries plus Ed25519 remote config.',
+                                  ? 'اصالت باینری‌های sing-box، Aether 2.5.0 و Wintun با SHA-256 و Ed25519 بررسی می‌شود.'
+                                  : 'SHA-256 pinned sing-box, Aether 2.5.0 & Wintun binaries plus Ed25519 remote config.',
                             ),
                             _div(palette),
                             _GuaranteeRow(
@@ -518,7 +518,7 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                             ),
                             _div(palette),
                             _AckRow(
-                              title: 'Aether 2.4.0 (MASQUE & WireGuard)',
+                              title: 'Aether 2.5.0 (MASQUE & WireGuard)',
                               subtitle: isFa
                                   ? 'هسته ضدسانسور MASQUE و WireGuard'
                                   : 'Anti-censorship MASQUE & WireGuard core',

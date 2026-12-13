@@ -239,32 +239,16 @@ class AndroidVpnEngineAdapter
         remoteConfig: remoteConfig,
       );
 
-      final routingPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
-        settings: settings,
-        remoteConfig: remoteConfig,
-        routing: routing,
-        smartConnectEngine: _smartConnectEngine,
-        hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
-      );
-      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
-          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
-              settings: settings,
-              remoteConfig: remoteConfig,
-              routing: routing,
-              smartConnectEngine: _smartConnectEngine,
-              hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
-            )
-          : null;
-      final resolvedPriority = routingPlan.priorityKeys;
-      final resolvedGlobalNodes = routingPlan.globalNodes;
-
-      final usesAether = resolvedPriority.any(
-        (k) =>
-            k == VpnCoreEngine.aetherMasque.remoteKey ||
-            k == VpnCoreEngine.aetherWireGuard.remoteKey,
-      );
+      final usesAetherInChain = routing.priorityKeys.any(
+            (k) =>
+                k == VpnCoreEngine.aetherMasque.remoteKey ||
+                k == VpnCoreEngine.aetherWireGuard.remoteKey,
+          ) ||
+          (settings.routeMode == AzadiRouteMode.smartConnect &&
+              (remoteConfig.smartConnectPriority.isEmpty ||
+                  remoteConfig.smartConnectPriority.contains('warp')));
       var effectiveForceRescan = forceRescan || !warpProfile.quickReconnect;
-      if (usesAether) {
+      if (usesAetherInChain) {
         final invalidated = await _quickReconnectManager.prepareBeforeConnect(
           invalidateCache: () async {
             await bridge.invalidateAetherCache();
@@ -277,6 +261,31 @@ class AndroidVpnEngineAdapter
           );
         }
       }
+
+      // Only treat WARP as warm when an actual `aether-*-lastconn.toml` file
+      // exists on Android storage; otherwise Cold-Start WARP gets >=20s budget.
+      final hasWarmCacheOnDisk = !effectiveForceRescan &&
+          warpProfile.quickReconnect &&
+          (await bridge.hasAetherQuickReconnectCache());
+
+      final routingPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+        settings: settings,
+        remoteConfig: remoteConfig,
+        routing: routing,
+        smartConnectEngine: _smartConnectEngine,
+        hasWarmWarpCache: hasWarmCacheOnDisk,
+      );
+      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
+          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
+              settings: settings,
+              remoteConfig: remoteConfig,
+              routing: routing,
+              smartConnectEngine: _smartConnectEngine,
+              hasWarmWarpCache: hasWarmCacheOnDisk,
+            )
+          : null;
+      final resolvedPriority = routingPlan.priorityKeys;
+      final resolvedGlobalNodes = routingPlan.globalNodes;
 
       final allowIpv6 = settings.ipPreference != AetherIpPreference.v4;
       final sanitizedAndroidApps = VpnOptionValidators.sanitizeAndroidPackageNames(
@@ -341,6 +350,10 @@ class AndroidVpnEngineAdapter
         }) async {
           final isWarpEngine = engine == VpnCoreEngine.aetherMasque ||
               engine == VpnCoreEngine.aetherWireGuard;
+          final effectiveConnectTimeoutMs =
+              isWarpEngine && !hasWarmCacheOnDisk && connectTimeoutMs < 20000
+                  ? 20000
+                  : connectTimeoutMs;
           try {
             final protoKey = engine == VpnCoreEngine.aetherWireGuard
                 ? AetherProtocol.wireguard.storageKey
@@ -352,7 +365,7 @@ class AndroidVpnEngineAdapter
               socksPort: socksPort,
               mtu: mtu,
               allowIpv6: allowIpv6,
-              connectTimeoutMs: connectTimeoutMs,
+              connectTimeoutMs: effectiveConnectTimeoutMs,
               probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
               smartRouteEnabled: routing.smartRouteEnabled,
               aetherProtocol: protoKey,

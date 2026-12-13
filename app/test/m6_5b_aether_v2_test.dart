@@ -11,6 +11,7 @@ import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/vpn/aether_launch_config.dart';
 import 'package:azadi_vpn/core/vpn/aether_quick_reconnect_manager.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/socks5_health_prober.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
 import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
@@ -37,6 +38,10 @@ class _FakeAndroidBridge extends AndroidVpnBridge {
   final List<Map<String, Object?>> connectCalls = <Map<String, Object?>>[];
   int invalidateCalls = 0;
   bool shouldFailConnect = false;
+  bool warmCacheExists = false;
+
+  @override
+  Future<bool> hasAetherQuickReconnectCache() async => warmCacheExists;
 
   @override
   Stream<AndroidVpnStatusEvent> get statusEvents => statusController.stream;
@@ -101,6 +106,7 @@ class _FakeAndroidBridge extends AndroidVpnBridge {
     connectCalls.add(<String, Object?>{
       'engineKey': engineKey,
       'mtu': mtu,
+      'connectTimeoutMs': connectTimeoutMs,
       'aetherProtocol': aetherProtocol,
       'masqueSni': masqueSni,
       'enableQuicV2Opener': enableQuicV2Opener,
@@ -241,7 +247,7 @@ void main() {
         1340,
       );
 
-      // TCP 443 --h2 fallback path
+      // TCP 443 --h2 fallback path: must NOT emit --noize (QUIC/HTTP3-only)
       final h2Args = AetherLaunchBuilder.buildArgs(
         engine: VpnCoreEngine.aetherMasque,
         settings: defaultSettings,
@@ -251,8 +257,40 @@ void main() {
         masqueVariant: 'h2',
       );
       expect(h2Args, containsAllInOrder(<String>['--masque', '--h2']));
-      expect(h2Args, containsAllInOrder(<String>['--noize', 'gfw']));
+      expect(h2Args, isNot(contains('--noize')));
       expect(h2Args, isNot(contains('--opener')));
+
+      // Multi-SNI comma list normalization
+      final parsedMultiSni = WarpProfileConfig.tryParse(<String, Object?>{
+        'engine': 'aether',
+        'min_version': '2.5.0',
+        'masque_sni': ' www.cloudflare.com , nodejs.org , hubspot.com , chatgpt.com ',
+        'mtu': 1280,
+      });
+      expect(parsedMultiSni, isNotNull);
+      expect(
+        parsedMultiSni!.masqueSni,
+        'www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com',
+      );
+      final multiSniArgs = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: parsedMultiSni,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'quic',
+      );
+      expect(
+        multiSniArgs,
+        containsAllInOrder(<String>[
+          '--masque-sni',
+          'www.cloudflare.com,nodejs.org,hubspot.com,chatgpt.com',
+        ]),
+      );
+      expect(
+        AetherLaunchBuilder.sanitizeMasqueSni('invalid host; rm -rf /'),
+        WarpProfileConfig.defaultMasqueSniList,
+      );
 
       // Remote disabling flags
       const restrictedProfile = WarpProfileConfig(
@@ -523,6 +561,70 @@ void main() {
       expect(startCoreCmd['enableNoize'], isTrue);
       expect(startCoreCmd['noQuickReconnect'], isTrue);
       expect(startCoreCmd['aetherProtocol'], isNot('gool'));
+    });
+
+    test('SmartConnect enforces 20s cold-start WARP budget when no lastconn.toml exists on disk', () async {
+      final fakeBridge = _FakeAndroidBridge()..warmCacheExists = false;
+      addTearDown(fakeBridge.statusController.close);
+      final adapter = AndroidVpnEngineAdapter(
+        bridge: fakeBridge,
+        readSettings: () => const AppSettings(
+          vpnDisclosureAccepted: true,
+          routeMode: AzadiRouteMode.smartConnect,
+        ),
+        readRemoteConfig: () => const RemoteConfigPayload(
+          schemaVersion: 2,
+          revision: 2026121301,
+          warpProfile: WarpProfileConfig(quickReconnect: true),
+        ),
+      );
+
+      await adapter.connect();
+      expect(fakeBridge.connectCalls.first['connectTimeoutMs'], 20000);
+
+      // Once a real lastconn.toml exists on disk, Smart Connect switches WARP to 4.5s budget
+      fakeBridge.warmCacheExists = true;
+      fakeBridge.connectCalls.clear();
+      await adapter.connect();
+      expect(fakeBridge.connectCalls.first['connectTimeoutMs'], 4500);
+    });
+
+    test('Socks5HealthProber strictly uses ATYP=0x03 (remote DNS) and records exact SOCKS5 failure diagnostic', () async {
+      final observedAtyp = <int>[];
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      final sub = server.listen((client) async {
+        final buf = <int>[];
+        var repliedGreeting = false;
+        client.listen((chunk) async {
+          buf.addAll(chunk);
+          if (!repliedGreeting && buf.length >= 3) {
+            repliedGreeting = true;
+            client.add(const <int>[0x05, 0x00]);
+            await client.flush();
+          } else if (repliedGreeting && buf.length >= 8) {
+            observedAtyp.add(buf[6]); // VER(0) CMD(1) RSV(2) VER2(3).. greeting(3 bytes) + CONNECT: VER(3) CMD(4) RSV(5) ATYP(6)
+            client.add(const <int>[0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0]);
+            await client.flush();
+            await client.close();
+          }
+        });
+      });
+      addTearDown(sub.cancel);
+
+      Socks5HealthProber.clearLastFailureDiagnostic();
+      final res = await Socks5HealthProber.probeViaSocks5(
+        socksPort: server.port,
+        probeUrls: const <String>['https://cp.cloudflare.com/generate_204'],
+        timeoutMs: 2500,
+      );
+      expect(res, isNull);
+      expect(observedAtyp, <int>[0x03]);
+      expect(
+        Socks5HealthProber.lastFailureDiagnostic,
+        contains('socks5_connect_rep=0x01(general_failure)'),
+      );
     });
   });
 }

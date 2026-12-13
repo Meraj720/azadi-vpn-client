@@ -31,6 +31,26 @@ object HealthProber {
     @Volatile
     private var activeProbeSocket: Socket? = null
 
+    @Volatile
+    var lastFailureDiagnostic: String? = null
+        private set
+
+    fun clearLastFailureDiagnostic() {
+        lastFailureDiagnostic = null
+    }
+
+    private fun socks5RepLabel(rep: Int): String = when (rep) {
+        0x01 -> "general_failure"
+        0x02 -> "not_allowed"
+        0x03 -> "net_unreachable"
+        0x04 -> "host_unreachable"
+        0x05 -> "conn_refused"
+        0x06 -> "ttl_expired"
+        0x07 -> "cmd_unsupported"
+        0x08 -> "atyp_unsupported"
+        else -> "unknown"
+    }
+
     fun cancelActiveProbe() {
         val socket = synchronized(probeSocketLock) {
             val current = activeProbeSocket
@@ -86,11 +106,12 @@ object HealthProber {
         host: String,
         port: Int,
         timeoutMs: Int,
-        perAttemptTimeoutMs: Int = 4500,
+        perAttemptTimeoutMs: Int = 8000,
         tcpGraceExtensionMs: Int = 5000,
         isProcessAlive: () -> Boolean,
         isCancelled: () -> Boolean,
     ): Int? {
+        lastFailureDiagnostic = null
         var deadline = System.currentTimeMillis() + timeoutMs
         var graceExtended = false
 
@@ -102,7 +123,10 @@ object HealthProber {
                 isProcessAlive = isProcessAlive,
                 isCancelled = isCancelled,
             )
-            if (!tcpReady) return null
+            if (!tcpReady) {
+                lastFailureDiagnostic = "loopback_tcp_port_not_ready"
+                return null
+            }
         }
 
         while (true) {
@@ -246,8 +270,12 @@ object HealthProber {
             rawOut.write(byteArrayOf(0x05, 0x01, 0x00))
             rawOut.flush()
 
-            val methodReply = readExact(rawIn, 2) ?: return null
+            val methodReply = readExact(rawIn, 2) ?: run {
+                lastFailureDiagnostic = "socks5_greeting_timeout_or_eof($targetHost)"
+                return null
+            }
             if (methodReply[0] != 0x05.toByte() || methodReply[1] != 0x00.toByte()) {
+                lastFailureDiagnostic = "socks5_method_rejected=0x${methodReply[1].toInt().and(0xff).toString(16)}($targetHost)"
                 return null
             }
 
@@ -264,20 +292,40 @@ object HealthProber {
             rawOut.write(connectReq)
             rawOut.flush()
 
-            val replyHead = readExact(rawIn, 4) ?: return null
+            val replyHead = readExact(rawIn, 4) ?: run {
+                lastFailureDiagnostic = "socks5_connect_timeout_or_eof($targetHost)"
+                return null
+            }
             if (replyHead[0] != 0x05.toByte() || replyHead[1] != 0x00.toByte()) {
+                val rep = replyHead[1].toInt() and 0xFF
+                lastFailureDiagnostic = "socks5_connect_rep=0x${rep.toString(16).padStart(2, '0')}(${socks5RepLabel(rep)})[$targetHost]"
                 return null
             }
 
             when (replyHead[3].toInt() and 0xFF) {
-                0x01 -> readExact(rawIn, 4 + 2) ?: return null
-                0x04 -> readExact(rawIn, 16 + 2) ?: return null
-                0x03 -> {
-                    val lenBuf = readExact(rawIn, 1) ?: return null
-                    val domainLen = lenBuf[0].toInt() and 0xFF
-                    readExact(rawIn, domainLen + 2) ?: return null
+                0x01 -> readExact(rawIn, 4 + 2) ?: run {
+                    lastFailureDiagnostic = "socks5_bind_ipv4_eof($targetHost)"
+                    return null
                 }
-                else -> return null
+                0x04 -> readExact(rawIn, 16 + 2) ?: run {
+                    lastFailureDiagnostic = "socks5_bind_ipv6_eof($targetHost)"
+                    return null
+                }
+                0x03 -> {
+                    val lenBuf = readExact(rawIn, 1) ?: run {
+                        lastFailureDiagnostic = "socks5_bind_len_eof($targetHost)"
+                        return null
+                    }
+                    val domainLen = lenBuf[0].toInt() and 0xFF
+                    readExact(rawIn, domainLen + 2) ?: run {
+                        lastFailureDiagnostic = "socks5_bind_domain_eof($targetHost)"
+                        return null
+                    }
+                }
+                else -> {
+                    lastFailureDiagnostic = "socks5_invalid_bnd_atyp($targetHost)"
+                    return null
+                }
             }
 
             if (isCancelled()) return null
@@ -298,6 +346,7 @@ object HealthProber {
                 val verified = HttpsURLConnection.getDefaultHostnameVerifier()
                     .verify(targetHost, tls.session)
                 if (!verified) {
+                    lastFailureDiagnostic = "tls_hostname_mismatch($targetHost)"
                     return null
                 }
                 tls
@@ -317,16 +366,34 @@ object HealthProber {
 
             val statusLine = BufferedReader(
                 InputStreamReader(transportSocket.getInputStream(), StandardCharsets.US_ASCII),
-            ).readLine() ?: return null
+            ).readLine() ?: run {
+                lastFailureDiagnostic = "http_eof_or_timeout($targetHost)"
+                return null
+            }
 
-            val match = HTTP_STATUS_REGEX.find(statusLine) ?: return null
-            val code = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+            val match = HTTP_STATUS_REGEX.find(statusLine) ?: run {
+                lastFailureDiagnostic = "http_malformed_status($targetHost)"
+                return null
+            }
+            val code = match.groupValues.getOrNull(1)?.toIntOrNull() ?: run {
+                lastFailureDiagnostic = "http_missing_code($targetHost)"
+                return null
+            }
             if (code == 204 || code in 200..299) {
                 val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).toInt()
+                lastFailureDiagnostic = null
                 return max(1, elapsedMs)
             }
+            lastFailureDiagnostic = "http_status=$code($targetHost)"
             return null
-        } catch (_: Exception) {
+        } catch (ex: Exception) {
+            val rawName = ex.javaClass.simpleName
+            val scrubbedMsg = scrubDiagnosticText(ex.message.orEmpty())
+            lastFailureDiagnostic = if (scrubbedMsg.isNotEmpty()) {
+                "probe_${rawName}($targetHost): $scrubbedMsg"
+            } else {
+                "probe_${rawName}($targetHost)"
+            }
             return null
         } finally {
             synchronized(probeSocketLock) {

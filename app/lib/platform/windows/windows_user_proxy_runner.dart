@@ -186,13 +186,20 @@ class WindowsUserProxyRunner {
           continue;
         }
 
-        final variantWaitMs = effProto == AetherProtocol.mim
+        final baseWaitMs = effProto == AetherProtocol.mim
             ? 34000
             : (variant == 'h2_frag'
                 ? 26000
                 : (variant == 'h2'
                     ? 22000
-                    : (effProto == AetherProtocol.wireguard ? 26000 : 18000)));
+                    : (effProto == AetherProtocol.wireguard
+                        ? 26000
+                        : (isWarmQuickAttempt ? 18000 : 22000))));
+        final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
+            ? baseWaitMs.clamp(4500, connectTimeoutMs)
+            : (baseWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000
+                ? connectTimeoutMs
+                : baseWaitMs);
 
         final proc = await Process.start(
           launch.exePath,
@@ -222,7 +229,7 @@ class WindowsUserProxyRunner {
         verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
           socksPort: activeSocksPort,
           timeoutMs: variantWaitMs,
-          perAttemptTimeoutMs: probeTimeoutMs.clamp(4500, 6500),
+          perAttemptTimeoutMs: probeTimeoutMs.clamp(7000, 9000),
           isProcessAlive: () => !upstreamExited,
           isCancelled: isCancelled,
         );
@@ -239,9 +246,11 @@ class WindowsUserProxyRunner {
         if (!isCancelled()) {
           final summary = _summarizeSafeCmd(launch.exePath, launch.args);
           final exitLabel = upstreamExited ? '${upstreamExitCode ?? -1}' : 'timeout(${variantWaitMs}ms)';
+          final probeErr = Socks5HealthProber.lastFailureDiagnostic;
+          final probePart = (probeErr != null && probeErr.isNotEmpty) ? ' | probe=$probeErr' : '';
           final lastErr = stderrTail.isNotEmpty ? stderrTail.last : 'no stderr output';
           onDiagnosticLog?.call(
-            '${engine.displayName} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel | stderr=$lastErr',
+            '${engine.displayName} [$variant] failed | cmd=[$summary] | exitCode=$exitLabel$probePart | stderr=$lastErr',
           );
         }
         await stopAll();
@@ -333,9 +342,11 @@ class WindowsUserProxyRunner {
     if (e2eLatency == null || isCancelled()) {
       if (!isCancelled()) {
         final exitLabel = sbExited ? '${sbExitCode ?? -1}' : 'probe-timeout';
+        final probeErr = Socks5HealthProber.lastFailureDiagnostic;
+        final probePart = (probeErr != null && probeErr.isNotEmpty) ? ' | probe=$probeErr' : '';
         final lastErr = sbStderrTail.isNotEmpty ? sbStderrTail.last : 'no stderr output';
         onDiagnosticLog?.call(
-          'sing-box mixed end-to-end 204 gate failed | cmd=[sing-box.exe run] | exitCode=$exitLabel | stderr=$lastErr',
+          'sing-box mixed end-to-end 204 gate failed | cmd=[sing-box.exe run] | exitCode=$exitLabel$probePart | stderr=$lastErr',
         );
       }
       await stopAll();
