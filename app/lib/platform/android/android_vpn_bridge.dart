@@ -60,6 +60,7 @@ class AndroidVpnStatusEvent {
     required this.status,
     this.engineKey,
     this.transportLabel,
+    this.warpStage,
     this.latencyMs,
     this.errorCode,
     this.isReconnecting = false,
@@ -73,6 +74,7 @@ class AndroidVpnStatusEvent {
   final String status;
   final String? engineKey;
   final String? transportLabel;
+  final String? warpStage;
   final int? latencyMs;
   final String? errorCode;
   final bool isReconnecting;
@@ -87,6 +89,7 @@ class AndroidVpnStatusEvent {
       status: map['status'] as String? ?? 'idle',
       engineKey: map['engineKey'] as String?,
       transportLabel: map['transportLabel'] as String?,
+      warpStage: map['warpStage'] as String?,
       latencyMs: (map['latencyMs'] as num?)?.toInt(),
       errorCode: map['errorCode'] as String?,
       isReconnecting: map['isReconnecting'] as bool? ?? false,
@@ -370,6 +373,11 @@ class AndroidVpnBridge {
     String upstreamProxyUrl = '',
     String preferredMasqueVariant = 'quic',
     bool forceGatewayRescan = false,
+    String masqueSni = 'www.cloudflare.com',
+    bool enableQuicV2Opener = true,
+    bool enableH2Fallback = true,
+    bool enableNoize = true,
+    bool quickReconnect = true,
     String? cleanWarpEndpoint,
     bool splitTunnelingEnabled = false,
     String splitTunnelingMode = 'bypass',
@@ -400,6 +408,11 @@ class AndroidVpnBridge {
           'upstreamProxyUrl': upstreamProxyUrl,
           'preferredMasqueVariant': preferredMasqueVariant,
           'forceGatewayRescan': forceGatewayRescan,
+          'masqueSni': masqueSni,
+          'enableQuicV2Opener': enableQuicV2Opener,
+          'enableH2Fallback': enableH2Fallback,
+          'enableNoize': enableNoize,
+          'quickReconnect': quickReconnect,
           if (cleanWarpEndpoint != null && cleanWarpEndpoint.isNotEmpty)
             'cleanWarpEndpoint': cleanWarpEndpoint,
           'splitTunnelingEnabled': splitTunnelingEnabled,
@@ -431,6 +444,30 @@ class AndroidVpnBridge {
         diagnosticMessage:
             (details != null && details.isNotEmpty) ? details : null,
       );
+    }
+  }
+
+  Future<int> invalidateAetherCache() async {
+    if (!_isAndroid) return 0;
+    try {
+      return await _methodChannel.invokeMethod<int>('invalidateAetherCache') ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
+  Future<bool> hasAetherQuickReconnectCache() async {
+    if (!_isAndroid) return false;
+    try {
+      return await _methodChannel
+              .invokeMethod<bool>('hasAetherQuickReconnectCache') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 

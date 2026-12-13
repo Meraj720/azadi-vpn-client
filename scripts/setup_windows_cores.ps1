@@ -30,9 +30,9 @@ $singBoxVer = "1.14.5"
 $singBoxUrl = "https://github.com/SagerNet/sing-box/releases/download/v$singBoxVer/sing-box-$singBoxVer-windows-amd64.zip"
 $singBoxZipSha = "b935f7b38bffcc1f600165e79e5d0c2d58b547942ac1b6cf61a27b5447c089e7"
 
-$aetherTag = "v2.4.0"
+$aetherTag = "v2.5.0"
 $aetherUrl = "https://github.com/CluvexStudio/Aether/releases/download/$aetherTag/aether-windows-x86_64.zip"
-$aetherZipSha = "21b1444628d37121e873878e2eddd7932215418af1a2a12470caee5809026f1a"
+$aetherZipSha = "5e1200abf0c4ad0ed26677d4af8622b08aa4adb8005abd9bd28ed1e03102ed0e"
 
 $wintunVer = "0.14.1"
 $wintunUrl = "https://www.wintun.net/builds/wintun-$wintunVer.zip"
@@ -65,8 +65,8 @@ function Verify-StagedWindowsChecksums {
       }
     }
   }
-  if ($checked -lt 7) {
-    throw "Expected at least 7 verified Windows/SmartRoute entries in scripts/SHA256SUMS; found $checked."
+  if ($checked -lt 5) {
+    throw "Expected at least 5 verified Windows/SmartRoute entries in scripts/SHA256SUMS; found $checked."
   }
 }
 
@@ -79,7 +79,6 @@ $downloadsDir = Join-Path $WorkDir "downloads"
 New-Item -ItemType Directory -Force -Path `
   $downloadsDir, `
   $winCoresDir, `
-  (Join-Path $winCoresDir "pt"), `
   (Join-Path $winCoresDir "LICENSES") | Out-Null
 
 Write-Output "=== 1. Downloading & verifying sing-box v$singBoxVer (windows-amd64) ==="

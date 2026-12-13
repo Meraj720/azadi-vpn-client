@@ -29,6 +29,11 @@ data class AetherStartOptions(
     val upstreamProxyUrl: String = "",
     val preferredMasqueVariant: String = "quic",
     val forceGatewayRescan: Boolean = false,
+    val masqueSni: String = "www.cloudflare.com",
+    val enableQuicV2Opener: Boolean = true,
+    val enableH2Fallback: Boolean = true,
+    val enableNoize: Boolean = true,
+    val quickReconnect: Boolean = true,
     val cleanWarpEndpoint: String? = null,
 )
 
@@ -90,6 +95,7 @@ class LocalCoreProcessManager(private val context: Context) {
         private const val KEY_PREFERRED_MASQUE_VARIANT = "preferred_masque_variant"
 
         private val FRAGMENT_RANGE_RE = Regex("^\\d{1,4}(-\\d{1,4})?$")
+        private val MASQUE_SNI_RE = Regex("^[A-Za-z0-9](?:[A-Za-z0-9.,_-]{0,253}[A-Za-z0-9])?$")
         private val ALLOWED_SCAN_MODES = setOf("turbo", "balanced", "thorough", "verified", "ironclad")
         private val ALLOWED_NOISE_PROFILES = setOf("off", "light", "firewall", "balanced", "gfw", "aggressive")
     }
@@ -123,20 +129,54 @@ class LocalCoreProcessManager(private val context: Context) {
         lastDiagnostic = null
     }
 
+    fun hasLastConnCache(): Boolean {
+        val files = workRoot.listFiles() ?: return false
+        return files.any { file ->
+            val lower = file.name.lowercase()
+            file.isFile &&
+                lower.startsWith("aether-") &&
+                lower.endsWith("-lastconn.toml") &&
+                file.length() > 0L
+        }
+    }
+
+    fun invalidateLastConnCache(): Int {
+        val files = workRoot.listFiles() ?: return 0
+        var deleted = 0
+        for (file in files) {
+            val lower = file.name.lowercase()
+            if (file.isFile && lower.startsWith("aether-") && lower.endsWith("-lastconn.toml")) {
+                if (file.delete()) {
+                    deleted++
+                }
+            }
+        }
+        return deleted
+    }
+
     fun startCore(
         options: AetherStartOptions,
         isCancelled: () -> Boolean,
         onStageUpdate: ((String) -> Unit)? = null,
+        onWarpStageUpdate: ((String) -> Unit)? = null,
         onDiagnosticLog: ((String) -> Unit)? = null,
     ): CoreProcessStartResult? {
         lastDiagnostic = null
         val variants = buildVariantChain(options)
+        val hasWarmCache = hasLastConnCache()
 
         for ((index, variant) in variants.withIndex()) {
             if (isCancelled()) return null
 
             val stageLabel = describeVariantStage(options, variant)
             onStageUpdate?.invoke(stageLabel)
+            val isWarmQuickAttempt = options.quickReconnect &&
+                !options.forceGatewayRescan &&
+                hasWarmCache &&
+                variant != "h2_frag"
+            onWarpStageUpdate?.invoke(
+                if (isWarmQuickAttempt) "quick_reconnecting" else "scanning_endpoints",
+            )
 
             val waitBudgetMs = resolveVariantWaitBudgetMs(options, variant)
             val activeSocksPort = findAvailableLoopbackPort(options.preferredSocksPort)
@@ -167,12 +207,14 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     private fun buildVariantChain(options: AetherStartOptions): List<String> {
-        if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
-            return listOf("default")
+        val effProto = when {
+            options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard" ->
+                return listOf("default")
+            options.aetherProtocol == "gool" -> "masque_auto"
+            else -> options.aetherProtocol
         }
-        val effProto = options.aetherProtocol
         val autoMasque = options.engineKey == "aether_masque" &&
-            effProto in setOf("masque_auto", "gool", "mim")
+            effProto in setOf("masque_auto", "mim")
 
         val pref = if (options.forceGatewayRescan) {
             "quic"
@@ -181,8 +223,8 @@ class LocalCoreProcessManager(private val context: Context) {
                 ?: preferredMasqueVariant
         }
 
-        if (autoMasque && effProto == "gool") {
-            return if (pref == "h2") listOf("h2", "mim_h2", "quic") else listOf("quic", "h2", "mim_h2")
+        if (!options.enableH2Fallback) {
+            return listOf("quic")
         }
         if (autoMasque && effProto == "mim") {
             return if (pref == "h2") listOf("h2", "quic") else listOf("quic", "h2")
@@ -209,7 +251,6 @@ class LocalCoreProcessManager(private val context: Context) {
         }
         if (variant == "mim_h2") return "Aether MiM H2"
         return when (options.aetherProtocol) {
-            "gool" -> if (variant == "quic") "Aether Gool" else "Aether Gool (H2)"
             "mim" -> if (variant == "quic") "Aether MiM" else "Aether MiM (H2)"
             "masque_h3" -> "Aether MASQUE H3"
             "masque_h2" -> "Aether MASQUE H2"
@@ -222,7 +263,7 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     private fun resolveVariantWaitBudgetMs(options: AetherStartOptions, variant: String): Int {
-        if (options.aetherProtocol == "gool" || options.aetherProtocol == "mim") {
+        if (options.aetherProtocol == "mim") {
             return 34000
         }
         if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
@@ -409,26 +450,39 @@ class LocalCoreProcessManager(private val context: Context) {
 
         val effProto = when {
             options.engineKey == "aether_wg" -> "wireguard"
+            options.aetherProtocol == "gool" -> "masque_auto"
             variant == "mim_h2" -> "mim"
             else -> options.aetherProtocol
         }
 
-        val useH2 = variant != "quic" || effProto == "masque_h2"
-        val useFragment = options.tlsFragmentEnabled || variant == "h2_frag"
-        val fragSize = options.tlsFragmentSize.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "8-16"
-        val fragDelay = options.tlsFragmentDelay.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "2-10"
+        val isWireguard = effProto == "wireguard"
+        val useH2 = !isWireguard &&
+            options.enableH2Fallback &&
+            (variant != "quic" || effProto == "masque_h2")
+        val useFragment = !isWireguard && (options.tlsFragmentEnabled || variant == "h2_frag")
+        val fragSize = options.tlsFragmentSize.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "10-30"
+        val fragDelay = options.tlsFragmentDelay.trim().takeIf { FRAGMENT_RANGE_RE.matches(it) } ?: "10-20"
         val scanMode = options.scanMode.trim().lowercase().takeIf { ALLOWED_SCAN_MODES.contains(it) } ?: "turbo"
         val baseNoise = options.dpiNoise.trim().lowercase().takeIf { ALLOWED_NOISE_PROFILES.contains(it) } ?: "firewall"
-        val effNoise = if (useH2 && baseNoise == "firewall") "gfw" else baseNoise
+        val effNoise = if (!options.enableNoize) {
+            "off"
+        } else if (useH2 && baseNoise == "firewall") {
+            "gfw"
+        } else {
+            baseNoise
+        }
+        val safeMasqueSni = options.masqueSni.trim().takeIf {
+            it.isNotEmpty() && !it.any(Char::isWhitespace) && MASQUE_SNI_RE.matches(it)
+        } ?: "www.cloudflare.com"
         val ipFlag = when (options.ipPreference.trim().lowercase()) {
             "both" -> "--dual"
             "v6" -> "-6"
             else -> "-4"
         }
 
+        // Hard guardrail: --gool is permanently excluded (`docs/08` §1).
         val protoArgs = when (effProto) {
             "wireguard" -> listOf("--wg")
-            "gool" -> if (useH2) listOf("--gool", "--h2") else listOf("--gool")
             "mim" -> if (useH2) listOf("--mim", "--h2") else listOf("--mim")
             "masque_h3" -> listOf("--masque", "--h3")
             else -> if (useH2) listOf("--masque", "--h2") else listOf("--masque")
@@ -439,7 +493,7 @@ class LocalCoreProcessManager(private val context: Context) {
         val exitCountry = options.exitCountryCode.trim().uppercase()
         val effExitCountry = if (exitCountry.isNotEmpty() && exitCountry != "AUTO") {
             exitCountry
-        } else if (effProto == "gool" || effProto == "mim") {
+        } else if (effProto == "mim") {
             "!IR"
         } else {
             "auto"
@@ -455,6 +509,7 @@ class LocalCoreProcessManager(private val context: Context) {
         val configToml = File(workRoot, "aether-$cfgTag.toml")
 
         val safeUpstream = sanitizeUpstreamUrl(options.upstreamProxyUrl)
+        val useQuick = options.quickReconnect && !options.forceGatewayRescan && variant != "h2_frag"
 
         val cmd = buildList {
             add(binaryFile("libaether.so").absolutePath)
@@ -463,7 +518,17 @@ class LocalCoreProcessManager(private val context: Context) {
             addAll(scanArgs)
             add("--noize")
             add(effNoise)
-            if (effProto != "wireguard") {
+            if (!isWireguard) {
+                add("--masque-sni")
+                add(safeMasqueSni)
+                if (!useH2) {
+                    if (options.enableQuicV2Opener) {
+                        add("--opener")
+                        add("quic-v2")
+                    } else {
+                        add("--no-quic-v2")
+                    }
+                }
                 add("--startup-secs")
                 add(if (useH2) "17" else "9")
             }
@@ -495,7 +560,7 @@ class LocalCoreProcessManager(private val context: Context) {
             }
             add("--config")
             add(configToml.absolutePath)
-            add(if (options.forceGatewayRescan || variant == "h2_frag") "--no-quick-reconnect" else "--quick-reconnect")
+            add(if (useQuick) "--quick-reconnect" else "--no-quick-reconnect")
             add("--validate-secs")
             add(if (useH2) "8" else "7")
         }

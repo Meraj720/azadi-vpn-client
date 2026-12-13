@@ -574,6 +574,20 @@ std::string SanitizeFragmentSpec(const std::string& s,
   return s;
 }
 
+std::string SanitizeMasqueSni(const std::string& s,
+                              const std::string& fallback) {
+  if (s.empty() || s.size() > 255) return fallback;
+  const unsigned char first = static_cast<unsigned char>(s.front());
+  const unsigned char last = static_cast<unsigned char>(s.back());
+  if (!std::isalnum(first) || !std::isalnum(last)) return fallback;
+  for (const unsigned char c : s) {
+    if (!(std::isalnum(c) || c == '.' || c == ',' || c == '_' || c == '-')) {
+      return fallback;
+    }
+  }
+  return s;
+}
+
 bool IsSafeUpstreamUrl(const std::string& s) {
   if (s.empty() || s.size() > 256) return false;
   const bool valid_scheme = s.rfind("socks5://", 0) == 0 ||
@@ -1050,6 +1064,43 @@ bool CoreRunner::ValidateCoreBinariesExist(std::string* missing_name) const {
   return true;
 }
 
+bool CoreRunner::HasQuickReconnectCacheLocked() const {
+  if (runtime_dir_.empty()) return false;
+  WIN32_FIND_DATAW ffd{};
+  const std::wstring pattern = runtime_dir_ + L"\\aether-*-lastconn.toml";
+  HANDLE hFind = ::FindFirstFileW(pattern.c_str(), &ffd);
+  if (hFind == INVALID_HANDLE_VALUE) return false;
+  bool found = false;
+  do {
+    if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+        (ffd.nFileSizeLow > 0 || ffd.nFileSizeHigh > 0)) {
+      found = true;
+      break;
+    }
+  } while (::FindNextFileW(hFind, &ffd));
+  ::FindClose(hFind);
+  return found;
+}
+
+int CoreRunner::InvalidateQuickReconnectCacheLocked() const {
+  if (runtime_dir_.empty()) return 0;
+  WIN32_FIND_DATAW ffd{};
+  const std::wstring pattern = runtime_dir_ + L"\\aether-*-lastconn.toml";
+  HANDLE hFind = ::FindFirstFileW(pattern.c_str(), &ffd);
+  if (hFind == INVALID_HANDLE_VALUE) return 0;
+  int deleted = 0;
+  do {
+    if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+      const std::wstring full = runtime_dir_ + L"\\" + ffd.cFileName;
+      if (::DeleteFileW(full.c_str())) {
+        ++deleted;
+      }
+    }
+  } while (::FindNextFileW(hFind, &ffd));
+  ::FindClose(hFind);
+  return deleted;
+}
+
 std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
   JsonValue req;
   if (!ParseJson(request_json, &req)) {
@@ -1085,6 +1136,11 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
         status_.socks_port = 0;
       }
       status_.kill_switch_active = kill_switch_active_;
+      status_.has_quick_reconnect_cache = HasQuickReconnectCacheLocked();
+      response = BuildResponse(true, status_);
+    } else if (op == "invalidate_aether_cache") {
+      InvalidateQuickReconnectCacheLocked();
+      status_.has_quick_reconnect_cache = HasQuickReconnectCacheLocked();
       response = BuildResponse(true, status_);
     } else if (op == "set_kill_switch") {
       const bool enabled = req.GetBool("enabled", false);
@@ -1184,7 +1240,7 @@ bool CoreRunner::StartUpstreamCoreLocked(
 
   std::string aether_protocol = AllowlistOrDefault(
       req.GetString("aetherProtocol"),
-      {"masque_auto", "masque_h3", "masque_h2", "gool", "mim", "wireguard"},
+      {"masque_auto", "masque_h3", "masque_h2", "mim", "wireguard"},
       "masque_auto");
   if (engine_key == "aether_wg") {
     aether_protocol = "wireguard";
@@ -1195,14 +1251,22 @@ bool CoreRunner::StartUpstreamCoreLocked(
   const std::string scan_mode = AllowlistOrDefault(
       req.GetString("scanMode"),
       {"turbo", "balanced", "thorough", "verified", "ironclad"}, "turbo");
-  const std::string dpi_noise = AllowlistOrDefault(
-      req.GetString("dpiNoise"),
-      {"off", "light", "firewall", "balanced", "gfw", "aggressive"}, "firewall");
+  const bool enable_noize = req.GetBool("enableNoize", true);
+  const std::string dpi_noise = enable_noize
+      ? AllowlistOrDefault(
+            req.GetString("dpiNoise"),
+            {"off", "light", "firewall", "balanced", "gfw", "aggressive"},
+            "firewall")
+      : "off";
+  const std::string masque_sni =
+      SanitizeMasqueSni(req.GetString("masqueSni"), "www.cloudflare.com");
+  const bool enable_quic_v2_opener = req.GetBool("enableQuicV2Opener", true);
+  const bool enable_h2_fallback = req.GetBool("enableH2Fallback", true);
   const bool tls_fragment = req.GetBool("tlsFragmentEnabled", false);
   const std::string frag_size =
-      SanitizeFragmentSpec(req.GetString("tlsFragmentSize"), "8-16");
+      SanitizeFragmentSpec(req.GetString("tlsFragmentSize"), "10-30");
   const std::string frag_delay =
-      SanitizeFragmentSpec(req.GetString("tlsFragmentDelay"), "2-10");
+      SanitizeFragmentSpec(req.GetString("tlsFragmentDelay"), "10-20");
   const bool ech_enabled = req.GetBool("echEnabled", false);
   const bool no_quick_reconnect = req.GetBool("noQuickReconnect", false);
   const std::string ip_pref =
@@ -1236,29 +1300,22 @@ bool CoreRunner::StartUpstreamCoreLocked(
 
   const std::string eff_proto = aether_protocol;
   const bool auto_masque =
-      (eff_proto == "masque_auto" || eff_proto == "gool" || eff_proto == "mim");
+      (eff_proto == "masque_auto" || eff_proto == "mim");
 
-  enum class MasqueVariant { kQuic, kH2, kH2Frag, kMimH2 };
+  enum class MasqueVariant { kQuic, kH2, kH2Frag };
   std::vector<MasqueVariant> variants;
   if (requested_variant == "quic") {
     variants = {MasqueVariant::kQuic};
   } else if (requested_variant == "h2") {
-    variants = {MasqueVariant::kH2};
+    variants = {enable_h2_fallback ? MasqueVariant::kH2 : MasqueVariant::kQuic};
   } else if (requested_variant == "h2_frag") {
-    variants = {MasqueVariant::kH2Frag};
-  } else if (requested_variant == "mim_h2") {
-    variants = {MasqueVariant::kMimH2};
+    variants = {enable_h2_fallback ? MasqueVariant::kH2Frag : MasqueVariant::kQuic};
   } else if (!auto_masque) {
-    variants = {(eff_proto == "masque_h2") ? MasqueVariant::kH2
-                                           : MasqueVariant::kQuic};
-  } else if (eff_proto == "gool") {
-    variants = prefer_masque_h2_
-                   ? std::vector<MasqueVariant>{MasqueVariant::kH2,
-                                                MasqueVariant::kMimH2,
-                                                MasqueVariant::kQuic}
-                   : std::vector<MasqueVariant>{MasqueVariant::kQuic,
-                                                MasqueVariant::kH2,
-                                                MasqueVariant::kMimH2};
+    variants = {(eff_proto == "masque_h2" && enable_h2_fallback)
+                    ? MasqueVariant::kH2
+                    : MasqueVariant::kQuic};
+  } else if (!enable_h2_fallback) {
+    variants = {MasqueVariant::kQuic};
   } else if (eff_proto == "mim") {
     variants = prefer_masque_h2_
                    ? std::vector<MasqueVariant>{MasqueVariant::kH2, MasqueVariant::kQuic}
@@ -1282,8 +1339,7 @@ bool CoreRunner::StartUpstreamCoreLocked(
         ResolveAvailableLoopbackPort(requested_socks_port);
     status_.socks_port = attempt_socks_port;
 
-    const std::string step_proto =
-        (variant == MasqueVariant::kMimH2) ? "mim" : eff_proto;
+    const std::string step_proto = eff_proto;
     // Reuse `aether-masque.toml` across MASQUE modes so warm WARP device
     // registrations and cached gateways persist instead of re-registering.
     const std::wstring cfg_tag =
@@ -1294,19 +1350,20 @@ bool CoreRunner::StartUpstreamCoreLocked(
     const std::wstring cfg = runtime_dir_ + L"\\aether-" + cfg_tag + L".toml";
 
     const bool use_h2 =
-        (variant != MasqueVariant::kQuic) || step_proto == "masque_h2";
+        enable_h2_fallback &&
+        ((variant != MasqueVariant::kQuic) || step_proto == "masque_h2");
     const bool use_fragment =
         tls_fragment || (variant == MasqueVariant::kH2Frag);
     const std::string eff_noise =
-        (variant == MasqueVariant::kH2Frag && dpi_noise == "firewall")
-            ? "gfw"
-            : dpi_noise;
+        !enable_noize
+            ? "off"
+            : ((variant == MasqueVariant::kH2Frag && dpi_noise == "firewall")
+                   ? "gfw"
+                   : dpi_noise);
 
     std::wstring proto_flags;
     if (step_proto == "wireguard") {
       proto_flags = L"--wg";
-    } else if (step_proto == "gool") {
-      proto_flags = use_h2 ? L"--gool --h2" : L"--gool";
     } else if (step_proto == "mim") {
       proto_flags = use_h2 ? L"--mim --h2" : L"--mim";
     } else if (step_proto == "masque_h3") {
@@ -1315,6 +1372,14 @@ bool CoreRunner::StartUpstreamCoreLocked(
       proto_flags = use_h2 ? L"--masque --h2" : L"--masque";
     }
 
+    const std::wstring masque_sni_flag =
+        (step_proto == "wireguard")
+            ? L""
+            : (L" --masque-sni " + Utf8ToWide(masque_sni));
+    const std::wstring opener_flag =
+        (step_proto == "wireguard" || use_h2)
+            ? L""
+            : (enable_quic_v2_opener ? L" --opener quic-v2" : L" --no-quic-v2");
     const std::wstring frag_flags =
         use_fragment ? (L" --fragment --fragment-size " +
                         Utf8ToWide(frag_size) + L" --fragment-delay " +
@@ -1342,7 +1407,7 @@ bool CoreRunner::StartUpstreamCoreLocked(
     const std::string eff_exit_country =
         !exit_country.empty()
             ? exit_country
-            : ((step_proto == "gool" || step_proto == "mim") ? "!IR" : "");
+            : (step_proto == "mim" ? "!IR" : "");
     const std::wstring exit_loc_flag =
         !eff_exit_country.empty()
             ? (L" --exit-loc " + Utf8ToWide(eff_exit_country))
@@ -1350,13 +1415,14 @@ bool CoreRunner::StartUpstreamCoreLocked(
 
     cmd_line = L"\"" + exe_path + L"\" " + proto_flags + ip_flag +
                scan_flag + L" --noize " + Utf8ToWide(eff_noise) +
+               masque_sni_flag + opener_flag +
                startup_flag + frag_flags + ech_flags + peer_flag +
                bind_flag + exit_loc_flag + upstream_flag +
                L" --config \"" + cfg + L"\"" + reconnect_flag;
     last_upstream_cmd_summary_ = SummarizeSafeCommandFlags(cmd_line);
 
     const int wait_budget =
-        (step_proto == "gool" || step_proto == "mim")
+        (step_proto == "mim")
             ? 34000
             : (variant == MasqueVariant::kH2Frag
                    ? 26000
@@ -2375,6 +2441,7 @@ std::string CoreRunner::BuildResponse(bool ok,
   res.object_value["serviceMode"] = {JsonValue::Type::kBool, snap.service_mode};
   res.object_value["reconnecting"] = {JsonValue::Type::kBool, snap.reconnecting};
   res.object_value["killSwitchActive"] = {JsonValue::Type::kBool, snap.kill_switch_active};
+  res.object_value["hasQuickReconnectCache"] = {JsonValue::Type::kBool, snap.has_quick_reconnect_cache};
   res.object_value["uptimeSec"] = {JsonValue::Type::kInt, false, snap.uptime_seconds};
   res.object_value["socksPort"] = {JsonValue::Type::kInt, false, snap.socks_port};
   res.object_value["clashApiPort"] = {JsonValue::Type::kInt, false, snap.clash_api_port};

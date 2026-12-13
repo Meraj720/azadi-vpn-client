@@ -1,0 +1,528 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:azadi_vpn/config/settings/app_settings.dart';
+import 'package:azadi_vpn/config/settings/settings_provider.dart';
+import 'package:azadi_vpn/config/settings/settings_repository.dart';
+import 'package:azadi_vpn/core/audio/audio_service.dart';
+import 'package:azadi_vpn/core/audio/sound_effect.dart';
+import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
+import 'package:azadi_vpn/core/vpn/aether_launch_config.dart';
+import 'package:azadi_vpn/core/vpn/aether_quick_reconnect_manager.dart';
+import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
+import 'package:azadi_vpn/core/vpn/vpn_state.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_bridge.dart';
+import 'package:azadi_vpn/platform/android/android_vpn_engine_adapter.dart';
+import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
+import 'package:azadi_vpn/platform/windows/windows_service_pipe_client.dart';
+import 'package:azadi_vpn/platform/windows/windows_system_proxy_manager.dart';
+import 'package:azadi_vpn/platform/windows/windows_vpn_engine_adapter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _NoopAudioBridge extends PlatformAudioBridge {
+  @override
+  Future<bool> play(AzadiSoundEffect effect) async => false;
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeAndroidBridge extends AndroidVpnBridge {
+  final StreamController<AndroidVpnStatusEvent> statusController =
+      StreamController<AndroidVpnStatusEvent>.broadcast();
+  final List<Map<String, Object?>> connectCalls = <Map<String, Object?>>[];
+  int invalidateCalls = 0;
+  bool shouldFailConnect = false;
+
+  @override
+  Stream<AndroidVpnStatusEvent> get statusEvents => statusController.stream;
+
+  @override
+  Future<bool> hasVpnPermission() async => true;
+
+  @override
+  Future<bool> requestPostNotificationsIfNeeded() async => true;
+
+  @override
+  Future<int> getAndroidSdkInt() async => 34;
+
+  @override
+  Future<AndroidPreparedRuleSets> prepareRuleSets() async {
+    return const AndroidPreparedRuleSets(
+      geoipIrPath: '/data/rules/geoip-ir.srs',
+      geositeIrPath: '/data/rules/geosite-ir.srs',
+      dataDir: '/data/rules',
+    );
+  }
+
+  @override
+  Future<int> invalidateAetherCache() async {
+    invalidateCalls++;
+    return 1;
+  }
+
+  @override
+  Future<AndroidCoreConnectResult> connectCore({
+    required String engineKey,
+    required String singboxConfigJson,
+    required String hevSocks5Yaml,
+    required int socksPort,
+    required int mtu,
+    required int connectTimeoutMs,
+    required int probeTimeoutMs,
+    required bool smartRouteEnabled,
+    bool allowIpv6 = false,
+    String aetherProtocol = 'masque_auto',
+    String exitCountryCode = 'auto',
+    String scanMode = 'turbo',
+    String dpiNoise = 'firewall',
+    bool tlsFragmentEnabled = false,
+    String tlsFragmentSize = '8-16',
+    String tlsFragmentDelay = '2-10',
+    bool echEnabled = false,
+    String ipPreference = 'v4',
+    String upstreamProxyUrl = '',
+    String preferredMasqueVariant = 'quic',
+    bool forceGatewayRescan = false,
+    String masqueSni = 'www.cloudflare.com',
+    bool enableQuicV2Opener = true,
+    bool enableH2Fallback = true,
+    bool enableNoize = true,
+    bool quickReconnect = true,
+    String? cleanWarpEndpoint,
+    bool splitTunnelingEnabled = false,
+    String splitTunnelingMode = 'bypass',
+    List<String> splitTunnelingApps = const <String>[],
+  }) async {
+    connectCalls.add(<String, Object?>{
+      'engineKey': engineKey,
+      'mtu': mtu,
+      'aetherProtocol': aetherProtocol,
+      'masqueSni': masqueSni,
+      'enableQuicV2Opener': enableQuicV2Opener,
+      'enableH2Fallback': enableH2Fallback,
+      'enableNoize': enableNoize,
+      'quickReconnect': quickReconnect,
+      'tlsFragmentEnabled': tlsFragmentEnabled,
+      'tlsFragmentSize': tlsFragmentSize,
+      'tlsFragmentDelay': tlsFragmentDelay,
+      'forceGatewayRescan': forceGatewayRescan,
+    });
+    statusController.add(
+      const AndroidVpnStatusEvent(
+        status: 'connecting',
+        engineKey: 'aether_masque',
+        transportLabel: 'Aether MASQUE',
+        warpStage: 'scanning_endpoints',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    if (shouldFailConnect) {
+      throw const AndroidVpnBridgeException(
+        code: 'PROBE_TIMEOUT',
+        message: 'Simulated handshake timeout',
+      );
+    }
+    return AndroidCoreConnectResult(
+      engineKey: engineKey,
+      transportLabel: 'Aether MASQUE',
+      latencyMs: 38,
+      activeVariant: 'quic',
+    );
+  }
+}
+
+class _FakePipeClient extends WindowsServicePipeClient {
+  final List<Map<String, Object?>> commands = <Map<String, Object?>>[];
+
+  @override
+  Future<bool> isPipeAvailable() async => true;
+
+  @override
+  Future<bool> ensureServiceReady({bool allowElevationPrompt = true}) async => true;
+
+  @override
+  Future<WindowsServiceResponse?> tryPing({bool quickProbe = false}) async {
+    return const WindowsServiceResponse(
+      ok: true,
+      status: 'connected',
+      serviceMode: true,
+      reconnecting: false,
+      uptimeSec: 1,
+      socksPort: 18190,
+      hasQuickReconnectCache: true,
+    );
+  }
+
+  bool failStartCore = false;
+
+  @override
+  Future<WindowsServiceResponse> sendCommand(
+    Map<String, Object?> payload, {
+    int notFoundRetries = 4,
+  }) async {
+    commands.add(payload);
+    if (failStartCore && payload['op'] == 'start_core') {
+      return const WindowsServiceResponse(
+        ok: false,
+        status: 'error',
+        errorCode: 'PROBE_TIMEOUT',
+        serviceMode: true,
+        reconnecting: false,
+        uptimeSec: 0,
+        socksPort: 18190,
+      );
+    }
+    return const WindowsServiceResponse(
+      ok: true,
+      status: 'connected',
+      serviceMode: true,
+      reconnecting: false,
+      uptimeSec: 1,
+      socksPort: 18190,
+    );
+  }
+}
+
+class _NoopProxyManager extends WindowsSystemProxyManager {
+  @override
+  Future<void> clearStaleAzadiProxyIfMatching({required int port}) async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Phase M6.5-B — Aether v2.4.0+ Integration, warp_profile & --gool Guardrail', () {
+    test('AetherLaunchBuilder maps warp_profile dynamically to Aether flags and MTU', () {
+      const defaultSettings = AppSettings();
+      const profile = WarpProfileConfig(
+        engine: 'aether',
+        minVersion: '2.4.0',
+        masqueSni: 'edge-sni.example.com',
+        enableQuicV2Opener: true,
+        enableH2Fallback: true,
+        enableNoize: true,
+        fragment: TlsFragmentSpec(
+          enabled: true,
+          length: '10-30',
+          intervalMs: '10-20',
+        ),
+        mtu: 1340,
+        quickReconnect: true,
+        gool: false,
+      );
+
+      final quicArgs = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: profile,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'quic',
+      );
+      expect(quicArgs, contains('--masque'));
+      expect(quicArgs, isNot(contains('--h2')));
+      expect(quicArgs, containsAllInOrder(<String>['--masque-sni', 'edge-sni.example.com']));
+      expect(quicArgs, containsAllInOrder(<String>['--opener', 'quic-v2']));
+      expect(quicArgs, containsAllInOrder(<String>['--noize', 'firewall']));
+      expect(quicArgs, contains('--fragment'));
+      expect(quicArgs, containsAllInOrder(<String>['--fragment-size', '10-30']));
+      expect(quicArgs, containsAllInOrder(<String>['--fragment-delay', '10-20']));
+      expect(quicArgs, contains('--quick-reconnect'));
+      expect(
+        AetherLaunchBuilder.resolveEffectiveMtu(
+          settings: defaultSettings,
+          warpProfile: profile,
+        ),
+        1340,
+      );
+
+      // TCP 443 --h2 fallback path
+      final h2Args = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: profile,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'h2',
+      );
+      expect(h2Args, containsAllInOrder(<String>['--masque', '--h2']));
+      expect(h2Args, containsAllInOrder(<String>['--noize', 'gfw']));
+      expect(h2Args, isNot(contains('--opener')));
+
+      // Remote disabling flags
+      const restrictedProfile = WarpProfileConfig(
+        masqueSni: 'www.cloudflare.com',
+        enableQuicV2Opener: false,
+        enableH2Fallback: false,
+        enableNoize: false,
+        fragment: TlsFragmentSpec(enabled: false),
+        mtu: 1280,
+        quickReconnect: false,
+      );
+      expect(
+        AetherLaunchBuilder.resolveMasqueVariants(
+          engine: VpnCoreEngine.aetherMasque,
+          protocol: AetherProtocol.masqueAuto,
+          warpProfile: restrictedProfile,
+          preferredVariant: 'h2',
+        ),
+        const <String>['quic'],
+      );
+      final restrictedArgs = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: restrictedProfile,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'quic',
+      );
+      expect(restrictedArgs, contains('--no-quic-v2'));
+      expect(restrictedArgs, containsAllInOrder(<String>['--noize', 'off']));
+      expect(restrictedArgs, isNot(contains('--fragment')));
+      expect(restrictedArgs, contains('--no-quick-reconnect'));
+    });
+
+    test('strictly forbids --gool under any AppSettings or assertNoGoolFlags check', () {
+      const goolSettings = AppSettings(aetherProtocol: AetherProtocol.gool);
+      expect(
+        AetherLaunchBuilder.resolveSafeProtocol(
+          engine: VpnCoreEngine.aetherMasque,
+          settings: goolSettings,
+        ),
+        AetherProtocol.masqueAuto,
+      );
+      final args = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: goolSettings,
+        warpProfile: const WarpProfileConfig(),
+        socksPort: 18190,
+        configFilePath: '/data/aether-masque.toml',
+      );
+      expect(args.any((a) => a.toLowerCase().contains('gool')), isFalse);
+      expect(
+        () => AetherLaunchBuilder.assertNoGoolFlags(<String>['--gool']),
+        throwsStateError,
+      );
+    });
+
+    test('AetherQuickReconnectManager deletes aether-*-lastconn.toml on network change or 2 failures in 5s while preserving identities', () async {
+      final tmpDir = await Directory.systemTemp.createTemp('azadi-lastconn-');
+      addTearDown(() => tmpDir.delete(recursive: true));
+
+      final identityFile = File('${tmpDir.path}${Platform.pathSeparator}aether-masque.toml');
+      final lastConnFile = File('${tmpDir.path}${Platform.pathSeparator}aether-masque-lastconn.toml');
+      await identityFile.writeAsString('device_id = "keep-me"');
+      await lastConnFile.writeAsString('gateway = "162.159.198.1:443"');
+
+      expect(await AetherQuickReconnectManager.hasLastConnCacheInDir(tmpDir), isTrue);
+
+      var now = DateTime.utc(2026, 12, 13, 14, 0, 0);
+      var currentNet = 'wifi-home';
+      final manager = AetherQuickReconnectManager(
+        nowUtc: () => now,
+        networkFingerprintReader: () async => currentNet,
+      );
+
+      // Same network -> keeps cache
+      expect(
+        await manager.prepareBeforeConnect(
+          invalidateCache: () => AetherQuickReconnectManager.deleteLastConnCacheInDir(tmpDir),
+        ),
+        isFalse,
+      );
+      expect(await lastConnFile.exists(), isTrue);
+
+      // Network/carrier switches -> invalidates lastconn.toml and forces fresh scan, keeps identity
+      currentNet = 'cellular-irancell';
+      expect(
+        await manager.prepareBeforeConnect(
+          invalidateCache: () => AetherQuickReconnectManager.deleteLastConnCacheInDir(tmpDir),
+        ),
+        isTrue,
+      );
+      expect(await lastConnFile.exists(), isFalse);
+      expect(await identityFile.exists(), isTrue);
+
+      // Recreate lastconn.toml; 2 failures spaced 7s apart must NOT trip invalidation
+      await lastConnFile.writeAsString('gateway = "162.159.198.2:443"');
+      expect(
+        await manager.recordHandshakeFailure(
+          invalidateCache: () => AetherQuickReconnectManager.deleteLastConnCacheInDir(tmpDir),
+        ),
+        isFalse,
+      );
+      now = now.add(const Duration(seconds: 7));
+      expect(
+        await manager.recordHandshakeFailure(
+          invalidateCache: () => AetherQuickReconnectManager.deleteLastConnCacheInDir(tmpDir),
+        ),
+        isFalse,
+      );
+      expect(await lastConnFile.exists(), isTrue);
+
+      // 2nd failure within 4s of the previous failure MUST delete lastconn.toml & arm full scan
+      now = now.add(const Duration(seconds: 4));
+      expect(
+        await manager.recordHandshakeFailure(
+          invalidateCache: () => AetherQuickReconnectManager.deleteLastConnCacheInDir(tmpDir),
+        ),
+        isTrue,
+      );
+      expect(await lastConnFile.exists(), isFalse);
+      expect(await identityFile.exists(), isTrue);
+      expect(manager.isForceFullScanPending, isTrue);
+    });
+
+    test('exposes live WarpConnectionStage transitions via VpnController + AndroidVpnEngineAdapter and preserves .ir Smart Route', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'vpn.disclosureAccepted': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final fakeBridge = _FakeAndroidBridge();
+      addTearDown(fakeBridge.statusController.close);
+
+      var currentNet = 'wifi-a';
+      var now = DateTime.utc(2026, 12, 13, 14, 0, 0);
+      final qrManager = AetherQuickReconnectManager(
+        nowUtc: () => now,
+        networkFingerprintReader: () async => currentNet,
+      );
+
+      final adapter = AndroidVpnEngineAdapter(
+        bridge: fakeBridge,
+        readSettings: () => const AppSettings(
+          vpnDisclosureAccepted: true,
+          routeMode: AzadiRouteMode.autoDirect,
+        ),
+        readRemoteConfig: () => const RemoteConfigPayload(
+          schemaVersion: 2,
+          revision: 2026121301,
+          warpProfile: WarpProfileConfig(
+            masqueSni: 'custom-sni.cloudflare.com',
+            enableQuicV2Opener: true,
+            enableH2Fallback: true,
+            enableNoize: true,
+            fragment: TlsFragmentSpec(enabled: true, length: '10-30', intervalMs: '10-20'),
+            mtu: 1320,
+            quickReconnect: true,
+          ),
+        ),
+        quickReconnectManager: qrManager,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+          audioServiceProvider.overrideWithValue(AzadiAudioService(_NoopAudioBridge())),
+          vpnEngineAdapterProvider.overrideWithValue(adapter),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final observedStages = <WarpConnectionStage>[];
+      container.listen<VpnSessionState>(
+        vpnControllerProvider,
+        (_, next) => observedStages.add(next.warpStage),
+        fireImmediately: false,
+      );
+
+      await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+      expect(observedStages, contains(WarpConnectionStage.scanningEndpoints));
+      expect(container.read(vpnControllerProvider).isConnected, isTrue);
+      expect(container.read(vpnControllerProvider).warpStage, WarpConnectionStage.connected);
+      expect(fakeBridge.connectCalls.single['masqueSni'], 'custom-sni.cloudflare.com');
+      expect(fakeBridge.connectCalls.single['mtu'], 1320);
+
+      // Disconnect -> resets warpStage to none
+      await container.read(vpnControllerProvider.notifier).disconnect();
+      expect(container.read(vpnControllerProvider).warpStage, WarpConnectionStage.none);
+
+      // Network switch invalidates cache on next connect + 2 failures in 5s triggers invalidation & failed stage
+      currentNet = 'lte-b';
+      fakeBridge.shouldFailConnect = true;
+      await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+      expect(fakeBridge.invalidateCalls, 1);
+      expect(container.read(vpnControllerProvider).isError, isTrue);
+      expect(container.read(vpnControllerProvider).warpStage, WarpConnectionStage.failed);
+
+      now = now.add(const Duration(seconds: 3));
+      await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+      expect(fakeBridge.invalidateCalls, 2);
+
+      // Verify Smart Route .ir bypass remains intact with warpProfile MTU
+      final sbJson = jsonDecode(
+        SingBoxConfigBuilder.buildJson(
+          const SingBoxConfigInput(
+            socksPort: 18190,
+            smartRouteEnabled: true,
+            geoipIrRulePath: r'C:\rules\geoip-ir.srs',
+            geositeIrRulePath: r'C:\rules\geosite-ir.srs',
+            mtu: 1320,
+          ),
+        ),
+      ) as Map<String, Object?>;
+      final inbounds = sbJson['inbounds'] as List<Object?>;
+      expect((inbounds.first as Map)['mtu'], 1320);
+      final route = sbJson['route'] as Map<String, Object?>;
+      final rules = route['rules'] as List<Object?>;
+      expect(
+        rules.any((r) => (r as Map)['domain_suffix'] is List && (r['domain_suffix'] as List).contains('.ir')),
+        isTrue,
+      );
+    });
+
+    test('WindowsVpnEngineAdapter forwards warp_profile IPC fields & invalidates service cache on carrier switch', () async {
+      final pipe = _FakePipeClient()..failStartCore = true;
+      var netFp = 'eth-1';
+      final qrManager = AetherQuickReconnectManager(
+        networkFingerprintReader: () async => netFp,
+      );
+      final adapter = WindowsVpnEngineAdapter(
+        pipeClient: pipe,
+        proxyManager: _NoopProxyManager(),
+        readSettings: () => const AppSettings(
+          windowsConnectionMode: WindowsConnectionMode.tun,
+          routeMode: AzadiRouteMode.autoDirect,
+        ),
+        readRemoteConfig: () => const RemoteConfigPayload(
+          schemaVersion: 2,
+          revision: 2026121301,
+          warpProfile: WarpProfileConfig(
+            masqueSni: 'win-sni.cloudflare.com',
+            enableQuicV2Opener: true,
+            enableH2Fallback: true,
+            enableNoize: true,
+            mtu: 1300,
+            quickReconnect: true,
+          ),
+        ),
+        quickReconnectManager: qrManager,
+      );
+
+      // Prime first fingerprint, then simulate network switch
+      await qrManager.prepareBeforeConnect(invalidateCache: () async {});
+      netFp = 'wifi-2';
+
+      // Trigger connect (fails on loopback probe in test env, after sending start_core IPC)
+      try {
+        await adapter.connect();
+      } on Object {
+        // Expected in unit test without live aether.exe/service
+      }
+
+      expect(pipe.commands.any((c) => c['op'] == 'invalidate_aether_cache'), isTrue);
+      final startCoreCmd = pipe.commands.firstWhere((c) => c['op'] == 'start_core');
+      expect(startCoreCmd['masqueSni'], 'win-sni.cloudflare.com');
+      expect(startCoreCmd['enableQuicV2Opener'], isTrue);
+      expect(startCoreCmd['enableH2Fallback'], isTrue);
+      expect(startCoreCmd['enableNoize'], isTrue);
+      expect(startCoreCmd['noQuickReconnect'], isTrue);
+      expect(startCoreCmd['aetherProtocol'], isNot('gool'));
+    });
+  });
+}

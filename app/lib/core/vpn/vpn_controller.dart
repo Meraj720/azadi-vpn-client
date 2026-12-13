@@ -23,10 +23,12 @@ class VpnConnectResult {
   const VpnConnectResult({
     required this.transportLabel,
     required this.latencyMs,
+    this.warpStage = WarpConnectionStage.none,
   });
 
   final String transportLabel;
   final int latencyMs;
+  final WarpConnectionStage warpStage;
 }
 
 class VpnEngineStatusUpdate {
@@ -35,6 +37,7 @@ class VpnEngineStatusUpdate {
     this.activeTransport,
     this.latencyMs,
     this.errorCode = VpnErrorCode.none,
+    this.warpStage = WarpConnectionStage.none,
     this.isReconnecting = false,
     this.connectedSinceEpochMs,
   });
@@ -43,6 +46,7 @@ class VpnEngineStatusUpdate {
   final String? activeTransport;
   final int? latencyMs;
   final VpnErrorCode errorCode;
+  final WarpConnectionStage warpStage;
   final bool isReconnecting;
   final int? connectedSinceEpochMs;
 }
@@ -467,9 +471,13 @@ class VpnController extends Notifier<VpnSessionState> {
     final attemptId = existingAttemptId ?? ++_connectAttemptSeq;
 
     if (ref.read(appUpdateEvaluationProvider).isUpdateBlocked) {
+      final failedWarpStage = state.warpStage != WarpConnectionStage.none
+          ? WarpConnectionStage.failed
+          : WarpConnectionStage.none;
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
+        warpStage: failedWarpStage,
       );
       _playEffect(AzadiSoundEffect.error);
       return;
@@ -529,6 +537,7 @@ class VpnController extends Notifier<VpnSessionState> {
         VpnConnectionStatus.connected,
         activeTransport: result.transportLabel,
         latencyMs: result.latencyMs,
+        warpStage: result.warpStage,
       );
       _addLog(
         AzadiLogLevel.ok,
@@ -569,9 +578,13 @@ class VpnController extends Notifier<VpnSessionState> {
       final resolvedCode = e.errorCode == VpnErrorCode.none
           ? VpnErrorCode.handshakeTimeout
           : e.errorCode;
+      final failedWarpStage = state.warpStage != WarpConnectionStage.none
+          ? WarpConnectionStage.failed
+          : WarpConnectionStage.none;
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: resolvedCode,
+        warpStage: failedWarpStage,
       );
       _addLog(
         AzadiLogLevel.error,
@@ -592,9 +605,13 @@ class VpnController extends Notifier<VpnSessionState> {
       if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
         return;
       }
+      final failedWarpStage = state.warpStage != WarpConnectionStage.none
+          ? WarpConnectionStage.failed
+          : WarpConnectionStage.none;
       _transitionTo(
         VpnConnectionStatus.error,
         errorCode: VpnErrorCode.coreEngineNotConnected,
+        warpStage: failedWarpStage,
       );
       _addLog(
         AzadiLogLevel.error,
@@ -657,12 +674,16 @@ class VpnController extends Notifier<VpnSessionState> {
           _playEffect(AzadiSoundEffect.disconnected);
         }
       case VpnConnectionStatus.connecting:
+        final nextWarpStage = update.warpStage != WarpConnectionStage.none
+            ? update.warpStage
+            : state.warpStage;
         if (_connectCallInFlight && !silentHydration) {
           _transitionTo(
             VpnConnectionStatus.connecting,
             activeTransport: update.activeTransport ?? state.activeTransport,
-            connectingStage: update.activeTransport,
-            isReconnecting: update.isReconnecting,
+            connectingStage: update.activeTransport ?? state.connectingStage,
+            warpStage: nextWarpStage,
+            isReconnecting: update.isReconnecting || state.isReconnecting,
           );
           return;
         }
@@ -671,6 +692,7 @@ class VpnController extends Notifier<VpnSessionState> {
           VpnConnectionStatus.connecting,
           activeTransport: update.activeTransport ?? state.activeTransport,
           connectingStage: update.activeTransport,
+          warpStage: nextWarpStage,
           isReconnecting: update.isReconnecting,
         );
       case VpnConnectionStatus.connected:
@@ -678,6 +700,11 @@ class VpnController extends Notifier<VpnSessionState> {
         final resolvedTransport =
             update.activeTransport ?? state.activeTransport ?? 'Azadi VPN';
         final resolvedLatency = update.latencyMs ?? state.latencyMs;
+        final resolvedWarpStage = update.warpStage != WarpConnectionStage.none
+            ? update.warpStage
+            : (resolvedTransport.toLowerCase().contains('aether')
+                ? WarpConnectionStage.connected
+                : state.warpStage);
         final restoredAt = (update.connectedSinceEpochMs != null &&
                 update.connectedSinceEpochMs! > 0)
             ? DateTime.fromMillisecondsSinceEpoch(update.connectedSinceEpochMs!)
@@ -687,12 +714,14 @@ class VpnController extends Notifier<VpnSessionState> {
         if (!alreadyConnected ||
             state.activeTransport != resolvedTransport ||
             state.latencyMs != resolvedLatency ||
+            state.warpStage != resolvedWarpStage ||
             (restoredAt != null && state.connectedAt != restoredAt)) {
           _cancelRequested = false;
           _transitionTo(
             VpnConnectionStatus.connected,
             activeTransport: resolvedTransport,
             latencyMs: resolvedLatency,
+            warpStage: resolvedWarpStage,
             connectedAtOverride:
                 restoredAt ?? (alreadyConnected ? state.connectedAt : null),
           );
@@ -719,11 +748,17 @@ class VpnController extends Notifier<VpnSessionState> {
           return;
         }
         if (!state.isError) {
+          final failedStage = update.warpStage != WarpConnectionStage.none
+              ? update.warpStage
+              : (state.warpStage != WarpConnectionStage.none
+                  ? WarpConnectionStage.failed
+                  : WarpConnectionStage.none);
           _transitionTo(
             VpnConnectionStatus.error,
             errorCode: update.errorCode == VpnErrorCode.none
                 ? VpnErrorCode.handshakeTimeout
                 : update.errorCode,
+            warpStage: failedStage,
           );
           if (!silentHydration) {
             _playEffect(AzadiSoundEffect.error);
@@ -1001,12 +1036,19 @@ class VpnController extends Notifier<VpnSessionState> {
     VpnConnectionStatus nextStatus, {
     String? activeTransport,
     String? connectingStage,
+    WarpConnectionStage warpStage = WarpConnectionStage.none,
     bool isReconnecting = false,
     int? latencyMs,
     VpnErrorCode errorCode = VpnErrorCode.none,
     DateTime? connectedAtOverride,
   }) {
     final now = _clock();
+    final resolvedWarpStage = switch (nextStatus) {
+      VpnConnectionStatus.idle => WarpConnectionStage.none,
+      VpnConnectionStatus.connecting => warpStage,
+      VpnConnectionStatus.connected => warpStage,
+      VpnConnectionStatus.error => warpStage,
+    };
     state = VpnSessionState(
       status: nextStatus,
       activeTransport: nextStatus == VpnConnectionStatus.idle ||
@@ -1015,6 +1057,7 @@ class VpnController extends Notifier<VpnSessionState> {
           : activeTransport,
       connectingStage:
           nextStatus == VpnConnectionStatus.connecting ? connectingStage : null,
+      warpStage: resolvedWarpStage,
       isReconnecting:
           nextStatus == VpnConnectionStatus.connecting && isReconnecting,
       latencyMs: nextStatus == VpnConnectionStatus.idle ||

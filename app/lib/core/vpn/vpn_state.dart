@@ -9,6 +9,16 @@ enum VpnConnectionStatus {
   error,
 }
 
+/// Structured WARP (`Aether v2.4.0+`) connection stages exposed to the
+/// controller/state layer for Phase M6.5-D live UI status pills (`docs/08` §3 & §6).
+enum WarpConnectionStage {
+  none,
+  scanningEndpoints,
+  quickReconnecting,
+  connected,
+  failed,
+}
+
 /// Sanitized connection failure categories surfaced to the UI without leaking
 /// user traffic, destination IPs, or raw credentials.
 enum VpnErrorCode {
@@ -27,6 +37,7 @@ class VpnSessionState {
     this.status = VpnConnectionStatus.idle,
     this.activeTransport,
     this.connectingStage,
+    this.warpStage = WarpConnectionStage.none,
     this.isReconnecting = false,
     this.latencyMs,
     this.errorCode = VpnErrorCode.none,
@@ -37,6 +48,7 @@ class VpnSessionState {
   final VpnConnectionStatus status;
   final String? activeTransport;
   final String? connectingStage;
+  final WarpConnectionStage warpStage;
   final bool isReconnecting;
   final int? latencyMs;
   final VpnErrorCode errorCode;
@@ -57,6 +69,7 @@ class VpnSessionState {
     bool clearActiveTransport = false,
     String? connectingStage,
     bool clearConnectingStage = false,
+    WarpConnectionStage? warpStage,
     bool? isReconnecting,
     int? latencyMs,
     bool clearLatency = false,
@@ -71,6 +84,7 @@ class VpnSessionState {
           clearActiveTransport ? null : (activeTransport ?? this.activeTransport),
       connectingStage:
           clearConnectingStage ? null : (connectingStage ?? this.connectingStage),
+      warpStage: warpStage ?? this.warpStage,
       isReconnecting: isReconnecting ?? this.isReconnecting,
       latencyMs: clearLatency ? null : (latencyMs ?? this.latencyMs),
       errorCode: errorCode ?? this.errorCode,
@@ -86,6 +100,7 @@ class VpnSessionState {
             other.status == status &&
             other.activeTransport == activeTransport &&
             other.connectingStage == connectingStage &&
+            other.warpStage == warpStage &&
             other.isReconnecting == isReconnecting &&
             other.latencyMs == latencyMs &&
             other.errorCode == errorCode &&
@@ -98,6 +113,7 @@ class VpnSessionState {
         status,
         activeTransport,
         connectingStage,
+        warpStage,
         isReconnecting,
         latencyMs,
         errorCode,

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
 import '../../core/remote_config/remote_config_models.dart';
+import '../../core/vpn/aether_launch_config.dart';
+import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/core_orchestrator.dart';
 import '../../core/vpn/geo_rules_updater_service.dart';
 import '../../core/vpn/singbox_config_builder.dart';
@@ -27,6 +29,7 @@ class AndroidVpnEngineAdapter
     required this.readSettings,
     RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
+    AetherQuickReconnectManager? quickReconnectManager,
     this.onClashApiPort,
     this.onLoopbackProxyPort,
     this.onMasqueVariantSucceeded,
@@ -34,12 +37,15 @@ class AndroidVpnEngineAdapter
     this.onWarningLog,
     this.onDiagnosticLog,
   })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
-        _orchestrator = orchestrator ?? CoreOrchestrator();
+        _orchestrator = orchestrator ?? CoreOrchestrator(),
+        _quickReconnectManager =
+            quickReconnectManager ?? AetherQuickReconnectManager();
 
   final AndroidVpnBridge bridge;
   final AppSettings Function() readSettings;
   final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
+  final AetherQuickReconnectManager _quickReconnectManager;
 
   final void Function(int port)? onClashApiPort;
   final void Function(int? port)? onLoopbackProxyPort;
@@ -59,6 +65,7 @@ class AndroidVpnEngineAdapter
   @override
   void prepareGatewayRescan() {
     _forceGatewayRescan = true;
+    _quickReconnectManager.requestFullScan();
   }
 
   @override
@@ -111,14 +118,32 @@ class AndroidVpnEngineAdapter
       onLoopbackProxyPort?.call(null);
     }
     final errorCode = _mapNativeErrorCode(event.errorCode);
+    final warpStage = _mapNativeWarpStage(event.warpStage, status);
     return VpnEngineStatusUpdate(
       status: status,
       activeTransport: event.transportLabel,
       latencyMs: event.latencyMs,
       errorCode: errorCode,
+      warpStage: warpStage,
       isReconnecting: event.isReconnecting,
       connectedSinceEpochMs: event.connectedSinceEpochMs,
     );
+  }
+
+  static WarpConnectionStage _mapNativeWarpStage(
+    String? raw,
+    VpnConnectionStatus status,
+  ) {
+    return switch (raw) {
+      'scanning_endpoints' => WarpConnectionStage.scanningEndpoints,
+      'quick_reconnecting' => WarpConnectionStage.quickReconnecting,
+      'connected' => WarpConnectionStage.connected,
+      'failed' => WarpConnectionStage.failed,
+      _ => switch (status) {
+          VpnConnectionStatus.idle => WarpConnectionStage.none,
+          _ => WarpConnectionStage.none,
+        },
+    };
   }
 
   @override
@@ -204,6 +229,7 @@ class AndroidVpnEngineAdapter
       }
 
       final remoteConfig = _readRemoteConfig();
+      final warpProfile = remoteConfig.warpProfile;
       final routing = EffectiveRemoteRouting.resolve(
         settings: settings,
         remoteConfig: remoteConfig,
@@ -217,16 +243,54 @@ class AndroidVpnEngineAdapter
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 
+      final usesAether = resolvedPriority.any(
+        (k) =>
+            k == VpnCoreEngine.aetherMasque.remoteKey ||
+            k == VpnCoreEngine.aetherWireGuard.remoteKey,
+      );
+      var effectiveForceRescan = forceRescan || !warpProfile.quickReconnect;
+      if (usesAether) {
+        final invalidated = await _quickReconnectManager.prepareBeforeConnect(
+          invalidateCache: () async {
+            await bridge.invalidateAetherCache();
+          },
+        );
+        if (invalidated) {
+          effectiveForceRescan = true;
+          onWarningLog?.call(
+            'Cleared WARP quick-reconnect cache due to network change or recent failures; scanning fresh.',
+          );
+        }
+      }
+
       final allowIpv6 = settings.ipPreference != AetherIpPreference.v4;
       final sanitizedAndroidApps = VpnOptionValidators.sanitizeAndroidPackageNames(
         settings.splitTunnelingApps,
       );
-      final preferredVariant = forceRescan
+      final preferredVariant = effectiveForceRescan
           ? 'quic'
           : settings.lastSuccessfulMasqueVariant;
+      final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
+        settings: settings,
+        warpProfile: warpProfile,
+      );
+      final safeProto = AetherLaunchBuilder.resolveSafeProtocol(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: settings,
+      );
+      final effectiveFragmentEnabled =
+          settings.tlsFragmentEnabled || warpProfile.fragment.enabled;
+      final effectiveFragSize = settings.tlsFragmentEnabled
+          ? settings.tlsFragmentSize
+          : warpProfile.fragment.length;
+      final effectiveFragDelay = settings.tlsFragmentEnabled
+          ? settings.tlsFragmentDelay
+          : warpProfile.fragment.intervalMs;
+      final effectiveSni =
+          AetherLaunchBuilder.sanitizeMasqueSni(warpProfile.masqueSni);
 
       onInfoLog?.call(
-        'Android connect plan: mode=${settings.routeMode.storageKey}, chain=${resolvedPriority.join("->")}, mtu=${settings.customMtu}, dns=${routing.dnsServer}, ipv6=$allowIpv6, rules=${resolvedRules.usedUpdated ? "updated" : "bundled"}',
+        'Android connect plan: mode=${settings.routeMode.storageKey}, chain=${resolvedPriority.join("->")}, mtu=$effectiveMtu, sni=$effectiveSni, dns=${routing.dnsServer}, ipv6=$allowIpv6, rules=${resolvedRules.usedUpdated ? "updated" : "bundled"}',
       );
 
       final outcome = await _orchestrator.connectWithFallback(
@@ -239,7 +303,7 @@ class AndroidVpnEngineAdapter
         customPriorityKeys: resolvedPriority,
         dnsServer: routing.dnsServer,
         clashApiPort: EndpointConstants.clashApiPort,
-        customMtu: settings.customMtu,
+        customMtu: effectiveMtu,
         allowIpv6: allowIpv6,
         captureIpv6InTun: true,
         loopbackMixedPort: 18192,
@@ -259,7 +323,12 @@ class AndroidVpnEngineAdapter
           required mtu,
           required connectTimeoutMs,
         }) async {
+          final isWarpEngine = engine == VpnCoreEngine.aetherMasque ||
+              engine == VpnCoreEngine.aetherWireGuard;
           try {
+            final protoKey = engine == VpnCoreEngine.aetherWireGuard
+                ? AetherProtocol.wireguard.storageKey
+                : safeProto.storageKey;
             final result = await bridge.connectCore(
               engineKey: engine.remoteKey,
               singboxConfigJson: singboxConfigJson,
@@ -270,18 +339,25 @@ class AndroidVpnEngineAdapter
               connectTimeoutMs: connectTimeoutMs,
               probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
               smartRouteEnabled: routing.smartRouteEnabled,
-              aetherProtocol: settings.aetherProtocol.storageKey,
+              aetherProtocol: protoKey,
               exitCountryCode: settings.exitCountryCode,
               scanMode: settings.aetherScanMode.cliValue,
-              dpiNoise: settings.dpiNoise.cliValue,
-              tlsFragmentEnabled: settings.tlsFragmentEnabled,
-              tlsFragmentSize: settings.tlsFragmentSize,
-              tlsFragmentDelay: settings.tlsFragmentDelay,
+              dpiNoise: warpProfile.enableNoize
+                  ? settings.dpiNoise.cliValue
+                  : 'off',
+              tlsFragmentEnabled: effectiveFragmentEnabled,
+              tlsFragmentSize: effectiveFragSize,
+              tlsFragmentDelay: effectiveFragDelay,
               echEnabled: settings.echEnabled,
               ipPreference: settings.ipPreference.cliValue,
               upstreamProxyUrl: settings.upstreamProxyUrl,
               preferredMasqueVariant: preferredVariant,
-              forceGatewayRescan: forceRescan,
+              forceGatewayRescan: effectiveForceRescan,
+              masqueSni: effectiveSni,
+              enableQuicV2Opener: warpProfile.enableQuicV2Opener,
+              enableH2Fallback: warpProfile.enableH2Fallback,
+              enableNoize: warpProfile.enableNoize,
+              quickReconnect: warpProfile.quickReconnect,
               cleanWarpEndpoint: routing.cleanWarpEndpoint,
               splitTunnelingEnabled: settings.splitTunnelingEnabled,
               splitTunnelingMode: VpnOptionValidators.normalizeSplitTunnelingMode(
@@ -321,6 +397,19 @@ class AndroidVpnEngineAdapter
                 reason: 'Connection attempt cancelled by user.',
               );
             }
+            if (isWarpEngine) {
+              final tripped = await _quickReconnectManager.recordHandshakeFailure(
+                invalidateCache: () async {
+                  await bridge.invalidateAetherCache();
+                },
+              );
+              if (tripped) {
+                effectiveForceRescan = true;
+                onWarningLog?.call(
+                  '2 consecutive WARP handshake failures within 5s; invalidated quick-reconnect cache.',
+                );
+              }
+            }
             if (e.code == 'PERMISSION_DENIED') {
               throw VpnOrchestrationAbortException(
                 errorCode: VpnErrorCode.vpnPermissionDenied,
@@ -338,9 +427,18 @@ class AndroidVpnEngineAdapter
         },
       );
 
+      final connectedWarp = outcome.engine == VpnCoreEngine.aetherMasque ||
+          outcome.engine == VpnCoreEngine.aetherWireGuard;
+      if (connectedWarp) {
+        await _quickReconnectManager.recordHandshakeSuccess();
+      }
+
       return VpnConnectResult(
         transportLabel: outcome.transportLabel,
         latencyMs: outcome.latencyMs,
+        warpStage: connectedWarp
+            ? WarpConnectionStage.connected
+            : WarpConnectionStage.none,
       );
     } finally {
       _inConnect = false;

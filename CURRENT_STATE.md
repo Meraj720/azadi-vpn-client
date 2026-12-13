@@ -3,7 +3,7 @@
 **Mandatory AI Agent Rule:** Read this file at the start of every coding session, and update it at the end of every completed milestone or significant task so project state never drifts between Antigravity IDE sessions.
 
 * **Last Updated:** `2026-12-13`  
-* **Current Phase:** **Phase M6.5-A Complete (v2.0 Control Plane: Cloudflare Worker `/v2/config` Subset Broker, Offline `Ed25519` KV Partitioning in `admin-tool`, & 4-Channel Client Fetcher with DoH TXT Discovery + Anti-Rollback)** — Next: **Phase M6.5-B (`Aether v2.4.0+` Upgrade)** followed by `M6.5-C`..`M6.5-E` prior to `M7` Release Packaging  
+* **Current Phase:** **Phase M6.5-B Complete (`Aether v2.5.0` Core Upgrade on Windows & Android, Dynamic `warp_profile` Flag Mapping, `--gool` Prohibition, `--quick-reconnect` Cache Invalidation, & Live `WarpConnectionStage` Exposure)** — Next: **Phase M6.5-C (`Global` Dual-Transport, Load Balancing & Server Hardening)** followed by `M6.5-D`..`M6.5-E` prior to `M7` Release Packaging  
 * **Target Version:** `v1.0.0` (Stage 1 Bootstrap MVP, hardened via `Phase M6.5`)  
 * **Active Platforms:** Windows (10/11, x64/ARM64) & Android (API 26+, Google Play `play` flavor \+ `direct` flavor)
 
@@ -15,7 +15,7 @@
 | `docs/01-brand-identity.md` | **Approved** | `Azadi VPN`, `azadivpn.me`, `me.azadivpn.app`, EN/FA taglines & 13 slogans locked |
 | `docs/02-visual-identity.md` | **Approved (Synced 2026-11-29)** | Icons, 8 Tray SVGs, Wordmarks, Lockups, Inter \+ IRANYekan, 5 HTML Studios, Android UI (12 Stitch HTML screens), Windows UI (28 Stitch HTML screens incl. Close Modal), System/EN/Audio defaults, `KB/s`–`MB/s` units, & circular `340–360px` Aura — all synced. |
 | `docs/03-product-requirements.md` | **Approved** | Stage 1 MVP scope, 2 remote popup ad formats (off by default), announcements, optional/forced updates, Play Store rules |
-| `docs/04-tech-stack-architecture.md` | **Approved** | Flutter \+ Riverpod, `sing-box` \+ `Aether 2.4.0` \+ Global `VLESS + Reality` (`global_nodes`) \+ Emergency Rescue Nodes, Cloudflare Pages \+ Local Admin Tool \+ Zero-IP Worker |
+| `docs/04-tech-stack-architecture.md` | **Approved** | Flutter \+ Riverpod, `sing-box` \+ `Aether 2.5.0` (`v2.4.0+`) \+ Global `VLESS + Reality` (`global_nodes`) \+ Emergency Rescue Nodes, Cloudflare Pages \+ Local Admin Tool \+ Zero-IP Worker |
 | `docs/05-security-privacy-threat-model.md` | **Approved** | Zero-Logs, DNS/IPv6 leak guard, Offline Ed25519 Dual-Key, Two-Repo GitHub boundary (`AGPL-3.0` public vs private ops) |
 | `docs/06-implementation-roadmap.md` | **Approved** | 7 VibeCoding Milestones (M1–M7), QA matrix & release checklists (extended with `M6.5` in `docs/08`) |
 | `docs/07-admin-operations-guide.md` | **Approved** | Founder non-technical runbook for all 7 remote controls & emergencies (v2 KV & DoH ops in `docs/08`) |
@@ -29,8 +29,8 @@
 - [x] **M4 — Windows Multi-Core VPN Engine (`AzadiVpnService.exe` \+ `Wintun` \+ System/Local Proxy \+ `sing-box VLESS Reality` \+ 8-Icon Tray)** (`a15d551` \+ Step 4-B Tray RAM trim)  
 - [x] **M5 — Local Offline Admin Tool, Remote Control Plane & Zero-IP Telemetry Worker** (`3e9a70a`)  
 - [x] **M6 — Final UI/UX Screen Layouts & Visual Polish (`Desktop 960×640 + 372×560 Tray Popover` & `Android 3-Tab Mobile`)** (`9e09e76`)  
-- [x] **M6.5-A — v2.0 Control Plane, Worker Broker `/v2/config`, Offline `Ed25519` KV Signing & 4-Channel Client Fetcher** *(Completed `2026-12-13` — awaiting `git push` approval)*  
-- [ ] **M6.5-B — `Aether v2.4.0+` Upgrade (`WARP` Mode)**  
+- [x] **M6.5-A — v2.0 Control Plane, Worker Broker `/v2/config`, Offline `Ed25519` KV Signing & 4-Channel Client Fetcher** *(Completed `2026-12-13` — committed `1b65fdb`)*  
+- [x] **M6.5-B — `Aether v2.4.0+` (`v2.5.0`) Upgrade (`WARP` Mode)** *(Completed `2026-12-13` — committed & pushed)*  
 - [ ] **M6.5-C — `Global` Dual-Transport, Load Balancing & Server Hardening**  
 - [ ] **M6.5-D — `Smart Connect` Engine & `Servers` UI Polish**  
 - [ ] **M6.5-E — Zero-PII Diagnostics & Live Iran ISP QA Matrix**  
@@ -44,9 +44,11 @@
    * **Step 3, Complete Psiphon Removal & Global `VLESS + XTLS-Vision + Reality`:** Removed all `Psiphon` & `Tor` code, models, UI, setup scripts, Android/Windows runners, and binaries (`app/windows/cores/pt/`); kept **Turbo (`Anti-Filter`)** on fast direct `Aether MASQUE` (`SingBoxConfigBuilder` + `aether.exe`); implemented **Global (`Anti-Sanction & AI`)** directly via `sing-box 1.14.5` `VLESS + XTLS-Vision + Reality` nodes (`vpn_routing.global_nodes` / `emergency_nodes` from Ed25519-signed `remote-config.json` or optional git-ignored `%LOCALAPPDATA%\AzadiVPN\global_node_override.json`) with ZERO hardcoded IPs/UUIDs/Reality keys and fast fail-over feedback (`vpnErrorGlobalNodeUnavailable`) when no Global node is active yet; added DNS flush, 25s Smart Reconnect watchdog, `Rescan Gateway`, atomic `.tmp` -> rename geo-rules updater, Named Pipe retries, and `CountryFlagIcon` vectors.  
 2. **Android Leak/Handoff Testing (Active Next):** Android Step 3 Mobile UI polish and Step 4-A battery/CPU/RAM optimizations (`MobileHomeScreen` 1s clock & `VpnController` 25s health watchdog pause in Android background, blocking `Process.waitFor()` core watchdog, and `imageCache.clear()` on `paused/hidden`; verified live on `Xiaomi 2201116PG` with `0` WakeLocks, `~5% -> 0%` background CPU, and stable `tun0` after 30s background) are complete; complete remaining live DNS/IPv6 leak checks (`dnsleaktest.com`, `ipleak.net`) and Wi-Fi <-> Cellular handoff checks before M7 release signing.  
 3. **Founder Offline Backup & Ops Repo Deployment:** Keep offline Ed25519 private keys (`F:\AzadiVPN-Offline-Keys\ed25519_private.key` and `ed25519_backup_private.key`) backed up to encrypted USB storage, and push `admin-tool/` + `cloudflare-worker/` strictly to the private `azadi-vpn-ops` repository.  
-4. **Milestone 7 (M7 — Full QA, Leak Testing & Google Play / Windows Release):** Obtain founder approval on the M7 plan (Inno Setup `AzadiVPN-Setup-1.0.0-x64.exe`, Portable `.zip`, Android `key.properties` signing & final QA matrix) and execute release packaging.
+4. **Milestone 7 (M7 — Full QA, Leak Testing & Google Play / Windows Release):** Recompile Windows `AzadiVpnService.exe` (`app/windows/service/core_runner.h/.cpp` via Visual Studio C++ / MSVC CMake Release build, not present on current headless test environment), obtain founder approval on the M7 plan (Inno Setup `AzadiVPN-Setup-1.0.0-x64.exe`, Portable `.zip`, Android `key.properties` signing & final QA matrix), and execute release packaging.
 
 # **4\. Known Deferred Items & Open Blockers**
+
+* **Windows C++ Service MSVC Rebuild (`M7`):** Changes to `app/windows/service/core_runner.h` and `core_runner.cpp` (`M6.5-B` `warp_profile` flags, `--gool` ban, and `invalidate_aether_cache`) require rebuilding `AzadiVpnService.exe` in a full Visual Studio C++ (MSVC/CMake) environment during `M7` Windows release packaging.
 
 * **Live Hardware QA Status:** Windows desktop live QA is signed off, including Step 4-B release profiling (`0.000%` steady Idle CPU, `AzadiVpnService.exe 2.84 MB / 0% CPU`, `azadi_vpn.exe WorkingSet64` trimmed `-96.1%` from `156.67 MB` open to `6.11 MB` hidden in System Tray with lag-free restore). Android Step 1 (Smart Connect/Turbo/Global core sync, `sing-box 1.14.5` `.ir` Smart Route, full-speed Irancell mobile data, and fast Split Tunneling with real app icons), Step 3 (Stitch mobile UI polish, Back/Resume VPN state hydration, Adaptive/Splash vector clipping & notification icon), and Step 4-A (Idle `93–96 MB` PSS, Connected `256 MB` PSS, `libaether.so` `15–17 MB` RSS, `0` WakeLocks, and `tun0` stable after 30s background) are verified live on physical hardware (`Xiaomi 2201116PG`, Android 13); remaining DNS/IPv6 leak tests and Wi-Fi <-> Cellular handoff checks are next.  
 * **Ops Cloud Deploy Pending:** Live Cloudflare Pages/Worker deployment belongs in private `azadi-vpn-ops`. Remaining release signing and installers belong to Milestone 7 (M7).

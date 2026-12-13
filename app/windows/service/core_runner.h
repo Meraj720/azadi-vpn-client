@@ -32,6 +32,7 @@ struct ServiceStatusSnapshot {
   bool reconnecting = false;
   bool service_mode = false;
   bool kill_switch_active = false;
+  bool has_quick_reconnect_cache = false;
   int64_t uptime_seconds = 0;
   int socks_port = 0;
   int clash_api_port = 0;
@@ -87,6 +88,8 @@ class CoreRunner {
                                       const JsonValue* emergency_outbound,
                                       const SplitTunnelingConfig& split_cfg) const;
   bool ValidateCoreBinariesExist(std::string* missing_name) const;
+  bool HasQuickReconnectCacheLocked() const;
+  int InvalidateQuickReconnectCacheLocked() const;
   std::wstring ResolveRulesDir(const std::string& custom_rules_dir = "") const;
   int ResolveAvailableLoopbackPort(int preferred_port, int exclude_port = 0) const;
   bool WaitForLoopbackTcpReady(int port, int timeout_ms, HANDLE proc) const;

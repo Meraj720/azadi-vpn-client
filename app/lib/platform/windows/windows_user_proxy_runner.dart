@@ -6,8 +6,12 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
+import '../../core/remote_config/remote_config_models.dart';
+import '../../core/vpn/aether_launch_config.dart';
+import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/geo_rules_updater_service.dart';
 import '../../core/vpn/singbox_config_builder.dart';
+import '../../core/vpn/vpn_state.dart';
 import 'socks5_health_prober.dart';
 import 'windows_process_and_port_helper.dart';
 import 'windows_system_proxy_manager.dart';
@@ -60,6 +64,24 @@ class WindowsUserProxyRunner {
     return dir;
   }
 
+  Future<bool> hasQuickReconnectCache() async {
+    try {
+      final dir = await _runtimeDir();
+      return await AetherQuickReconnectManager.hasLastConnCacheInDir(dir);
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<int> invalidateQuickReconnectCache() async {
+    try {
+      final dir = await _runtimeDir();
+      return await AetherQuickReconnectManager.deleteLastConnCacheInDir(dir);
+    } on Object {
+      return 0;
+    }
+  }
+
   Future<
       ({
         int latencyMs,
@@ -73,10 +95,12 @@ class WindowsUserProxyRunner {
     required int socksPort,
     required int mixedPort,
     required AppSettings settings,
+    WarpProfileConfig warpProfile = const WarpProfileConfig(),
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool Function() isCancelled,
     void Function(String variant)? onMasqueVariantSucceeded,
+    void Function(WarpConnectionStage stage)? onWarpStage,
     String? cleanWarpEndpoint,
     bool forceGatewayRescan = false,
   }) async {
@@ -107,46 +131,42 @@ class WindowsUserProxyRunner {
         engine == VpnCoreEngine.globalReality;
 
     if (!isDirectSingBox) {
-      final effProto = settings.aetherProtocol;
+      final effProto = AetherLaunchBuilder.resolveSafeProtocol(
+        engine: engine,
+        settings: settings,
+      );
       final autoMasque = engine == VpnCoreEngine.aetherMasque &&
           (effProto == AetherProtocol.masqueAuto ||
-              effProto == AetherProtocol.gool ||
               effProto == AetherProtocol.mim);
+      final hasMasqueIdentity = File(
+        '${workDir.path}${Platform.pathSeparator}aether-masque.toml',
+      ).existsSync();
+      final hasLastConn =
+          await AetherQuickReconnectManager.hasLastConnCacheInDir(workDir);
 
-      final List<String> variants;
-      if (autoMasque && effProto == AetherProtocol.gool) {
-        variants = _preferMasqueVariant == 'h2'
-            ? const <String>['h2', 'mim_h2', 'quic']
-            : const <String>['quic', 'h2', 'mim_h2'];
-      } else if (autoMasque && effProto == AetherProtocol.mim) {
-        variants = _preferMasqueVariant == 'h2'
-            ? const <String>['h2', 'quic']
-            : const <String>['quic', 'h2'];
-      } else if (autoMasque) {
-        final hasMasqueIdentity = File(
-          '${workDir.path}${Platform.pathSeparator}aether-masque.toml',
-        ).existsSync();
-        variants = switch (_preferMasqueVariant) {
-          'h2' => const <String>['h2', 'h2_frag', 'quic'],
-          'h2_frag' when hasMasqueIdentity =>
-            const <String>['h2_frag', 'h2', 'quic'],
-          'h2_frag' => const <String>['h2', 'h2_frag', 'quic'],
-          _ => const <String>['quic', 'h2', 'h2_frag'],
-        };
-      } else if (engine == VpnCoreEngine.aetherMasque &&
-          effProto == AetherProtocol.masqueH2) {
-        variants = const <String>['h2'];
-      } else if (engine == VpnCoreEngine.aetherMasque) {
-        variants = const <String>['quic'];
-      } else {
-        variants = const <String>['default'];
-      }
+      final variants = AetherLaunchBuilder.resolveMasqueVariants(
+        engine: engine,
+        protocol: effProto,
+        warpProfile: warpProfile,
+        preferredVariant: _preferMasqueVariant,
+        hasMasqueIdentity: hasMasqueIdentity,
+      );
 
       for (final variant in variants) {
         if (isCancelled()) {
           await stopAll();
           return null;
         }
+        final isWarmQuickAttempt = warpProfile.quickReconnect &&
+            !forceGatewayRescan &&
+            hasLastConn &&
+            variant != 'h2_frag';
+        onWarpStage?.call(
+          isWarmQuickAttempt
+              ? WarpConnectionStage.quickReconnecting
+              : WarpConnectionStage.scanningEndpoints,
+        );
+
         activeSocksPort =
             await WindowsProcessAndPortHelper.findAvailableLoopbackPort(
           socksPort,
@@ -157,6 +177,7 @@ class WindowsUserProxyRunner {
           workDir: workDir,
           socksPort: activeSocksPort,
           settings: settings,
+          warpProfile: warpProfile,
           masqueVariant: variant,
           cleanWarpEndpoint: cleanWarpEndpoint,
           forceGatewayRescan: forceGatewayRescan,
@@ -165,16 +186,13 @@ class WindowsUserProxyRunner {
           continue;
         }
 
-        final variantWaitMs =
-            (effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
-                ? 34000
-                : (variant == 'h2_frag'
-                    ? 26000
-                    : (variant == 'h2'
-                        ? 22000
-                        : (effProto == AetherProtocol.wireguard
-                            ? 26000
-                            : 18000)));
+        final variantWaitMs = effProto == AetherProtocol.mim
+            ? 34000
+            : (variant == 'h2_frag'
+                ? 26000
+                : (variant == 'h2'
+                    ? 22000
+                    : (effProto == AetherProtocol.wireguard ? 26000 : 18000)));
 
         final proc = await Process.start(
           launch.exePath,
@@ -436,6 +454,7 @@ class WindowsUserProxyRunner {
     required Directory workDir,
     required int socksPort,
     required AppSettings settings,
+    required WarpProfileConfig warpProfile,
     String masqueVariant = 'quic',
     String? cleanWarpEndpoint,
     bool forceGatewayRescan = false,
@@ -448,109 +467,34 @@ class WindowsUserProxyRunner {
     final aetherExe = '$coresDir${Platform.pathSeparator}aether.exe';
     if (!File(aetherExe).existsSync()) return null;
 
-    final safeCleanEp = (cleanWarpEndpoint != null &&
-            cleanWarpEndpoint.trim().isNotEmpty &&
-            !RegExp(r'\s').hasMatch(cleanWarpEndpoint))
-        ? cleanWarpEndpoint.trim()
-        : null;
-    final exitCountry = AzadiCountries.normalizeCode(settings.exitCountryCode);
-    final upstreamUrl =
-        VpnOptionValidators.sanitizeUpstreamProxyUrl(settings.upstreamProxyUrl);
-
-    var effProto = engine == VpnCoreEngine.aetherWireGuard
-        ? AetherProtocol.wireguard
-        : (masqueVariant == 'mim_h2'
-            ? AetherProtocol.mim
-            : settings.aetherProtocol);
-
-    final useH2 =
-        masqueVariant != 'quic' || effProto == AetherProtocol.masqueH2;
-    final useFragment =
-        settings.tlsFragmentEnabled || masqueVariant == 'h2_frag';
-    final fragSize = VpnOptionValidators.sanitizeFragmentSpec(
-      settings.tlsFragmentSize,
-      fallback: '8-16',
+    final effProto = AetherLaunchBuilder.resolveSafeProtocol(
+      engine: engine,
+      settings: settings,
+      masqueVariant: masqueVariant,
     );
-    final fragDelay = VpnOptionValidators.sanitizeFragmentSpec(
-      settings.tlsFragmentDelay,
-      fallback: '2-10',
-    );
-    final effNoise =
-        (masqueVariant == 'h2_frag' && settings.dpiNoise == DpiNoiseProfile.firewall)
-            ? 'gfw'
-            : settings.dpiNoise.cliValue;
-    final ipFlag = switch (settings.ipPreference) {
-      AetherIpPreference.v4 => '-4',
-      AetherIpPreference.both => '--dual',
-      AetherIpPreference.v6 => '-6',
-    };
-
-    final protoArgs = switch (effProto) {
-      AetherProtocol.wireguard => const <String>['--wg'],
-      AetherProtocol.gool => <String>['--gool', if (useH2) '--h2'],
-      AetherProtocol.mim => <String>['--mim', if (useH2) '--h2'],
-      AetherProtocol.masqueH3 => const <String>['--masque', '--h3'],
-      AetherProtocol.masqueAuto || AetherProtocol.masqueH2 => <String>[
-          '--masque',
-          if (useH2) '--h2',
-        ],
-    };
-
-    final scanArgs = settings.aetherScanMode == AetherScanMode.turbo
-        ? const <String>['--turbo']
-        : <String>['--scan', settings.aetherScanMode.cliValue];
-
-    final chainArgs = <String>['--bind', '127.0.0.1:$socksPort'];
-    final exitIsAether = settings.routeMode != AzadiRouteMode.globalReality;
-    final effExitCountry = exitCountry != 'auto'
-        ? exitCountry
-        : ((effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
-            ? AzadiCountries.nonIranSpec
-            : 'auto');
     final cfgTag = (effProto == AetherProtocol.masqueAuto ||
             effProto == AetherProtocol.masqueH3 ||
             effProto == AetherProtocol.masqueH2)
         ? 'masque'
         : effProto.storageKey;
+    final configPath =
+        '${workDir.path}${Platform.pathSeparator}aether-$cfgTag.toml';
+
+    final args = AetherLaunchBuilder.buildArgs(
+      engine: engine,
+      settings: settings,
+      warpProfile: warpProfile,
+      socksPort: socksPort,
+      configFilePath: configPath,
+      masqueVariant: masqueVariant,
+      cleanWarpEndpoint: cleanWarpEndpoint,
+      forceFullScan: forceGatewayRescan,
+      isAndroid: false,
+    );
 
     return (
       exePath: aetherExe,
-      args: <String>[
-        ...protoArgs,
-        ipFlag,
-        ...scanArgs,
-        '--noize',
-        effNoise,
-        if (effProto != AetherProtocol.wireguard) ...<String>[
-          '--startup-secs',
-          useH2 ? '14' : '9',
-        ],
-        if (useFragment) ...<String>[
-          '--fragment',
-          '--fragment-size',
-          fragSize,
-          '--fragment-delay',
-          fragDelay,
-        ],
-        if (settings.echEnabled) ...<String>['--ech', 'auto', '--enable-ech-grease'],
-        if (safeCleanEp != null) ...<String>[
-          useH2 ? '--h2-peer' : '--peer',
-          safeCleanEp,
-        ],
-        ...chainArgs,
-        if (exitIsAether && effExitCountry != 'auto') ...<String>[
-          '--exit-loc',
-          effExitCountry,
-        ],
-        if (upstreamUrl.isNotEmpty) ...<String>['--upstream', upstreamUrl],
-        '--config',
-        '${workDir.path}${Platform.pathSeparator}aether-$cfgTag.toml',
-        (forceGatewayRescan || masqueVariant == 'h2_frag')
-            ? '--no-quick-reconnect'
-            : '--quick-reconnect',
-        '--validate-secs',
-        useH2 ? '6' : '7',
-      ],
+      args: args,
       env: const <String, String>{},
     );
   }

@@ -263,6 +263,11 @@ class VpnBridgeHandler(private val activity: Activity) {
                 val upstreamProxyUrl = call.argument<String>("upstreamProxyUrl") ?: ""
                 val preferredMasqueVariant = call.argument<String>("preferredMasqueVariant") ?: "quic"
                 val forceGatewayRescan = call.argument<Boolean>("forceGatewayRescan") ?: false
+                val masqueSni = call.argument<String>("masqueSni") ?: "www.cloudflare.com"
+                val enableQuicV2Opener = call.argument<Boolean>("enableQuicV2Opener") ?: true
+                val enableH2Fallback = call.argument<Boolean>("enableH2Fallback") ?: true
+                val enableNoize = call.argument<Boolean>("enableNoize") ?: true
+                val quickReconnect = call.argument<Boolean>("quickReconnect") ?: true
                 val cleanWarpEndpoint = call.argument<String>("cleanWarpEndpoint")
                 val splitTunnelingEnabled = call.argument<Boolean>("splitTunnelingEnabled") ?: false
                 val splitTunnelingMode = call.argument<String>("splitTunnelingMode") ?: "bypass"
@@ -299,6 +304,11 @@ class VpnBridgeHandler(private val activity: Activity) {
                                 upstreamProxyUrl = upstreamProxyUrl,
                                 preferredMasqueVariant = preferredMasqueVariant,
                                 forceGatewayRescan = forceGatewayRescan,
+                                masqueSni = masqueSni,
+                                enableQuicV2Opener = enableQuicV2Opener,
+                                enableH2Fallback = enableH2Fallback,
+                                enableNoize = enableNoize,
+                                quickReconnect = quickReconnect,
                                 cleanWarpEndpoint = cleanWarpEndpoint,
                                 splitTunnelingEnabled = splitTunnelingEnabled,
                                 splitTunnelingMode = splitTunnelingMode,
@@ -330,6 +340,17 @@ class VpnBridgeHandler(private val activity: Activity) {
                         }
                     }
                 }
+            }
+
+            "invalidateAetherCache" -> {
+                val deleted = VpnSessionCoordinator.invalidateAetherCache(activity.applicationContext)
+                result.success(deleted)
+            }
+
+            "hasAetherQuickReconnectCache" -> {
+                result.success(
+                    VpnSessionCoordinator.hasAetherQuickReconnectCache(activity.applicationContext),
+                )
             }
 
             "cancelConnecting" -> {

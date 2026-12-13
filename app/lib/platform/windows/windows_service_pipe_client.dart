@@ -26,6 +26,7 @@ class WindowsServiceResponse {
     this.serviceMtimeMs = 0,
     this.lastDiagnostic,
     this.killSwitchActive = false,
+    this.hasQuickReconnectCache = false,
   });
 
   final bool ok;
@@ -44,6 +45,7 @@ class WindowsServiceResponse {
   final int serviceMtimeMs;
   final String? lastDiagnostic;
   final bool killSwitchActive;
+  final bool hasQuickReconnectCache;
 
   factory WindowsServiceResponse.fromMap(Map<String, Object?> map) {
     return WindowsServiceResponse(
@@ -63,6 +65,7 @@ class WindowsServiceResponse {
       serviceMtimeMs: (map['serviceMtimeMs'] as num?)?.toInt() ?? 0,
       lastDiagnostic: map['lastDiagnostic'] as String?,
       killSwitchActive: map['killSwitchActive'] == true,
+      hasQuickReconnectCache: map['hasQuickReconnectCache'] == true,
     );
   }
 }

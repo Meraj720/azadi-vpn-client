@@ -85,6 +85,11 @@ data class CoreStartPayload(
     val upstreamProxyUrl: String = "",
     val preferredMasqueVariant: String = "quic",
     val forceGatewayRescan: Boolean = false,
+    val masqueSni: String = "www.cloudflare.com",
+    val enableQuicV2Opener: Boolean = true,
+    val enableH2Fallback: Boolean = true,
+    val enableNoize: Boolean = true,
+    val quickReconnect: Boolean = true,
     val cleanWarpEndpoint: String? = null,
     val splitTunnelingEnabled: Boolean = false,
     val splitTunnelingMode: String = "bypass",
@@ -144,6 +149,9 @@ object VpnSessionCoordinator {
     private var lastTransportLabel: String? = null
 
     @Volatile
+    private var lastWarpStage: String? = null
+
+    @Volatile
     private var lastLatencyMs: Int? = null
 
     @Volatile
@@ -194,6 +202,7 @@ object VpnSessionCoordinator {
             "status" to currentStatus,
             "engineKey" to lastEngineKey,
             "transportLabel" to lastTransportLabel,
+            "warpStage" to lastWarpStage,
             "latencyMs" to lastLatencyMs,
             "errorCode" to lastErrorCode,
             "isReconnecting" to lastIsReconnecting,
@@ -206,11 +215,18 @@ object VpnSessionCoordinator {
     private fun resetStateToIdleLocked() {
         currentStatus = "idle"
         lastErrorCode = null
+        lastWarpStage = null
         lastIsReconnecting = false
         connectedSinceEpochMs = null
         activeClashApiPort = 0
         activeLoopbackProxyPort = 0
     }
+
+    fun invalidateAetherCache(context: Context): Int =
+        ensureCoreManager(context).invalidateLastConnCache()
+
+    fun hasAetherQuickReconnectCache(context: Context): Boolean =
+        ensureCoreManager(context).hasLastConnCache()
 
     fun isCancelled(): Boolean = cancelled.get()
 
@@ -288,6 +304,11 @@ object VpnSessionCoordinator {
                         upstreamProxyUrl = payload.upstreamProxyUrl,
                         preferredMasqueVariant = payload.preferredMasqueVariant,
                         forceGatewayRescan = payload.forceGatewayRescan,
+                        masqueSni = payload.masqueSni,
+                        enableQuicV2Opener = payload.enableQuicV2Opener,
+                        enableH2Fallback = payload.enableH2Fallback,
+                        enableNoize = payload.enableNoize,
+                        quickReconnect = payload.quickReconnect,
                         cleanWarpEndpoint = payload.cleanWarpEndpoint,
                     ),
                     isCancelled = { cancelled.get() },
@@ -297,6 +318,14 @@ object VpnSessionCoordinator {
                             status = "connecting",
                             engineKey = payload.engineKey,
                             transportLabel = stageLabel,
+                        )
+                    },
+                    onWarpStageUpdate = { warpStage ->
+                        emitStatusEvent(
+                            status = "connecting",
+                            engineKey = payload.engineKey,
+                            transportLabel = transportDisplay,
+                            warpStage = warpStage,
                         )
                     },
                     onDiagnosticLog = { diag ->
@@ -502,6 +531,7 @@ object VpnSessionCoordinator {
         status: String,
         engineKey: String? = lastEngineKey,
         transportLabel: String? = lastTransportLabel,
+        warpStage: String? = lastWarpStage,
         latencyMs: Int? = lastLatencyMs,
         errorCode: String? = null,
         isReconnecting: Boolean = false,
@@ -511,6 +541,7 @@ object VpnSessionCoordinator {
             currentStatus = status
             lastEngineKey = engineKey
             lastTransportLabel = transportLabel
+            lastWarpStage = warpStage
             lastLatencyMs = latencyMs
             lastErrorCode = errorCode
             lastIsReconnecting = isReconnecting
@@ -520,8 +551,20 @@ object VpnSessionCoordinator {
                         connectedSinceEpochMs = System.currentTimeMillis()
                     }
                     lastErrorCode = null
+                    if (engineKey == "aether_masque" || engineKey == "aether_wg") {
+                        lastWarpStage = "connected"
+                    }
                 }
-                "idle", "error" -> {
+                "idle" -> {
+                    lastWarpStage = null
+                    connectedSinceEpochMs = null
+                    activeClashApiPort = 0
+                    activeLoopbackProxyPort = 0
+                }
+                "error" -> {
+                    if (lastWarpStage != null) {
+                        lastWarpStage = "failed"
+                    }
                     connectedSinceEpochMs = null
                     activeClashApiPort = 0
                     activeLoopbackProxyPort = 0
@@ -1404,6 +1447,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
 
         if (notifyReconnect && !isStopping.get()) {
+            // Invalidate cached WARP gateway on OS network/carrier transition (`docs/08` §3).
+            VpnSessionCoordinator.invalidateAetherCache(this)
             VpnSessionCoordinator.emitStatusEvent(
                 status = "connecting",
                 isReconnecting = true,

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/settings/app_settings.dart';
 import '../../core/constants/endpoint_constants.dart';
 import '../../core/remote_config/remote_config_models.dart';
+import '../../core/vpn/aether_launch_config.dart';
+import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/core_orchestrator.dart';
 import '../../core/vpn/singbox_config_builder.dart';
 import '../../core/vpn/vpn_controller.dart';
@@ -32,12 +34,15 @@ class WindowsVpnEngineAdapter
     required this.readSettings,
     RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
+    AetherQuickReconnectManager? quickReconnectManager,
     this.onClashApiPort,
     this.onMasqueVariantSucceeded,
     this.onWarningLog,
     this.onDiagnosticLog,
   })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
-        _orchestrator = orchestrator ?? CoreOrchestrator() {
+        _orchestrator = orchestrator ?? CoreOrchestrator(),
+        _quickReconnectManager =
+            quickReconnectManager ?? AetherQuickReconnectManager() {
     _userProxyRunner = WindowsUserProxyRunner(
       proxyManager: proxyManager,
       onDiagnosticLog: onDiagnosticLog,
@@ -59,6 +64,7 @@ class WindowsVpnEngineAdapter
   final AppSettings Function() readSettings;
   final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
+  final AetherQuickReconnectManager _quickReconnectManager;
   final void Function(int port)? onClashApiPort;
   final void Function(String variant)? onMasqueVariantSucceeded;
   final void Function(String message)? onWarningLog;
@@ -87,6 +93,20 @@ class WindowsVpnEngineAdapter
   void prepareGatewayRescan() {
     _forceGatewayRescan = true;
     _preferMasqueVariant = 'quic';
+    _quickReconnectManager.requestFullScan();
+  }
+
+  Future<void> _invalidateAllAetherCaches() async {
+    await _userProxyRunner.invalidateQuickReconnectCache();
+    if (await pipeClient.isPipeAvailable()) {
+      try {
+        await pipeClient.sendCommand(
+          const <String, Object?>{'op': 'invalidate_aether_cache'},
+        );
+      } on Object {
+        // Safe fallback if service pipe is not running yet.
+      }
+    }
   }
 
   @override
@@ -187,6 +207,7 @@ class WindowsVpnEngineAdapter
         );
       }
       final remoteConfig = _readRemoteConfig();
+      final warpProfile = remoteConfig.warpProfile;
       final routing = EffectiveRemoteRouting.resolve(
         settings: settings,
         remoteConfig: remoteConfig,
@@ -200,6 +221,31 @@ class WindowsVpnEngineAdapter
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 
+      final usesAether = resolvedPriority.any(
+        (k) =>
+            k == VpnCoreEngine.aetherMasque.remoteKey ||
+            k == VpnCoreEngine.aetherWireGuard.remoteKey,
+      );
+      var effectiveForceRescan = forceRescan || !warpProfile.quickReconnect;
+      if (usesAether) {
+        final invalidated = await _quickReconnectManager.prepareBeforeConnect(
+          invalidateCache: _invalidateAllAetherCaches,
+        );
+        if (invalidated) {
+          effectiveForceRescan = true;
+          onWarningLog?.call(
+            'Cleared WARP quick-reconnect cache due to network change or recent failures; scanning fresh.',
+          );
+        }
+      }
+
+      final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
+        settings: settings,
+        warpProfile: warpProfile,
+      );
+
+      var lastWarpStage = WarpConnectionStage.none;
+
       final outcome = await _orchestrator.connectWithFallback(
         androidSdkInt: 0,
         smartRouteEnabled: routing.smartRouteEnabled,
@@ -210,7 +256,7 @@ class WindowsVpnEngineAdapter
         customPriorityKeys: resolvedPriority,
         dnsServer: routing.dnsServer,
         clashApiPort: EndpointConstants.clashApiPort,
-        customMtu: settings.customMtu,
+        customMtu: effectiveMtu,
         inboundMode: inboundMode,
         localProxyPort: EndpointConstants.windowsMixedProxyPort,
         tunInterfaceName: 'AzadiVPN',
@@ -226,8 +272,10 @@ class WindowsVpnEngineAdapter
         splitTunnelingDomains: settings.splitTunnelingDomains,
         splitTunnelingIps: settings.splitTunnelingIps,
         splitTunnelingExcludeLan: settings.splitTunnelingExcludeLan,
-        onAttemptingEngine: (engine) =>
-            onProgress?.call(_describeEngineLabel(engine, settings)),
+        onAttemptingEngine: (engine) {
+          final label = _describeEngineLabel(engine, settings);
+          onProgress?.call(label);
+        },
         startTransport: ({
           required engine,
           required singboxConfigJson,
@@ -236,64 +284,114 @@ class WindowsVpnEngineAdapter
           required mtu,
           required connectTimeoutMs,
         }) async {
-          if (inboundMode == SingBoxInboundMode.tun) {
-            return _connectViaServicePipe(
-              engine: engine,
-              singboxConfigJson: singboxConfigJson,
-              socksPort: socksPort,
-              mtu: mtu,
-              settings: settings,
-              smartRouteEnabled: routing.smartRouteEnabled,
-              dnsServer: routing.dnsServer,
-              connectTimeoutMs: connectTimeoutMs,
-              cleanWarpEndpoint: routing.cleanWarpEndpoint,
-              rulesDir: rules.rulesDir,
-              forceGatewayRescan: forceRescan,
+          final isWarpEngine = engine == VpnCoreEngine.aetherMasque ||
+              engine == VpnCoreEngine.aetherWireGuard;
+
+          void emitWarpStage(WarpConnectionStage stage, String label) {
+            lastWarpStage = stage;
+            _emitStatus(
+              VpnEngineStatusUpdate(
+                status: VpnConnectionStatus.connecting,
+                activeTransport: label,
+                warpStage: stage,
+              ),
             );
           }
 
-          final proxyResult = await _userProxyRunner.startCandidate(
-            engine: engine,
-            inboundMode: inboundMode,
-            singboxConfigJson: singboxConfigJson,
-            socksPort: socksPort,
-            mixedPort: EndpointConstants.windowsMixedProxyPort,
-            settings: settings,
-            connectTimeoutMs: connectTimeoutMs,
-            probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
-            isCancelled: () => _orchestrator.isCancelled || _isStopping,
-            forceGatewayRescan: forceRescan,
-            onMasqueVariantSucceeded: (variant) {
-              _preferMasqueVariant = variant;
-              onMasqueVariantSucceeded?.call(variant);
-            },
-            cleanWarpEndpoint: routing.cleanWarpEndpoint,
-          );
-          if (proxyResult == null) {
-            throw StateError('${engine.displayName} handshake or probe failed.');
+          try {
+            if (inboundMode == SingBoxInboundMode.tun) {
+              return await _connectViaServicePipe(
+                engine: engine,
+                singboxConfigJson: singboxConfigJson,
+                socksPort: socksPort,
+                mtu: mtu,
+                settings: settings,
+                warpProfile: warpProfile,
+                smartRouteEnabled: routing.smartRouteEnabled,
+                dnsServer: routing.dnsServer,
+                connectTimeoutMs: connectTimeoutMs,
+                cleanWarpEndpoint: routing.cleanWarpEndpoint,
+                rulesDir: rules.rulesDir,
+                forceGatewayRescan: effectiveForceRescan,
+                onWarpStage: isWarpEngine
+                    ? (s) => emitWarpStage(s, _describeEngineLabel(engine, settings))
+                    : null,
+              );
+            }
+
+            final proxyResult = await _userProxyRunner.startCandidate(
+              engine: engine,
+              inboundMode: inboundMode,
+              singboxConfigJson: singboxConfigJson,
+              socksPort: socksPort,
+              mixedPort: EndpointConstants.windowsMixedProxyPort,
+              settings: settings,
+              warpProfile: warpProfile,
+              connectTimeoutMs: connectTimeoutMs,
+              probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
+              isCancelled: () => _orchestrator.isCancelled || _isStopping,
+              forceGatewayRescan: effectiveForceRescan,
+              onMasqueVariantSucceeded: (variant) {
+                _preferMasqueVariant = variant;
+                onMasqueVariantSucceeded?.call(variant);
+              },
+              onWarpStage: isWarpEngine
+                  ? (s) => emitWarpStage(s, _describeEngineLabel(engine, settings))
+                  : null,
+              cleanWarpEndpoint: routing.cleanWarpEndpoint,
+            );
+            if (proxyResult == null) {
+              throw StateError('${engine.displayName} handshake or probe failed.');
+            }
+            _connectedMixedPort = proxyResult.mixedPort;
+            onClashApiPort?.call(proxyResult.clashApiPort);
+            final modeSuffix = switch (inboundMode) {
+              SingBoxInboundMode.systemProxy => 'System Proxy',
+              SingBoxInboundMode.localProxy =>
+                proxyResult.mixedPort == EndpointConstants.windowsMixedProxyPort
+                    ? 'Local Proxy'
+                    : 'Local Proxy :${proxyResult.mixedPort}',
+              SingBoxInboundMode.tun => 'TUN',
+            };
+            final label = _describeEngineLabel(
+              engine,
+              settings,
+              activeVariant: proxyResult.activeVariant,
+            );
+            return CoreAttemptOutcome(
+              engine: engine,
+              transportLabel: '$label ($modeSuffix)',
+              latencyMs: proxyResult.latencyMs,
+            );
+          } on Object {
+            if (isWarpEngine && !_orchestrator.isCancelled && !_isStopping) {
+              final tripped = await _quickReconnectManager.recordHandshakeFailure(
+                invalidateCache: _invalidateAllAetherCaches,
+              );
+              if (tripped) {
+                effectiveForceRescan = true;
+                onWarningLog?.call(
+                  '2 consecutive WARP handshake failures within 5s; invalidated quick-reconnect cache.',
+                );
+              }
+              emitWarpStage(
+                WarpConnectionStage.failed,
+                _describeEngineLabel(engine, settings),
+              );
+            }
+            rethrow;
           }
-          _connectedMixedPort = proxyResult.mixedPort;
-          onClashApiPort?.call(proxyResult.clashApiPort);
-          final modeSuffix = switch (inboundMode) {
-            SingBoxInboundMode.systemProxy => 'System Proxy',
-            SingBoxInboundMode.localProxy =>
-              proxyResult.mixedPort == EndpointConstants.windowsMixedProxyPort
-                  ? 'Local Proxy'
-                  : 'Local Proxy :${proxyResult.mixedPort}',
-            SingBoxInboundMode.tun => 'TUN',
-          };
-          final label = _describeEngineLabel(
-            engine,
-            settings,
-            activeVariant: proxyResult.activeVariant,
-          );
-          return CoreAttemptOutcome(
-            engine: engine,
-            transportLabel: '$label ($modeSuffix)',
-            latencyMs: proxyResult.latencyMs,
-          );
         },
       );
+
+      final connectedWarp = outcome.engine == VpnCoreEngine.aetherMasque ||
+          outcome.engine == VpnCoreEngine.aetherWireGuard;
+      if (connectedWarp) {
+        await _quickReconnectManager.recordHandshakeSuccess();
+        lastWarpStage = WarpConnectionStage.connected;
+      } else {
+        lastWarpStage = WarpConnectionStage.none;
+      }
 
       if (inboundMode == SingBoxInboundMode.tun) {
         _connectedInTun = true;
@@ -305,6 +403,7 @@ class WindowsVpnEngineAdapter
       return VpnConnectResult(
         transportLabel: outcome.transportLabel,
         latencyMs: outcome.latencyMs,
+        warpStage: lastWarpStage,
       );
     } finally {
       _inConnect = false;
@@ -324,12 +423,15 @@ class WindowsVpnEngineAdapter
         ? AetherProtocol.mim
         : (engine == VpnCoreEngine.aetherWireGuard
             ? AetherProtocol.wireguard
-            : settings.aetherProtocol);
+            : (settings.aetherProtocol == AetherProtocol.gool
+                ? AetherProtocol.masqueAuto
+                : settings.aetherProtocol));
     return switch (resolvedProto) {
-      AetherProtocol.masqueAuto => 'Aether MASQUE (Direct)',
+      AetherProtocol.masqueAuto ||
+      AetherProtocol.gool =>
+        'Aether MASQUE (Direct)',
       AetherProtocol.masqueH3 => 'Aether MASQUE H3',
       AetherProtocol.masqueH2 => 'Aether MASQUE H2',
-      AetherProtocol.gool => 'Aether Gool',
       AetherProtocol.mim => 'Aether MiM H2',
       AetherProtocol.wireguard => 'Aether WireGuard',
     };
@@ -341,12 +443,14 @@ class WindowsVpnEngineAdapter
     required int socksPort,
     required int mtu,
     required AppSettings settings,
+    required WarpProfileConfig warpProfile,
     required bool smartRouteEnabled,
     required String dnsServer,
     required int connectTimeoutMs,
     String? cleanWarpEndpoint,
     String rulesDir = '',
     bool forceGatewayRescan = false,
+    void Function(WarpConnectionStage stage)? onWarpStage,
   }) async {
     int? latencyMs;
     String? succeededVariant;
@@ -358,69 +462,83 @@ class WindowsVpnEngineAdapter
       if (!(await pipeClient.isPipeAvailable())) {
         await pipeClient.ensureServiceReady(allowElevationPrompt: true);
       }
-      final effProto = settings.aetherProtocol;
+      final effProto = AetherLaunchBuilder.resolveSafeProtocol(
+        engine: engine,
+        settings: settings,
+      );
       final autoMasque = engine == VpnCoreEngine.aetherMasque &&
           (effProto == AetherProtocol.masqueAuto ||
-              effProto == AetherProtocol.gool ||
               effProto == AetherProtocol.mim);
+      final variants = AetherLaunchBuilder.resolveMasqueVariants(
+        engine: engine,
+        protocol: effProto,
+        warpProfile: warpProfile,
+        preferredVariant: _preferMasqueVariant,
+      );
+      final useFragmentFromProfile =
+          settings.tlsFragmentEnabled || warpProfile.fragment.enabled;
+      final effectiveFragSize = settings.tlsFragmentEnabled
+          ? settings.tlsFragmentSize
+          : warpProfile.fragment.length;
+      final effectiveFragDelay = settings.tlsFragmentEnabled
+          ? settings.tlsFragmentDelay
+          : warpProfile.fragment.intervalMs;
 
-      final List<String> variants;
-      if (autoMasque && effProto == AetherProtocol.gool) {
-        variants = _preferMasqueVariant == 'h2'
-            ? const <String>['h2', 'mim_h2', 'quic']
-            : const <String>['quic', 'h2', 'mim_h2'];
-      } else if (autoMasque && effProto == AetherProtocol.mim) {
-        variants = _preferMasqueVariant == 'h2'
-            ? const <String>['h2', 'quic']
-            : const <String>['quic', 'h2'];
-      } else if (autoMasque) {
-        variants = switch (_preferMasqueVariant) {
-          'h2' => const <String>['h2', 'h2_frag', 'quic'],
-          'h2_frag' => const <String>['h2_frag', 'h2', 'quic'],
-          _ => const <String>['quic', 'h2', 'h2_frag'],
-        };
-      } else if (engine == VpnCoreEngine.aetherMasque &&
-          effProto == AetherProtocol.masqueH2) {
-        variants = const <String>['h2'];
-      } else if (engine == VpnCoreEngine.aetherMasque) {
-        variants = const <String>['quic'];
-      } else {
-        variants = const <String>['default'];
+      var serviceHasWarmCache = false;
+      try {
+        final prePing = await pipeClient.tryPing();
+        serviceHasWarmCache = prePing?.hasQuickReconnectCache == true;
+      } on Object {
+        serviceHasWarmCache = false;
       }
 
       for (final variant in variants) {
         if (_orchestrator.isCancelled || _isStopping) break;
-        final variantWaitMs =
-            (effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
-                ? 34000
-                : (variant == 'h2_frag'
-                    ? 26000
-                    : (variant == 'h2'
-                        ? 22000
-                        : (effProto == AetherProtocol.wireguard
-                            ? 26000
-                            : 18000)));
+        final isWarmQuickAttempt = warpProfile.quickReconnect &&
+            !forceGatewayRescan &&
+            serviceHasWarmCache &&
+            variant != 'h2_frag';
+        onWarpStage?.call(
+          isWarmQuickAttempt
+              ? WarpConnectionStage.quickReconnecting
+              : WarpConnectionStage.scanningEndpoints,
+        );
+
+        final variantWaitMs = effProto == AetherProtocol.mim
+            ? 34000
+            : (variant == 'h2_frag'
+                ? 26000
+                : (variant == 'h2'
+                    ? 22000
+                    : (effProto == AetherProtocol.wireguard ? 26000 : 18000)));
         final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
           'op': 'start_core',
           'engineKey': engine.remoteKey,
           'socksPort': socksPort,
           'connectTimeoutMs': variantWaitMs,
           'asyncStart': true,
-          if (forceGatewayRescan) 'noQuickReconnect': true,
+          if (forceGatewayRescan || !warpProfile.quickReconnect)
+            'noQuickReconnect': true,
           if (engine == VpnCoreEngine.aetherMasque) 'masqueVariant': variant,
           'aetherProtocol': effProto.storageKey,
-          'exitCountryCode':
-              (effProto == AetherProtocol.gool || effProto == AetherProtocol.mim)
-                  ? (AzadiCountries.normalizeCode(settings.exitCountryCode) ==
-                          'auto'
-                      ? AzadiCountries.nonIranSpec
-                      : AzadiCountries.normalizeCode(settings.exitCountryCode))
-                  : AzadiCountries.normalizeCode(settings.exitCountryCode),
+          'masqueSni': AetherLaunchBuilder.sanitizeMasqueSni(
+            warpProfile.masqueSni,
+          ),
+          'enableQuicV2Opener': warpProfile.enableQuicV2Opener,
+          'enableH2Fallback': warpProfile.enableH2Fallback,
+          'enableNoize': warpProfile.enableNoize,
+          'exitCountryCode': effProto == AetherProtocol.mim
+              ? (AzadiCountries.normalizeCode(settings.exitCountryCode) == 'auto'
+                  ? AzadiCountries.nonIranSpec
+                  : AzadiCountries.normalizeCode(settings.exitCountryCode))
+              : AzadiCountries.normalizeCode(settings.exitCountryCode),
           'scanMode': settings.aetherScanMode.cliValue,
-          'dpiNoise': settings.dpiNoise.cliValue,
-          'tlsFragmentEnabled': settings.tlsFragmentEnabled,
-          'tlsFragmentSize': settings.tlsFragmentSize,
-          'tlsFragmentDelay': settings.tlsFragmentDelay,
+          'dpiNoise': warpProfile.enableNoize
+              ? settings.dpiNoise.cliValue
+              : 'off',
+          'tlsFragmentEnabled': useFragmentFromProfile,
+          'tlsFragmentSize': effectiveFragSize,
+          'tlsFragmentDelay': effectiveFragDelay,
           'echEnabled': settings.echEnabled,
           'ipPreference': settings.ipPreference.cliValue,
           if (settings.upstreamProxyUrl.isNotEmpty)
