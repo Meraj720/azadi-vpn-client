@@ -39,6 +39,7 @@ class VpnSessionState {
     this.connectingStage,
     this.warpStage = WarpConnectionStage.none,
     this.isReconnecting = false,
+    this.isRefreshingLatency = false,
     this.latencyMs,
     this.errorCode = VpnErrorCode.none,
     this.connectedAt,
@@ -50,6 +51,7 @@ class VpnSessionState {
   final String? connectingStage;
   final WarpConnectionStage warpStage;
   final bool isReconnecting;
+  final bool isRefreshingLatency;
   final int? latencyMs;
   final VpnErrorCode errorCode;
   final DateTime? connectedAt;
@@ -71,6 +73,7 @@ class VpnSessionState {
     bool clearConnectingStage = false,
     WarpConnectionStage? warpStage,
     bool? isReconnecting,
+    bool? isRefreshingLatency,
     int? latencyMs,
     bool clearLatency = false,
     VpnErrorCode? errorCode,
@@ -86,6 +89,7 @@ class VpnSessionState {
           clearConnectingStage ? null : (connectingStage ?? this.connectingStage),
       warpStage: warpStage ?? this.warpStage,
       isReconnecting: isReconnecting ?? this.isReconnecting,
+      isRefreshingLatency: isRefreshingLatency ?? this.isRefreshingLatency,
       latencyMs: clearLatency ? null : (latencyMs ?? this.latencyMs),
       errorCode: errorCode ?? this.errorCode,
       connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
@@ -102,6 +106,7 @@ class VpnSessionState {
             other.connectingStage == connectingStage &&
             other.warpStage == warpStage &&
             other.isReconnecting == isReconnecting &&
+            other.isRefreshingLatency == isRefreshingLatency &&
             other.latencyMs == latencyMs &&
             other.errorCode == errorCode &&
             other.connectedAt == connectedAt &&
@@ -115,6 +120,7 @@ class VpnSessionState {
         connectingStage,
         warpStage,
         isReconnecting,
+        isRefreshingLatency,
         latencyMs,
         errorCode,
         connectedAt,

@@ -1053,25 +1053,47 @@ class VpnController extends Notifier<VpnSessionState> {
   /// request while connected (instead of running bogus direct server pings).
   Future<int?> refreshLiveLatencyNow() async {
     if (_disposed || _cancelRequested || !state.isConnected) return null;
+    if (state.isRefreshingLatency) return state.latencyMs;
     final adapter = ref.read(vpnEngineAdapterProvider);
     if (adapter is! LiveLatencyMeasurableAdapter) return null;
-    await _measureWarmLatencyOnce(
-      attemptId: _connectAttemptSeq,
-      measurable: adapter as LiveLatencyMeasurableAdapter,
-    );
-    return state.latencyMs;
+    state = state.copyWith(isRefreshingLatency: true);
+    try {
+      await _measureWarmLatencyOnce(
+        attemptId: _connectAttemptSeq,
+        measurable: adapter as LiveLatencyMeasurableAdapter,
+        forceManual: true,
+      );
+      return state.latencyMs;
+    } finally {
+      if (!_disposed) {
+        state = state.copyWith(isRefreshingLatency: false);
+      }
+    }
   }
 
   Future<void> _measureWarmLatencyOnce({
     required int attemptId,
     required LiveLatencyMeasurableAdapter measurable,
+    bool forceManual = false,
   }) async {
     if (_disposed ||
         _cancelRequested ||
-        _warmLatencyInFlight ||
         attemptId != _connectAttemptSeq ||
         !state.isConnected) {
       return;
+    }
+    if (_warmLatencyInFlight) {
+      if (!forceManual) return;
+      // Wait briefly if a background tick is already finishing before probing fresh.
+      while (_warmLatencyInFlight && !_disposed && !_cancelRequested) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      if (_disposed ||
+          _cancelRequested ||
+          attemptId != _connectAttemptSeq ||
+          !state.isConnected) {
+        return;
+      }
     }
     _warmLatencyInFlight = true;
     try {

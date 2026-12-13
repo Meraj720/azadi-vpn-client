@@ -115,7 +115,7 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
                   ),
                   const SizedBox(width: 12),
                   AzadiServersTestPingButton(
-                    isPinging: relaysUi.isPinging,
+                    isPinging: relaysUi.isPinging || vpn.isRefreshingLatency,
                     onPressed: () {
                       if (vpn.isConnected) {
                         unawaited(

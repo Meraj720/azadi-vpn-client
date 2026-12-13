@@ -199,14 +199,57 @@ abstract final class Socks5HealthProber {
     return null;
   }
 
-  /// Measures a lightweight warm HTTPS 204 round-trip latency over an already
-  /// established tunnel so Home screen displays true tunnel RTT instead of
-  /// cold-start TLS/handshake duration.
+  /// Direct anycast Cloudflare Plain-HTTP 1-RTT probe targets (`HTTP 204`,
+  /// zero DNS resolution, zero TLS handshake).
+  static const List<({String host, int port, String hostHeader, String path})>
+      warmHttp1RttTargets = <({
+    String host,
+    int port,
+    String hostHeader,
+    String path,
+  })>[
+    (
+      host: '104.16.132.229',
+      port: 80,
+      hostHeader: 'cp.cloudflare.com',
+      path: '/generate_204',
+    ),
+    (
+      host: '1.1.1.1',
+      port: 80,
+      hostHeader: 'cp.cloudflare.com',
+      path: '/generate_204',
+    ),
+  ];
+
+  /// Measures pure 1-RTT Plain HTTP latency over an already-established tunnel
+  /// by excluding SOCKS5/TCP setup and TLS handshakes, with clean HTTPS
+  /// fallback when port 80 is blocked on a given path or network.
   static Future<int?> measureWarmTunnelLatencyMs({
     int? socksPort,
     bool isTunMode = false,
   }) async {
-    Future<int?> runSingle() {
+    Future<int?> runHttp1RttSample() {
+      if (!isTunMode && socksPort != null && socksPort > 0) {
+        return probeWarmHttp1RttViaSocks5(
+          socksPort: socksPort,
+          timeoutMs: 3000,
+        );
+      }
+      return probeTunDirectHttp1Rtt(timeoutMs: 3000);
+    }
+
+    final firstHttp = await runHttp1RttSample();
+    if (firstHttp != null) {
+      final secondHttp = await runHttp1RttSample();
+      if (secondHttp != null) {
+        return ((firstHttp + secondHttp) / 2).round().clamp(1, 9999);
+      }
+      return firstHttp.clamp(1, 9999);
+    }
+
+    // Fallback to HTTPS probe only if Plain HTTP 1-RTT fails on all targets.
+    Future<int?> runHttpsFallbackSample() {
       if (!isTunMode && socksPort != null && socksPort > 0) {
         return probeViaSocks5(
           socksPort: socksPort,
@@ -220,21 +263,121 @@ abstract final class Socks5HealthProber {
       );
     }
 
-    // Warm up connection path, then take the average of up to 2 warm samples.
-    final first = await runSingle();
-    final samples = <int>[?first];
-    final second = await runSingle();
-    if (second != null) samples.add(second);
-    final third = await runSingle();
-    if (third != null) samples.add(third);
-
+    final firstHttps = await runHttpsFallbackSample();
+    final samples = <int>[?firstHttps];
+    final secondHttps = await runHttpsFallbackSample();
+    if (secondHttps != null) samples.add(secondHttps);
     if (samples.isEmpty) return null;
     if (samples.length > 1) {
-      // Drop the first cold sample if warm follow-ups succeeded.
       samples.removeAt(0);
     }
     final sum = samples.fold<int>(0, (a, b) => a + b);
     return (sum / samples.length).round().clamp(1, 9999);
+  }
+
+  /// Measures pure 1-RTT Plain HTTP (`GET /generate_204`, `Host: cp.cloudflare.com`)
+  /// directly through a local SOCKS5 loopback listener after socket/circuit setup.
+  static Future<int?> probeWarmHttp1RttViaSocks5({
+    String socksHost = '127.0.0.1',
+    required int socksPort,
+    List<({String host, int port, String hostHeader, String path})> targets =
+        warmHttp1RttTargets,
+    int timeoutMs = 3000,
+    bool Function()? isCancelled,
+  }) async {
+    final activeTargets = targets.isEmpty ? warmHttp1RttTargets : targets;
+    final perTargetMs =
+        (timeoutMs ~/ activeTargets.length).clamp(1200, timeoutMs);
+    for (final target in activeTargets) {
+      if (isCancelled?.call() == true) return null;
+      final outcome = await _probeSingleUrl(
+        socksHost: socksHost,
+        socksPort: socksPort,
+        targetHost: target.host,
+        targetPort: target.port,
+        targetPath: target.path,
+        hostHeader: target.hostHeader,
+        useTls: false,
+        pureHttpRttOnly: true,
+        timeout: Duration(milliseconds: perTargetMs),
+        isCancelled: isCancelled,
+      );
+      if (outcome.latencyMs != null) {
+        return outcome.latencyMs;
+      }
+      if (outcome.localConnectFailed) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /// Measures pure 1-RTT Plain HTTP directly through Windows TUN by starting the
+  /// timer strictly **after** `RawSocket.connect` completes.
+  static Future<int?> probeTunDirectHttp1Rtt({
+    List<({String host, int port, String hostHeader, String path})> targets =
+        warmHttp1RttTargets,
+    int timeoutMs = 3000,
+    bool Function()? isCancelled,
+  }) async {
+    final activeTargets = targets.isEmpty ? warmHttp1RttTargets : targets;
+    final perTargetMs =
+        (timeoutMs ~/ activeTargets.length).clamp(1200, timeoutMs);
+    final timeout = Duration(milliseconds: perTargetMs);
+
+    for (final target in activeTargets) {
+      if (isCancelled?.call() == true) return null;
+      RawSocket? socket;
+      _RawSocketReader? reader;
+      final deadline = DateTime.now().add(timeout);
+      Duration remainingTimeout() {
+        final rem = deadline.difference(DateTime.now());
+        return rem.isNegative ? Duration.zero : rem;
+      }
+
+      try {
+        final addr = InternetAddress.tryParse(target.host) ?? target.host;
+        socket = await RawSocket.connect(addr, target.port, timeout: timeout);
+        if (isCancelled?.call() == true) return null;
+        reader = _RawSocketReader(socket);
+        final req = 'GET ${target.path} HTTP/1.1\r\n'
+            'Host: ${target.hostHeader}\r\n'
+            'User-Agent: AzadiVPN-Probe/1.0\r\n'
+            'Connection: close\r\n\r\n';
+        final rttWatch = Stopwatch()..start();
+        final sent = await reader.writeAll(
+          latin1.encode(req),
+          remainingTimeout(),
+          isCancelled: isCancelled,
+        );
+        if (!sent) continue;
+        final line = await reader.readStatusLine(
+          remainingTimeout(),
+          isCancelled: isCancelled,
+        );
+        rttWatch.stop();
+        if (line == null) continue;
+        final statusMatch = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(line);
+        final statusCode = int.tryParse(statusMatch?.group(1) ?? '');
+        if (statusCode == 204 ||
+            (statusCode != null && statusCode >= 200 && statusCode < 300)) {
+          _lastFailureDiagnostic = null;
+          return rttWatch.elapsedMilliseconds < 1
+              ? 1
+              : rttWatch.elapsedMilliseconds;
+        }
+      } on Object {
+        // Try next direct IP target cleanly.
+      } finally {
+        await reader?.dispose();
+        try {
+          await socket?.close();
+        } on Object {
+          // Ignore close errors.
+        }
+      }
+    }
+    return null;
   }
 
   static Future<int?> probeTunDirect204({
@@ -331,7 +474,9 @@ abstract final class Socks5HealthProber {
     required String targetHost,
     required int targetPort,
     required String targetPath,
+    String? hostHeader,
     required bool useTls,
+    bool pureHttpRttOnly = false,
     required Duration timeout,
     bool Function()? isCancelled,
   }) async {
@@ -384,21 +529,36 @@ abstract final class Socks5HealthProber {
         return (latencyMs: null, localConnectFailed: false);
       }
 
-      // SOCKS5 CONNECT strictly with ATYP=0x03 (domain name) so DNS resolves inside tunnel.
-      final hostBytes = utf8.encode(targetHost);
-      if (hostBytes.length > 255) {
-        return (latencyMs: null, localConnectFailed: false);
+      // SOCKS5 CONNECT: use RFC 1928 ATYP=0x01 for IPv4 literals or ATYP=0x03
+      // (remote domain resolution) for hostnames so local DNS is never leaked.
+      final parsedIpv4 = InternetAddress.tryParse(targetHost);
+      final List<int> connectReq;
+      if (parsedIpv4 != null && parsedIpv4.type == InternetAddressType.IPv4) {
+        connectReq = <int>[
+          0x05,
+          0x01,
+          0x00,
+          0x01,
+          ...parsedIpv4.rawAddress,
+          (targetPort >> 8) & 0xFF,
+          targetPort & 0xFF,
+        ];
+      } else {
+        final hostBytes = utf8.encode(targetHost);
+        if (hostBytes.length > 255) {
+          return (latencyMs: null, localConnectFailed: false);
+        }
+        connectReq = <int>[
+          0x05,
+          0x01,
+          0x00,
+          0x03,
+          hostBytes.length,
+          ...hostBytes,
+          (targetPort >> 8) & 0xFF,
+          targetPort & 0xFF,
+        ];
       }
-      final connectReq = <int>[
-        0x05,
-        0x01,
-        0x00,
-        0x03,
-        hostBytes.length,
-        ...hostBytes,
-        (targetPort >> 8) & 0xFF,
-        targetPort & 0xFF,
-      ];
       final connectSent = await rawReader.writeAll(
         connectReq,
         remainingTimeout(),
@@ -483,9 +643,10 @@ abstract final class Socks5HealthProber {
       }
 
       final req = 'GET $targetPath HTTP/1.1\r\n'
-          'Host: $targetHost\r\n'
+          'Host: ${hostHeader ?? targetHost}\r\n'
           'User-Agent: AzadiVPN-Probe/1.0\r\n'
           'Connection: close\r\n\r\n';
+      final httpRttWatch = pureHttpRttOnly ? (Stopwatch()..start()) : null;
       final reqSent = await activeReader.writeAll(
         latin1.encode(req),
         remainingTimeout(),
@@ -500,6 +661,7 @@ abstract final class Socks5HealthProber {
         remainingTimeout(),
         isCancelled: isCancelled,
       );
+      httpRttWatch?.stop();
       if (line == null) {
         _lastFailureDiagnostic = 'http_read_timeout_or_eof($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
@@ -514,10 +676,11 @@ abstract final class Socks5HealthProber {
           (statusCode != null && statusCode >= 200 && statusCode < 300)) {
         stopwatch.stop();
         _lastFailureDiagnostic = null;
+        final elapsedMs = pureHttpRttOnly
+            ? httpRttWatch!.elapsedMilliseconds
+            : stopwatch.elapsedMilliseconds;
         return (
-          latencyMs: stopwatch.elapsedMilliseconds < 1
-              ? 1
-              : stopwatch.elapsedMilliseconds,
+          latencyMs: elapsedMs < 1 ? 1 : elapsedMs,
           localConnectFailed: false,
         );
       }

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:azadi_vpn/config/settings/app_settings.dart';
 import 'package:azadi_vpn/config/settings/settings_provider.dart';
@@ -8,6 +10,7 @@ import 'package:azadi_vpn/core/audio/sound_effect.dart';
 import 'package:azadi_vpn/core/l10n/app_localizations.dart';
 import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/telemetry/live_traffic_monitor.dart';
+import 'package:azadi_vpn/core/vpn/socks5_health_prober.dart';
 import 'package:azadi_vpn/core/vpn/stage1_relays.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
@@ -15,10 +18,13 @@ import 'package:azadi_vpn/platform/audio/platform_audio_bridge.dart';
 import 'package:azadi_vpn/platform/window/window_bridge.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_home_screen.dart';
 import 'package:azadi_vpn/ui/desktop/desktop_servers_screen.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
+import 'package:azadi_vpn/ui/icons/azadi_icons.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_home_screen.dart';
 import 'package:azadi_vpn/ui/mobile/mobile_servers_screen.dart';
 import 'package:azadi_vpn/ui/shared/azadi_ui_primitives.dart';
 import 'package:azadi_vpn/ui/shared/country_flag_icon.dart';
+import 'package:azadi_vpn/ui/shared/vpn_routing_ui_helpers.dart';
 import 'package:azadi_vpn/ui/theme/azadi_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -563,4 +569,267 @@ void main() {
       },
     );
   });
+
+  group('1-RTT Plain HTTP Live Probe & Connected Servers Refresh Spinner', () {
+    test(
+      'probeWarmHttp1RttViaSocks5 uses ATYP=0x01 + Host cp.cloudflare.com, excludes SOCKS5 setup delay, and falls back across targets',
+      () async {
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
+
+        final observedAtyp = <int>[];
+        final observedTargets = <String>[];
+        final observedHttpRequests = <String>[];
+
+        server.listen((Socket client) {
+          var step = 0;
+          final buf = <int>[];
+          unawaited(
+            () async {
+              await for (final chunk in client) {
+                buf.addAll(chunk);
+                if (step == 0 && buf.length >= 3) {
+                  // SOCKS5 greeting
+                  buf.clear();
+                  step = 1;
+                  client.add(const <int>[0x05, 0x00]);
+                } else if (step == 1 && buf.length >= 10) {
+                  final atyp = buf[3];
+                  observedAtyp.add(atyp);
+                  final ip = '${buf[4]}.${buf[5]}.${buf[6]}.${buf[7]}';
+                  final port = (buf[8] << 8) | buf[9];
+                  observedTargets.add('$ip:$port');
+                  buf.clear();
+                  step = 2;
+                  // Simulate 220ms tunnel setup delay BEFORE SOCKS5 reply;
+                  // 1-RTT HTTP probe must exclude this completely.
+                  await Future<void>.delayed(const Duration(milliseconds: 220));
+                  client.add(
+                    const <int>[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0],
+                  );
+                } else if (step == 2) {
+                  final text = latin1.decode(buf);
+                  if (text.contains('\r\n\r\n')) {
+                    observedHttpRequests.add(text);
+                    // Simulate ~25ms pure HTTP 1-RTT response.
+                    await Future<void>.delayed(const Duration(milliseconds: 25));
+                    final isPrimary = observedTargets.length == 1;
+                    client.write(
+                      isPrimary
+                          ? 'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n'
+                          : 'HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n',
+                    );
+                    await client.close();
+                    break;
+                  }
+                }
+              }
+            }(),
+          );
+        });
+
+        final rttMs = await Socks5HealthProber.probeWarmHttp1RttViaSocks5(
+          socksPort: server.port,
+          timeoutMs: 3000,
+        );
+        expect(rttMs, isNotNull);
+        expect(rttMs!, greaterThanOrEqualTo(15));
+        expect(
+          rttMs,
+          lessThan(140),
+          reason:
+              '1-RTT measurement must exclude the 220ms SOCKS5 connect delay.',
+        );
+        expect(observedAtyp, <int>[0x01, 0x01]);
+        expect(observedTargets, <String>['104.16.132.229:80', '1.1.1.1:80']);
+        expect(observedHttpRequests.last, contains('GET /generate_204 HTTP/1.1'));
+        expect(observedHttpRequests.last, contains('Host: cp.cloudflare.com'));
+      },
+    );
+
+    testWidgets(
+      'MobileServersScreen & DesktopServersScreen Refresh button shows spinner while Connected and updates active card + Home immediately',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        Completer<int?>? manualCompleter;
+        final probedTargets = <String>[];
+
+        final adapter = _ControllableWarmAdapter(
+          initialColdLatencyMs: 636,
+          onMeasure: () {
+            manualCompleter = Completer<int?>();
+            return manualCompleter!.future;
+          },
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+            platformAudioBridgeProvider.overrideWithValue(_SilentAudioBridge()),
+            vpnEngineAdapterProvider.overrideWithValue(adapter),
+            stage1TcpPingProbeProvider.overrideWithValue((host, port, _) async {
+              probedTargets.add('$host:$port');
+              return 1;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(settingsProvider.notifier)
+            .selectFreePlanMode(AzadiRouteMode.autoDirect);
+        await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
+        expect(container.read(vpnControllerProvider).latencyMs, 636);
+
+        // 1. MobileServersScreen: tap compact Refresh button -> spinner visible -> completes to `218 ms`.
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: MobileServersScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('636 ms'), findsOneWidget);
+
+        await tester.tap(find.byType(AzadiServersTestPingButton));
+        await tester.pump();
+
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(AzadiServersTestPingButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(probedTargets, isEmpty);
+
+        manualCompleter!.complete(218);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(
+          container.read(vpnControllerProvider).isRefreshingLatency,
+          isFalse,
+        );
+        expect(container.read(vpnControllerProvider).latencyMs, 218);
+        expect(find.text('218 ms'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AzadiServersTestPingButton),
+            matching: find.byWidgetPredicate(
+              (w) => w is AzadiIcon && w.iconId == AzadiIconId.refreshPing,
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // 2. DesktopServersScreen: tap Refresh button -> spinner visible -> completes to `194 ms`.
+        tester.view.physicalSize = const Size(1140, 740);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AzadiTheme.build(
+                brightness: Brightness.dark,
+                locale: const Locale('en'),
+              ),
+              home: const Scaffold(body: DesktopServersScreen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('218 ms'), findsOneWidget);
+
+        await tester.tap(find.byType(AzadiServersTestPingButton));
+        await tester.pump();
+
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(AzadiServersTestPingButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        manualCompleter!.complete(194);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(
+          container.read(vpnControllerProvider).isRefreshingLatency,
+          isFalse,
+        );
+        expect(container.read(vpnControllerProvider).latencyMs, 194);
+        expect(find.text('194 ms'), findsOneWidget);
+        expect(probedTargets, isEmpty);
+      },
+    );
+  });
+}
+
+class _ControllableWarmAdapter
+    implements VpnEngineAdapter, LiveLatencyMeasurableAdapter {
+  _ControllableWarmAdapter({
+    required this.initialColdLatencyMs,
+    required this.onMeasure,
+  });
+
+  final int initialColdLatencyMs;
+  final Future<int?> Function() onMeasure;
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Stream<VpnEngineStatusUpdate> get statusUpdates => const Stream.empty();
+
+  @override
+  Future<void> cancelConnect() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<VpnConnectResult> connect({
+    void Function(String transportLabel)? onProgress,
+  }) async {
+    const label = 'Aether MASQUE (TUN)';
+    onProgress?.call(label);
+    return VpnConnectResult(
+      transportLabel: label,
+      latencyMs: initialColdLatencyMs,
+      warpStage: WarpConnectionStage.connected,
+    );
+  }
+
+  @override
+  Future<int?> measureLiveLatencyMs() => onMeasure();
 }

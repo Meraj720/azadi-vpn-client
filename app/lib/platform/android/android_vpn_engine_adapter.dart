@@ -152,12 +152,22 @@ class AndroidVpnEngineAdapter
 
   @override
   Future<int?> measureLiveLatencyMs() async {
-    final port = _activeLoopbackProxyPort;
     if (_isStopping ||
         _inConnect ||
-        port == null ||
-        port <= 0 ||
         Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
+    var port = _activeLoopbackProxyPort;
+    if (port == null || port <= 0) {
+      final status = await bridge.getVpnStatus();
+      final nativePort = status?.loopbackProxyPort;
+      if (nativePort != null && nativePort > 0) {
+        port = nativePort;
+        _activeLoopbackProxyPort = nativePort;
+        onLoopbackProxyPort?.call(nativePort);
+      }
+    }
+    if (port == null || port <= 0) {
       return null;
     }
     return Socks5HealthProber.measureWarmTunnelLatencyMs(

@@ -367,11 +367,21 @@ class AzadiServersTestPingButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AzadiIcon(
-                AzadiIconId.refreshPing,
-                size: compact ? 18 : 16,
-                color: fg,
-              ),
+              if (isPinging)
+                SizedBox(
+                  width: compact ? 18 : 16,
+                  height: compact ? 18 : 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: fg,
+                  ),
+                )
+              else
+                AzadiIcon(
+                  AzadiIconId.refreshPing,
+                  size: compact ? 18 : 16,
+                  color: fg,
+                ),
               if (!compact) ...[
                 const SizedBox(width: 8),
                 Text(
