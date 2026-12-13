@@ -433,28 +433,38 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                                           ],
                                         ),
                                       )
-                                    : (vpn.isConnecting || vpn.isError)
-                                        ? Text(
-                                            vpn.isConnecting
-                                                ? (vpn.connectingStage ??
-                                                    l10n.vpnConnectingSub)
-                                                : (vpn.errorCode ==
-                                                        VpnErrorCode
-                                                            .globalNodeUnavailable
-                                                    ? l10n
-                                                        .vpnErrorGlobalNodeUnavailable
-                                                    : l10n
-                                                        .vpnErrorHandshakeTimeout),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: statusAccent,
-                                            ),
+                                    : (vpn.isConnecting &&
+                                            vpn.warpStage !=
+                                                WarpConnectionStage.none &&
+                                            vpn.warpStage !=
+                                                WarpConnectionStage.connected)
+                                        ? AzadiWarpStatusPill(
+                                            warpStage: vpn.warpStage,
+                                            isFa: isFa,
+                                            compact: true,
                                           )
-                                        : Text(
+                                        : (vpn.isConnecting || vpn.isError)
+                                            ? Text(
+                                                vpn.isConnecting
+                                                    ? (vpn.connectingStage ??
+                                                        l10n.vpnConnectingSub)
+                                                    : (vpn.errorCode ==
+                                                            VpnErrorCode
+                                                                .globalNodeUnavailable
+                                                        ? l10n
+                                                            .vpnErrorGlobalNodeUnavailable
+                                                        : l10n
+                                                            .vpnErrorHandshakeTimeout),
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: statusAccent,
+                                                ),
+                                              )
+                                            : Text(
                                             l10n.vpnIdleSub,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,

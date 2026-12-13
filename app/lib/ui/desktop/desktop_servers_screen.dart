@@ -123,9 +123,13 @@ class _DesktopServersScreenState extends ConsumerState<DesktopServersScreen> {
                     children: [
                       AzadiFreePlanCardsSection(
                         searchQuery: _searchQuery,
-                        onUpgradeToPro: () => setState(
-                          () => _activeTab = AzadiServersFilterTab.pro,
-                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      AzadiProLocationsCard(
+                        searchQuery: _searchQuery,
+                        collapsible: true,
+                        initiallyExpanded: false,
+                        showEmptySearchCard: false,
                       ),
                       if (filteredEmergency.isNotEmpty) ...[
                         const SizedBox(height: 16),

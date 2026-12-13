@@ -616,21 +616,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get freePlanSmartBadge => 'پیشنهادی';
 
   @override
-  String get freePlanSmartSubtitle =>
-      'انتخاب خودکار بهترین مسیر بر اساس وضعیت فعلی شبکه بین Turbo و Global.';
+  String get freePlanSmartSubtitle => 'سریع‌ترین مسیر خودکار';
 
   @override
-  String get freePlanTurboTitle => 'Turbo';
+  String get freePlanTurboTitle => 'WARP';
 
   @override
-  String get homePlanTurboTitle => 'Turbo';
+  String get homePlanTurboTitle => 'WARP';
 
   @override
-  String get freePlanTurboBadge => 'حداکثر سرعت';
+  String get freePlanTurboBadge => 'نامحدود';
 
   @override
-  String get freePlanTurboSubtitle =>
-      'عبور با حداکثر سرعت — باز کردن سایت‌های مسدودشده و استریم بدون تغییر موقعیت مکانی.';
+  String get freePlanTurboSubtitle => 'نامحدود • بدون محدودیت سرعت';
 
   @override
   String get freePlanGlobalTitle => 'Global';
@@ -639,11 +637,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get homePlanGlobalTitle => 'Global';
 
   @override
-  String get freePlanGlobalBadge => 'خروج جهانی';
+  String get freePlanGlobalBadge => 'توزیع خودکار';
 
   @override
-  String get freePlanGlobalSubtitle =>
-      'عبور تمام ترافیک از سرور بین‌المللی برای دور زدن محدودیت‌های منطقه‌ای، با سرعت پایین‌تر.';
+  String get freePlanGlobalSubtitle => 'ضدتحریم • توزیع بار خودکار';
+
+  @override
+  String get warpStageScanning => 'WARP در حال یافتن بهترین مسیر است...';
+
+  @override
+  String get warpStageQuickReconnect => 'اتصال سریع WARP (حدود ۳ ثانیه)...';
 
   @override
   String get serversHeaderTitle => 'سرورها';
@@ -671,7 +674,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get serversFreeSummary =>
-      '۳ حالت رایگان • اتصال هوشمند، Turbo و Global';
+      '۳ حالت رایگان • اتصال هوشمند، WARP و Global';
 
   @override
   String serversProSummary(int count) {
@@ -710,7 +713,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get serversViewFreeModesButton => 'مشاهده حالت‌های رایگان';
 
   @override
-  String get proLocationsSectionTitle => 'لوکیشن‌های Pro';
+  String get proLocationsSectionTitle => 'کشورهای Pro';
 
   @override
   String get proComingSoonBadge => 'به‌زودی';

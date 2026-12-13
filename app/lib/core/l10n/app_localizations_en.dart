@@ -615,21 +615,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get freePlanSmartBadge => 'Recommended';
 
   @override
-  String get freePlanSmartSubtitle =>
-      'Automatically selects the best route for your current network between Turbo and Global.';
+  String get freePlanSmartSubtitle => 'Fastest automatic path';
 
   @override
-  String get freePlanTurboTitle => 'Turbo';
+  String get freePlanTurboTitle => 'WARP';
 
   @override
-  String get homePlanTurboTitle => 'Turbo';
+  String get homePlanTurboTitle => 'WARP';
 
   @override
-  String get freePlanTurboBadge => 'Max Speed';
+  String get freePlanTurboBadge => 'Unlimited';
 
   @override
-  String get freePlanTurboSubtitle =>
-      'Maximum speed bypass — unblocks restricted sites and streaming without changing your virtual location.';
+  String get freePlanTurboSubtitle => 'Unlimited • No Speed Limit';
 
   @override
   String get freePlanGlobalTitle => 'Global';
@@ -638,11 +636,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homePlanGlobalTitle => 'Global';
 
   @override
-  String get freePlanGlobalBadge => 'Global Exit';
+  String get freePlanGlobalBadge => 'Auto-Balanced';
 
   @override
-  String get freePlanGlobalSubtitle =>
-      'Routes all traffic through an international exit to bypass geo-restrictions and regional blocks, at lower speeds.';
+  String get freePlanGlobalSubtitle => 'Anti-Sanctions • Auto-Balanced';
+
+  @override
+  String get warpStageScanning => 'WARP is finding the best path...';
+
+  @override
+  String get warpStageQuickReconnect => 'WARP quick-reconnecting (~3s)...';
 
   @override
   String get serversHeaderTitle => 'Servers';
@@ -670,7 +673,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serversFreeSummary =>
-      '3 free modes • Smart Connect, Turbo & Global';
+      '3 free modes • Smart Connect, WARP & Global';
 
   @override
   String serversProSummary(int count) {
@@ -703,13 +706,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serversFavoritesEmptySubtitle =>
-      'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, Turbo, and Global.';
+      'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, WARP, and Global.';
 
   @override
   String get serversViewFreeModesButton => 'View Free Modes';
 
   @override
-  String get proLocationsSectionTitle => 'Pro Locations';
+  String get proLocationsSectionTitle => 'Pro Countries';
 
   @override
   String get proComingSoonBadge => 'Coming Soon';

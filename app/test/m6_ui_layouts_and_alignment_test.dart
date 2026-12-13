@@ -571,12 +571,11 @@ void main() {
       );
       expect(find.text('Smart Connect'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
-      expect(find.text('Turbo'), findsOneWidget);
-      expect(find.text('Max Speed'), findsOneWidget);
+      expect(find.text('WARP'), findsOneWidget);
+      expect(find.text('Unlimited'), findsOneWidget);
       expect(find.text('Global'), findsOneWidget);
-      expect(find.text('Global Exit'), findsOneWidget);
-      expect(find.text('Unlock Pro Features'), findsOneWidget);
-      expect(find.text('Upgrade to Pro'), findsOneWidget);
+      expect(find.text('Auto-Balanced'), findsOneWidget);
+      expect(find.text('Pro Countries'), findsOneWidget);
       expect(find.text('-- ms'), findsWidgets);
       expect(find.text('42 ms'), findsNothing);
       expect(find.text('44 ms'), findsNothing);
@@ -599,10 +598,10 @@ void main() {
       expect(globalLoaded.isGlobalAntiSanction, isTrue);
       expect(globalLoaded.routeMode, AzadiRouteMode.globalReality);
 
-      // Tapping Pro tab switches to Pro Locations (1:1 flags + Coming Soon); tapping Germany shows notice without overwriting active plan.
+      // Tapping Pro tab switches to Pro Countries (1:1 flags + Coming Soon); tapping Germany shows notice without overwriting active plan.
       await tester.tap(find.text('Pro'));
       await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Pro Locations'), findsOneWidget);
+      expect(find.text('Pro Countries'), findsOneWidget);
       expect(find.text('Coming Soon'), findsOneWidget);
       expect(find.text('Germany'), findsOneWidget);
       await tester.tap(find.text('Germany'));
@@ -620,8 +619,8 @@ void main() {
       await tester.tap(find.text('View Free Modes'));
       await tester.pump(const Duration(milliseconds: 150));
 
-      // Switching back to Turbo restores direct fast MASQUE mode.
-      await tester.tap(find.text('Turbo'));
+      // Switching back to WARP restores direct fast MASQUE mode.
+      await tester.tap(find.text('WARP'));
       await tester.pump(const Duration(milliseconds: 250));
       final turboLoaded = SettingsRepository(prefs).load();
       expect(turboLoaded.isGlobalAntiSanction, isFalse);
@@ -997,12 +996,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(androidBridge.openedSettings, isTrue);
 
-      // Bottom nav Servers tab defaults to Free tab (Smart Connect + Turbo + Global)
+      // Bottom nav Servers tab defaults to Free tab (Smart Connect + WARP + Global + Pro Accordion)
       await tester.tap(find.text('Servers'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.byType(MobileServersScreen), findsOneWidget);
       expect(find.text('Smart Connect'), findsOneWidget);
-      expect(find.text('Turbo'), findsOneWidget);
+      expect(find.text('WARP'), findsOneWidget);
       expect(find.text('Global'), findsOneWidget);
       expect(find.text('Custom'), findsNothing);
       expect(find.byType(Icon), findsNothing);
@@ -1239,7 +1238,7 @@ void main() {
             find.text(isFa ? 'اتصال هوشمند' : 'Smart Connect'),
             findsOneWidget,
           );
-          expect(find.text('Turbo'), findsOneWidget);
+          expect(find.text('WARP'), findsOneWidget);
           expect(find.text('Global'), findsOneWidget);
           expect(
             find.descendant(

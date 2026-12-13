@@ -148,8 +148,14 @@ class _MobileServersScreenState extends ConsumerState<MobileServersScreen> {
                 AzadiFreePlanCardsSection(
                   compact: true,
                   searchQuery: _searchQuery,
-                  onUpgradeToPro: () =>
-                      setState(() => _activeTab = AzadiServersFilterTab.pro),
+                ),
+                const SizedBox(height: 12),
+                AzadiProLocationsCard(
+                  compact: true,
+                  searchQuery: _searchQuery,
+                  collapsible: true,
+                  initiallyExpanded: false,
+                  showEmptySearchCard: false,
                 ),
                 if (filteredEmergency.isNotEmpty) ...[
                   const SizedBox(height: 12),

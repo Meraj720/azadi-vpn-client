@@ -4,6 +4,7 @@ import '../remote_config/global_node_loader.dart';
 import '../remote_config/remote_config_models.dart';
 import 'global_node_selector.dart';
 import 'singbox_config_builder.dart';
+import 'smart_connect_engine.dart';
 import 'vpn_state.dart';
 
 /// Resolves effective priority keys, clean WARP endpoints, smart routing, and
@@ -97,6 +98,8 @@ class EffectiveRemoteRouting {
     required EffectiveRemoteRouting routing,
     GlobalNodeProber? nodeProber,
     bool? runFastProbe,
+    SmartConnectEngine? smartConnectEngine,
+    bool hasWarmWarpCache = false,
   }) async {
     final pref = settings.preferredRelayId.trim();
     if (pref.startsWith('emergency:') || (pref.isNotEmpty && pref != 'auto')) {
@@ -112,21 +115,18 @@ class EffectiveRemoteRouting {
 
     switch (settings.routeMode) {
       case AzadiRouteMode.smartConnect:
-        final selection = await GlobalNodeLoader.resolveGlobalCandidates(
+        final plan = await resolveSmartConnectPlan(
+          settings: settings,
           remoteConfig: remoteConfig,
+          routing: routing,
           nodeProber: nodeProber,
           runFastProbe: runFastProbe,
+          smartConnectEngine: smartConnectEngine,
+          hasWarmWarpCache: hasWarmWarpCache,
         );
-        final priority = <String>[
-          turboKey,
-          if (selection.orderedNodes.isNotEmpty)
-            VpnCoreEngine.globalReality.remoteKey,
-          if (routing.priorityKeys.contains('emergency_nodes'))
-            'emergency_nodes',
-        ];
         return (
-          priorityKeys: List<String>.unmodifiable(priority),
-          globalNodes: selection.orderedNodes,
+          priorityKeys: plan.priorityKeys,
+          globalNodes: plan.orderedGlobalNodes,
         );
       case AzadiRouteMode.autoDirect:
         return (
@@ -151,6 +151,43 @@ class EffectiveRemoteRouting {
           globalNodes: selection.orderedNodes,
         );
     }
+  }
+
+  /// Resolves a Zero-PII [SmartConnectPlan] ordered by cached network winner
+  /// followed by `remoteConfig.smartConnectPriority`, preserving optional
+  /// emergency rescue nodes at the tail.
+  static Future<SmartConnectPlan> resolveSmartConnectPlan({
+    required AppSettings settings,
+    required RemoteConfigPayload remoteConfig,
+    required EffectiveRemoteRouting routing,
+    GlobalNodeProber? nodeProber,
+    bool? runFastProbe,
+    SmartConnectEngine? smartConnectEngine,
+    bool hasWarmWarpCache = false,
+  }) async {
+    final selection = await GlobalNodeLoader.resolveGlobalCandidates(
+      remoteConfig: remoteConfig,
+      nodeProber: nodeProber,
+      runFastProbe: runFastProbe,
+    );
+    final engine = smartConnectEngine ?? SmartConnectEngine();
+    final basePlan = await engine.buildExecutionPlan(
+      remoteConfig: remoteConfig,
+      settings: settings,
+      globalNodes: selection.orderedNodes,
+      hasWarmWarpCache: hasWarmWarpCache,
+    );
+    final mergedKeys = <String>[
+      ...basePlan.priorityKeys,
+      if (routing.priorityKeys.contains('emergency_nodes')) 'emergency_nodes',
+    ];
+    return SmartConnectPlan(
+      networkKey: basePlan.networkKey,
+      cachedWinner: basePlan.cachedWinner,
+      steps: basePlan.steps,
+      priorityKeys: List<String>.unmodifiable(mergedKeys),
+      orderedGlobalNodes: basePlan.orderedGlobalNodes,
+    );
   }
 }
 
@@ -267,6 +304,7 @@ class CoreOrchestrator {
     List<String> splitTunnelingIps = const <String>[],
     bool splitTunnelingExcludeLan = true,
     bool handleAppsInPlatformVpn = false,
+    SmartConnectPlan? smartConnectPlan,
   }) async {
     _cancelled = false;
 
@@ -302,15 +340,20 @@ class CoreOrchestrator {
         VpnCoreEngine.globalReality || VpnCoreEngine.emergencyNodes => 0,
       };
 
-      final timeoutMs = switch (engine) {
-        VpnCoreEngine.aetherMasque ||
-        VpnCoreEngine.aetherWireGuard =>
-          EndpointConstants.aetherConnectTimeoutMs,
-        VpnCoreEngine.globalReality =>
-          EndpointConstants.globalRealityConnectTimeoutMs,
-        VpnCoreEngine.emergencyNodes =>
-          EndpointConstants.emergencyConnectTimeoutMs,
-      };
+      final smartStep = smartConnectPlan?.steps.cast<SmartConnectStep?>().firstWhere(
+            (s) => s?.engine == engine,
+            orElse: () => null,
+          );
+      final timeoutMs = smartStep?.timeoutMs ??
+          switch (engine) {
+            VpnCoreEngine.aetherMasque ||
+            VpnCoreEngine.aetherWireGuard =>
+              EndpointConstants.aetherConnectTimeoutMs,
+            VpnCoreEngine.globalReality =>
+              EndpointConstants.globalRealityConnectTimeoutMs,
+            VpnCoreEngine.emergencyNodes =>
+              EndpointConstants.emergencyConnectTimeoutMs,
+          };
 
       final directNodes = switch (engine) {
         VpnCoreEngine.globalReality => globalNodes,

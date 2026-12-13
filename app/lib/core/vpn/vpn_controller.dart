@@ -16,6 +16,7 @@ import '../remote_config/update_service.dart';
 import '../telemetry/in_memory_log_store.dart';
 import '../telemetry/live_traffic_monitor.dart';
 import 'core_orchestrator.dart';
+import 'smart_connect_engine.dart';
 import 'stage1_relays.dart';
 import 'vpn_state.dart';
 
@@ -119,11 +120,16 @@ class UnconfiguredVpnEngineAdapter implements VpnEngineAdapter {
 }
 
 final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
+  final settingsRepo = ref.read(settingsRepositoryProvider);
+  final smartConnect = SmartConnectEngine(
+    memoryStore: SmartConnectMemoryStore(repository: settingsRepo),
+  );
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     return AndroidVpnEngineAdapter(
       bridge: ref.read(androidVpnBridgeProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      smartConnectEngine: smartConnect,
       onClashApiPort: (port) =>
           ref.read(activeClashApiPortProvider.notifier).setPort(port),
       onLoopbackProxyPort: (port) =>
@@ -156,6 +162,7 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       proxyManager: ref.read(windowsSystemProxyManagerProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      smartConnectEngine: smartConnect,
       onClashApiPort: (port) =>
           ref.read(activeClashApiPortProvider.notifier).setPort(port),
       onMasqueVariantSucceeded: (variant) => unawaited(

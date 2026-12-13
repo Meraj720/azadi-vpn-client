@@ -278,8 +278,8 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          SizedBox(
-                            height: 26,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 28),
                             child: vpn.isConnected
                                 ? Directionality(
                                     textDirection: TextDirection.ltr,
@@ -337,25 +337,34 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                       ],
                                     ),
                                   )
-                                : (vpn.isConnecting || vpn.isError)
-                                    ? Text(
-                                        vpn.isConnecting
-                                            ? (vpn.connectingStage ??
-                                                l10n.vpnConnectingSub)
-                                            : (vpn.errorCode ==
-                                                    VpnErrorCode
-                                                        .globalNodeUnavailable
-                                                ? l10n
-                                                    .vpnErrorGlobalNodeUnavailable
-                                                : l10n
-                                                    .vpnErrorHandshakeTimeout),
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: statusAccent,
-                                        ),
+                                : (vpn.isConnecting &&
+                                        vpn.warpStage !=
+                                            WarpConnectionStage.none &&
+                                        vpn.warpStage !=
+                                            WarpConnectionStage.connected)
+                                    ? AzadiWarpStatusPill(
+                                        warpStage: vpn.warpStage,
+                                        isFa: isFa,
                                       )
-                                    : const SizedBox.shrink(),
+                                    : (vpn.isConnecting || vpn.isError)
+                                        ? Text(
+                                            vpn.isConnecting
+                                                ? (vpn.connectingStage ??
+                                                    l10n.vpnConnectingSub)
+                                                : (vpn.errorCode ==
+                                                        VpnErrorCode
+                                                            .globalNodeUnavailable
+                                                    ? l10n
+                                                        .vpnErrorGlobalNodeUnavailable
+                                                    : l10n
+                                                        .vpnErrorHandshakeTimeout),
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: statusAccent,
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
                               ),
                             ],
                           ),

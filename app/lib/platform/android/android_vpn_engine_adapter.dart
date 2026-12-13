@@ -11,6 +11,7 @@ import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/core_orchestrator.dart';
 import '../../core/vpn/geo_rules_updater_service.dart';
 import '../../core/vpn/singbox_config_builder.dart';
+import '../../core/vpn/smart_connect_engine.dart';
 import '../../core/vpn/socks5_health_prober.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
@@ -30,6 +31,7 @@ class AndroidVpnEngineAdapter
     RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
     AetherQuickReconnectManager? quickReconnectManager,
+    SmartConnectEngine? smartConnectEngine,
     this.onClashApiPort,
     this.onLoopbackProxyPort,
     this.onMasqueVariantSucceeded,
@@ -39,13 +41,15 @@ class AndroidVpnEngineAdapter
   })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
         _orchestrator = orchestrator ?? CoreOrchestrator(),
         _quickReconnectManager =
-            quickReconnectManager ?? AetherQuickReconnectManager();
+            quickReconnectManager ?? AetherQuickReconnectManager(),
+        _smartConnectEngine = smartConnectEngine ?? SmartConnectEngine();
 
   final AndroidVpnBridge bridge;
   final AppSettings Function() readSettings;
   final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
   final AetherQuickReconnectManager _quickReconnectManager;
+  final SmartConnectEngine _smartConnectEngine;
 
   final void Function(int port)? onClashApiPort;
   final void Function(int? port)? onLoopbackProxyPort;
@@ -239,7 +243,18 @@ class AndroidVpnEngineAdapter
         settings: settings,
         remoteConfig: remoteConfig,
         routing: routing,
+        smartConnectEngine: _smartConnectEngine,
+        hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
       );
+      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
+          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
+              settings: settings,
+              remoteConfig: remoteConfig,
+              routing: routing,
+              smartConnectEngine: _smartConnectEngine,
+              hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
+            )
+          : null;
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 
@@ -314,6 +329,7 @@ class AndroidVpnEngineAdapter
         splitTunnelingIps: settings.splitTunnelingIps,
         splitTunnelingExcludeLan: settings.splitTunnelingExcludeLan,
         handleAppsInPlatformVpn: true,
+        smartConnectPlan: smartPlan,
         onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
         startTransport: ({
           required engine,
@@ -431,6 +447,18 @@ class AndroidVpnEngineAdapter
           outcome.engine == VpnCoreEngine.aetherWireGuard;
       if (connectedWarp) {
         await _quickReconnectManager.recordHandshakeSuccess();
+      }
+      if (smartPlan != null) {
+        final wonTransport = connectedWarp
+            ? SmartConnectTransport.warp
+            : (resolvedGlobalNodes.any((n) => n.isVlessCdn) &&
+                    outcome.transportLabel.toLowerCase().contains('cdn')
+                ? SmartConnectTransport.globalCdn
+                : SmartConnectTransport.globalReality);
+        await _smartConnectEngine.recordWinningTransport(
+          networkKey: smartPlan.networkKey,
+          transport: wonTransport,
+        );
       }
 
       return VpnConnectResult(

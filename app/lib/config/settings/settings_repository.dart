@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -62,6 +63,7 @@ class SettingsRepository {
   static const String _keySplitTunnelingIps = 'vpn.splitTunnelingIps';
   static const String _keySplitTunnelingExcludeLan =
       'vpn.splitTunnelingExcludeLan';
+  static const String _keySmartConnectWinners = 'vpn.smartConnectWinners';
 
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
@@ -219,6 +221,31 @@ class SettingsRepository {
 
   Future<void> saveSmartRouteEnabled(bool enabled) async {
     await _prefs.setBool(_keySmartRouteEnabled, enabled);
+  }
+
+  /// Zero-PII map of SHA-256 network keys -> last winning Smart Connect transport.
+  Map<String, String> loadSmartConnectWinners() {
+    final raw = _prefs.getString(_keySmartConnectWinners);
+    if (raw == null || raw.trim().isEmpty) return const <String, String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const <String, String>{};
+      final out = <String, String>{};
+      for (final entry in decoded.entries) {
+        final k = entry.key.toString().trim();
+        final v = entry.value?.toString().trim() ?? '';
+        if (k.isNotEmpty && v.isNotEmpty) {
+          out[k] = v;
+        }
+      }
+      return out;
+    } on Object {
+      return const <String, String>{};
+    }
+  }
+
+  Future<void> saveSmartConnectWinners(Map<String, String> winners) async {
+    await _prefs.setString(_keySmartConnectWinners, jsonEncode(winners));
   }
 
   Future<void> saveVpnDisclosureAccepted(bool accepted) async {

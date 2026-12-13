@@ -798,6 +798,122 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   }
 }
 
+/// Sleek custom geometric WARP emblem (`docs/08` §6) separate from the locked
+/// 48-icon `AzadiIconId` kit.
+class AzadiWarpEmblemIcon extends StatelessWidget {
+  const AzadiWarpEmblemIcon({
+    super.key,
+    this.size = 20,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  static const String _svgPath =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">'
+      '<path d="M12.8 2.8L5.4 13.1h5.7l-1 8.1 8.5-10.7h-5.8l0-7.7z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+      '<path d="M4.2 8.2A8.5 8.5 0 0 1 11 3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'
+      '<path d="M19.8 15.8A8.5 8.5 0 0 1 13 20.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'
+      '</svg>';
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _svgPath,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      semanticsLabel: 'WARP emblem',
+    );
+  }
+}
+
+/// Live translucent pill surfaced during WARP endpoint scanning (`scanningEndpoints`)
+/// and quick reconnect (`quickReconnecting`) so cold-start sweeps feel responsive.
+class AzadiWarpStatusPill extends StatelessWidget {
+  const AzadiWarpStatusPill({
+    super.key,
+    required this.warpStage,
+    required this.isFa,
+    this.compact = false,
+  });
+
+  final WarpConnectionStage warpStage;
+  final bool isFa;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    if (warpStage == WarpConnectionStage.none ||
+        warpStage == WarpConnectionStage.connected) {
+      return const SizedBox.shrink();
+    }
+    final l10n = AppLocalizations.of(context);
+    final palette = context.azadiColors;
+    final isFailed = warpStage == WarpConnectionStage.failed;
+    final bgColor = isFailed
+        ? AzadiColors.statusError.withValues(alpha: palette.isDark ? 0.16 : 0.10)
+        : palette.activeTint;
+    final borderColor = isFailed
+        ? AzadiColors.statusError.withValues(alpha: 0.45)
+        : palette.activeBorder;
+    final fgColor = isFailed
+        ? AzadiColors.statusError
+        : (palette.isDark ? palette.accent : AzadiColors.primary700);
+
+    final text = switch (warpStage) {
+      WarpConnectionStage.scanningEndpoints => l10n.warpStageScanning,
+      WarpConnectionStage.quickReconnecting => l10n.warpStageQuickReconnect,
+      WarpConnectionStage.failed => isFa
+          ? 'مسیر WARP ناموفق بود — بررسی جایگزین...'
+          : 'WARP path failed — trying fallback...',
+      WarpConnectionStage.connected || WarpConnectionStage.none => '',
+    };
+
+    return Container(
+      key: const Key('warp_live_stage_pill'),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 12,
+        vertical: compact ? 4 : 5,
+      ),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fgColor,
+            ),
+          ),
+          const SizedBox(width: 7),
+          AzadiWarpEmblemIcon(size: compact ? 13 : 14, color: fgColor),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11.5 : 12,
+                fontWeight: FontWeight.w700,
+                color: fgColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Stitch v2 speedometer gauge icon (`Turbo` Free mode).
 class AzadiTurboGaugeIcon extends StatelessWidget {
   const AzadiTurboGaugeIcon({

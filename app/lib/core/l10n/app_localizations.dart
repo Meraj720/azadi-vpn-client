@@ -1235,31 +1235,31 @@ abstract class AppLocalizations {
   /// No description provided for @freePlanSmartSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Automatically selects the best route for your current network between Turbo and Global.'**
+  /// **'Fastest automatic path'**
   String get freePlanSmartSubtitle;
 
   /// No description provided for @freePlanTurboTitle.
   ///
   /// In en, this message translates to:
-  /// **'Turbo'**
+  /// **'WARP'**
   String get freePlanTurboTitle;
 
   /// No description provided for @homePlanTurboTitle.
   ///
   /// In en, this message translates to:
-  /// **'Turbo'**
+  /// **'WARP'**
   String get homePlanTurboTitle;
 
   /// No description provided for @freePlanTurboBadge.
   ///
   /// In en, this message translates to:
-  /// **'Max Speed'**
+  /// **'Unlimited'**
   String get freePlanTurboBadge;
 
   /// No description provided for @freePlanTurboSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Maximum speed bypass — unblocks restricted sites and streaming without changing your virtual location.'**
+  /// **'Unlimited • No Speed Limit'**
   String get freePlanTurboSubtitle;
 
   /// No description provided for @freePlanGlobalTitle.
@@ -1277,14 +1277,26 @@ abstract class AppLocalizations {
   /// No description provided for @freePlanGlobalBadge.
   ///
   /// In en, this message translates to:
-  /// **'Global Exit'**
+  /// **'Auto-Balanced'**
   String get freePlanGlobalBadge;
 
   /// No description provided for @freePlanGlobalSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Routes all traffic through an international exit to bypass geo-restrictions and regional blocks, at lower speeds.'**
+  /// **'Anti-Sanctions • Auto-Balanced'**
   String get freePlanGlobalSubtitle;
+
+  /// No description provided for @warpStageScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP is finding the best path...'**
+  String get warpStageScanning;
+
+  /// No description provided for @warpStageQuickReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP quick-reconnecting (~3s)...'**
+  String get warpStageQuickReconnect;
 
   /// No description provided for @serversHeaderTitle.
   ///
@@ -1337,7 +1349,7 @@ abstract class AppLocalizations {
   /// No description provided for @serversFreeSummary.
   ///
   /// In en, this message translates to:
-  /// **'3 free modes • Smart Connect, Turbo & Global'**
+  /// **'3 free modes • Smart Connect, WARP & Global'**
   String get serversFreeSummary;
 
   /// No description provided for @serversProSummary.
@@ -1391,7 +1403,7 @@ abstract class AppLocalizations {
   /// No description provided for @serversFavoritesEmptySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, Turbo, and Global.'**
+  /// **'Dedicated Pro country nodes will support starring in Stage 2. Use the Free tab to switch between Smart Connect, WARP, and Global.'**
   String get serversFavoritesEmptySubtitle;
 
   /// No description provided for @serversViewFreeModesButton.
@@ -1403,7 +1415,7 @@ abstract class AppLocalizations {
   /// No description provided for @proLocationsSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Pro Locations'**
+  /// **'Pro Countries'**
   String get proLocationsSectionTitle;
 
   /// No description provided for @proComingSoonBadge.

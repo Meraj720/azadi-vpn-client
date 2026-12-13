@@ -11,6 +11,7 @@ import '../../core/vpn/aether_launch_config.dart';
 import '../../core/vpn/aether_quick_reconnect_manager.dart';
 import '../../core/vpn/core_orchestrator.dart';
 import '../../core/vpn/singbox_config_builder.dart';
+import '../../core/vpn/smart_connect_engine.dart';
 import '../../core/vpn/vpn_controller.dart';
 import '../../core/vpn/vpn_state.dart';
 import 'socks5_health_prober.dart';
@@ -35,6 +36,7 @@ class WindowsVpnEngineAdapter
     RemoteConfigPayload Function()? readRemoteConfig,
     CoreOrchestrator? orchestrator,
     AetherQuickReconnectManager? quickReconnectManager,
+    SmartConnectEngine? smartConnectEngine,
     this.onClashApiPort,
     this.onMasqueVariantSucceeded,
     this.onWarningLog,
@@ -42,7 +44,8 @@ class WindowsVpnEngineAdapter
   })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
         _orchestrator = orchestrator ?? CoreOrchestrator(),
         _quickReconnectManager =
-            quickReconnectManager ?? AetherQuickReconnectManager() {
+            quickReconnectManager ?? AetherQuickReconnectManager(),
+        _smartConnectEngine = smartConnectEngine ?? SmartConnectEngine() {
     _userProxyRunner = WindowsUserProxyRunner(
       proxyManager: proxyManager,
       onDiagnosticLog: onDiagnosticLog,
@@ -65,6 +68,7 @@ class WindowsVpnEngineAdapter
   final RemoteConfigPayload Function() _readRemoteConfig;
   final CoreOrchestrator _orchestrator;
   final AetherQuickReconnectManager _quickReconnectManager;
+  final SmartConnectEngine _smartConnectEngine;
   final void Function(int port)? onClashApiPort;
   final void Function(String variant)? onMasqueVariantSucceeded;
   final void Function(String message)? onWarningLog;
@@ -217,7 +221,18 @@ class WindowsVpnEngineAdapter
         settings: settings,
         remoteConfig: remoteConfig,
         routing: routing,
+        smartConnectEngine: _smartConnectEngine,
+        hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
       );
+      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
+          ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
+              settings: settings,
+              remoteConfig: remoteConfig,
+              routing: routing,
+              smartConnectEngine: _smartConnectEngine,
+              hasWarmWarpCache: !forceRescan && warpProfile.quickReconnect,
+            )
+          : null;
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 
@@ -272,6 +287,7 @@ class WindowsVpnEngineAdapter
         splitTunnelingDomains: settings.splitTunnelingDomains,
         splitTunnelingIps: settings.splitTunnelingIps,
         splitTunnelingExcludeLan: settings.splitTunnelingExcludeLan,
+        smartConnectPlan: smartPlan,
         onAttemptingEngine: (engine) {
           final label = _describeEngineLabel(engine, settings);
           onProgress?.call(label);
@@ -392,6 +408,18 @@ class WindowsVpnEngineAdapter
       } else {
         lastWarpStage = WarpConnectionStage.none;
       }
+      if (smartPlan != null) {
+        final wonTransport = connectedWarp
+            ? SmartConnectTransport.warp
+            : (resolvedGlobalNodes.any((n) => n.isVlessCdn) &&
+                    outcome.transportLabel.toLowerCase().contains('cdn')
+                ? SmartConnectTransport.globalCdn
+                : SmartConnectTransport.globalReality);
+        await _smartConnectEngine.recordWinningTransport(
+          networkKey: smartPlan.networkKey,
+          transport: wonTransport,
+        );
+      }
 
       if (inboundMode == SingBoxInboundMode.tun) {
         _connectedInTun = true;
@@ -504,13 +532,16 @@ class WindowsVpnEngineAdapter
               : WarpConnectionStage.scanningEndpoints,
         );
 
-        final variantWaitMs = effProto == AetherProtocol.mim
+        final baseVariantWaitMs = effProto == AetherProtocol.mim
             ? 34000
             : (variant == 'h2_frag'
                 ? 26000
                 : (variant == 'h2'
                     ? 22000
                     : (effProto == AetherProtocol.wireguard ? 26000 : 18000)));
+        final variantWaitMs = connectTimeoutMs <= 20000
+            ? baseVariantWaitMs.clamp(2500, connectTimeoutMs)
+            : baseVariantWaitMs;
         final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
           'op': 'start_core',
           'engineKey': engine.remoteKey,
