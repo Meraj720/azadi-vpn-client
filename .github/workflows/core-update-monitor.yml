@@ -1,0 +1,179 @@
+name: Core Update Monitor
+
+on:
+  schedule:
+    # Weekly every Monday at 09:00 UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-core-updates:
+    name: Check upstream VPN core releases (Alert-Only)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compare pinned versions against official GitHub Releases
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+
+            const androidScript = fs.readFileSync('scripts/setup_android_cores.ps1', 'utf8');
+            const windowsScript = fs.readFileSync('scripts/setup_windows_cores.ps1', 'utf8');
+            const shaSums = fs.readFileSync('scripts/SHA256SUMS', 'utf8');
+
+            const matchGroup = (text, regex) => {
+              const m = text.match(regex);
+              return m ? m[1].trim() : null;
+            };
+
+            const normalizeVersion = (raw) => {
+              if (!raw) return '';
+              return raw.replace(/^v/i, '').trim();
+            };
+
+            const isNewerSemver = (latestRaw, currentRaw) => {
+              const parse = (v) =>
+                normalizeVersion(v)
+                  .split('-')[0]
+                  .split('.')
+                  .map((n) => parseInt(n, 10) || 0);
+              const a = parse(latestRaw);
+              const b = parse(currentRaw);
+              const len = Math.max(a.length, b.length, 3);
+              for (let i = 0; i < len; i++) {
+                const av = a[i] || 0;
+                const bv = b[i] || 0;
+                if (av > bv) return true;
+                if (av < bv) return false;
+              }
+              return false;
+            };
+
+            const cores = [
+              {
+                name: 'sing-box',
+                owner: 'SagerNet',
+                repo: 'sing-box',
+                pinnedAndroid: matchGroup(androidScript, /\$singBoxTag\s*=\s*"([^"]+)"/),
+                pinnedWindows: matchGroup(windowsScript, /\$singBoxVer\s*=\s*"([^"]+)"/),
+                pinnedSums: matchGroup(shaSums, /SagerNet\/sing-box\s+([^\s(]+)/),
+              },
+              {
+                name: 'Aether',
+                owner: 'CluvexStudio',
+                repo: 'Aether',
+                pinnedAndroid: matchGroup(androidScript, /\$aetherTag\s*=\s*"([^"]+)"/),
+                pinnedWindows: matchGroup(windowsScript, /\$aetherTag\s*=\s*"([^"]+)"/),
+                pinnedSums: matchGroup(shaSums, /CluvexStudio\/Aether\s+([^\s(]+)/),
+              },
+              {
+                name: 'hev-socks5-tunnel',
+                owner: 'heiher',
+                repo: 'hev-socks5-tunnel',
+                pinnedAndroid: matchGroup(androidScript, /\$hevTag\s*=\s*"([^"]+)"/),
+                pinnedWindows: null,
+                pinnedSums: matchGroup(shaSums, /heiher\/hev-socks5-tunnel\s+([^\s(]+)/),
+              },
+            ];
+
+            const openIssues = await github.paginate(
+              github.rest.issues.listForRepo,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: 'open',
+                per_page: 100,
+              }
+            );
+
+            for (const c of cores) {
+              const pinnedList = [c.pinnedAndroid, c.pinnedWindows, c.pinnedSums].filter(Boolean);
+              const baseline = c.pinnedAndroid || c.pinnedWindows || c.pinnedSums;
+              if (!baseline) {
+                core.warning(`Could not parse pinned version for ${c.owner}/${c.repo}`);
+                continue;
+              }
+
+              const { data: latest } = await github.rest.repos.getLatestRelease({
+                owner: c.owner,
+                repo: c.repo,
+              });
+
+              const latestTag = (latest.tag_name || '').trim();
+              if (!latestTag) {
+                core.warning(`Empty latest tag for ${c.owner}/${c.repo}`);
+                continue;
+              }
+
+              const displayTag = latestTag.startsWith('v') ? latestTag : `v${latestTag}`;
+              const hasUpdate = pinnedList.some((p) => isNewerSemver(latestTag, p));
+
+              core.info(
+                `${c.name}: pinned=[${pinnedList.join(', ')}], latest=${latestTag}, updateAvailable=${hasUpdate}`
+              );
+
+              if (!hasUpdate) continue;
+
+              const issueTitle = `[Core Update] ${c.name} ${displayTag} available`;
+              const duplicate = openIssues.some(
+                (iss) =>
+                  iss.title === issueTitle ||
+                  (iss.title.includes(c.name) && iss.title.includes(normalizeVersion(latestTag)))
+              );
+
+              if (duplicate) {
+                core.info(`Open issue already exists for ${issueTitle}; skipping creation.`);
+                continue;
+              }
+
+              const releaseNotes = (latest.body || 'See official release page.')
+                .trim()
+                .slice(0, 2000);
+
+              const body = [
+                `## Upstream Core Update Detected (Alert-Only)`,
+                '',
+                `- **Upstream Repository:** \`${c.owner}/${c.repo}\``,
+                `- **Latest Official Release:** \`${latestTag}\` (${latest.published_at || 'unknown date'})`,
+                `- **Release Notes URL:** ${latest.html_url}`,
+                `- **Currently Pinned Versions:**`,
+                c.pinnedAndroid ? `  - \`scripts/setup_android_cores.ps1\`: \`${c.pinnedAndroid}\`` : null,
+                c.pinnedWindows ? `  - \`scripts/setup_windows_cores.ps1\`: \`${c.pinnedWindows}\`` : null,
+                c.pinnedSums ? `  - \`scripts/SHA256SUMS\`: \`${c.pinnedSums}\`` : null,
+                '',
+                `> **Policy Reminder:** This automated monitor is **Alert-Only**. It never downloads binaries or auto-merges upstream releases.`,
+                '',
+                `### Verification & SHA-256 Pinning Checklist`,
+                `- [ ] Review upstream release notes and verify CLI flags / config compatibility`,
+                `- [ ] Stage & verify updated binaries locally via \`scripts/setup_android_cores.ps1\` and \`scripts/setup_windows_cores.ps1\``,
+                `- [ ] Verify 16 KB ELF page-size alignment on Android \`.so\` libraries and \`REQUEST_INSTALL_PACKAGES=0\` in \`play\``,
+                `- [ ] Update exact versions and SHA-256 digests in \`scripts/SHA256SUMS\`, \`scripts/setup_android_cores.ps1\`, and \`scripts/setup_windows_cores.ps1\``,
+                `- [ ] Update \`THIRD_PARTY_NOTICES.md\` if license or version notices changed`,
+                `- [ ] Pass \`flutter analyze\`, \`flutter test\`, and live connection QA before release`,
+                '',
+                `<details>`,
+                `<summary>Upstream Release Notes Excerpt</summary>`,
+                '',
+                releaseNotes,
+                '',
+                `</details>`,
+              ]
+                .filter((line) => line !== null)
+                .join('\n');
+
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: issueTitle,
+                body,
+              });
+              core.notice(`Opened ${issueTitle} (#${created.data.number})`);
+            }
