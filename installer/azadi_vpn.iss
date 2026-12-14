@@ -1,4 +1,4 @@
-﻿; Azadi VPN — Windows Bilingual (EN + FA) Inno Setup 6 Installer Script
+﻿; Azadi VPN — Windows Bilingual (EN + FA) Inno Setup 7 Installer Script
 ; Compiles against Release output of `flutter build windows --release`.
 
 #ifndef MyAppVersion
@@ -28,16 +28,21 @@ MinVersion=10.0.17763
 PrivilegesRequired=admin
 DefaultDirName={autopf}\Azadi VPN
 DefaultGroupName=Azadi VPN
+DisableProgramGroupPage=yes
+DisableWelcomePage=no
 AllowNoIcons=yes
 LicenseFile=..\LICENSE
 SetupIconFile=..\app\windows\runner\resources\app_icon.ico
+WizardImageFile=assets\wizard_sidebar.png
+WizardSmallImageFile=assets\wizard_header.png
+WizardStyle=modern dark includetitlebar hidebevels
+WizardBackColor=#0B1020
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 OutputDir=..\app\build\windows\installer
 OutputBaseFilename=AzadiVPN-Setup-{#MyAppVersion}-x64
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
 ShowLanguageDialog=yes
 AppMutex=Local\AzadiVPN_SingleInstance_Mutex
 CloseApplications=yes
@@ -56,8 +61,6 @@ Name: "persian"; MessagesFile: "compiler:Default.isl,Languages\Farsi.isl"
 [CustomMessages]
 english.InstallingService=Installing and starting Azadi VPN Tunnel Service...
 persian.InstallingService=در حال نصب و راه‌اندازی سرویس تونل Azadi VPN...
-english.StoppingOldService=Stopping existing Azadi VPN service before upgrade...
-persian.StoppingOldService=در حال متوقف‌سازی سرویس قبلی Azadi VPN پیش از بروزرسانی...
 english.CreateDesktopIcon=Create a &desktop shortcut
 persian.CreateDesktopIcon=ایجاد میانبر روی &دسکتاپ
 english.AdditionalIcons=Additional shortcuts:
@@ -85,6 +88,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 [UninstallRun]
 Filename: "{app}\{#MyServiceExeName}"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "UninstallAzadiVpnService"
 
+[UninstallDelete]
+Type: files; Name: "{app}\default_locale.txt"
+
 [Code]
 procedure StopExistingAzadiProcesses();
 var
@@ -100,11 +106,26 @@ begin
   Sleep(300);
 end;
 
+procedure WriteInstallerDefaultLocale();
+var
+  LocaleValue: AnsiString;
+begin
+  if ActiveLanguage = 'persian' then
+    LocaleValue := 'fa'
+  else
+    LocaleValue := 'en';
+  SaveStringToFile(ExpandConstant('{app}\default_locale.txt'), LocaleValue, False);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
     StopExistingAzadiProcesses();
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    WriteInstallerDefaultLocale();
   end;
 end;
 

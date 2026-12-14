@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,9 +10,13 @@ import 'app_settings.dart';
 
 /// Persists non-sensitive UI, audio, and connection preferences locally on device.
 class SettingsRepository {
-  SettingsRepository(this._prefs);
+  SettingsRepository(
+    this._prefs, {
+    this.readWindowsDefaultLocale,
+  });
 
   final SharedPreferences _prefs;
+  final String? Function()? readWindowsDefaultLocale;
 
   static const String _keyThemeMode = 'appearance.themeMode';
   static const String _keyLocaleCode = 'appearance.localeCode';
@@ -65,6 +71,27 @@ class SettingsRepository {
       'vpn.splitTunnelingExcludeLan';
   static const String _keySmartConnectWinners = 'vpn.smartConnectWinners';
 
+  /// Reads `default_locale.txt` next to the running Windows executable
+  /// (written by the Inno Setup installer). Returns `'fa'`, `'en'`, or `null`.
+  static String? readDefaultLocaleFileNextToExecutable({
+    String? executablePath,
+  }) {
+    try {
+      final resolved = executablePath ?? Platform.resolvedExecutable;
+      if (resolved.trim().isEmpty) return null;
+      final dir = File(resolved).parent;
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}default_locale.txt',
+      );
+      if (!file.existsSync()) return null;
+      final raw = file.readAsStringSync().trim().toLowerCase();
+      if (raw == 'fa' || raw == 'en') return raw;
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
   AppSettings load() {
     final themeString = _prefs.getString(_keyThemeMode);
     final themeMode = switch (themeString) {
@@ -74,11 +101,24 @@ class SettingsRepository {
     };
 
     final localeCode = _prefs.getString(_keyLocaleCode);
-    final normalizedLocale = switch (localeCode) {
-      'en' => 'en',
-      'fa' => 'fa',
-      _ => 'system',
-    };
+    final String normalizedLocale;
+    if (localeCode == 'en' || localeCode == 'fa') {
+      normalizedLocale = localeCode!;
+    } else if (localeCode != null) {
+      normalizedLocale = 'system';
+    } else if (!kIsWeb &&
+        (Platform.isWindows || readWindowsDefaultLocale != null)) {
+      final installerLocale = readWindowsDefaultLocale != null
+          ? readWindowsDefaultLocale!()
+          : readDefaultLocaleFileNextToExecutable();
+      normalizedLocale = switch (installerLocale?.trim().toLowerCase()) {
+        'fa' => 'fa',
+        'en' => 'en',
+        _ => 'system',
+      };
+    } else {
+      normalizedLocale = 'system';
+    }
 
     final splashModeString = _prefs.getString(_keyWindowsSplashMode);
     final windowsSplashMode = splashModeString == 'floating-card'

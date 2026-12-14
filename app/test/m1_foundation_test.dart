@@ -10,6 +10,7 @@ import 'package:azadi_vpn/ui/icons/azadi_icon.dart';
 import 'package:azadi_vpn/ui/icons/azadi_icons.dart';
 import 'package:azadi_vpn/ui/theme/azadi_colors.dart';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:azadi_vpn/ui/theme/azadi_typography.dart';
 import 'package:flutter/foundation.dart';
@@ -234,6 +235,56 @@ void main() {
       expect(repo.load().closeButtonBehavior, CloseButtonBehavior.quitCompletely);
       await repo.saveCloseButtonBehavior(CloseButtonBehavior.minimizeToTray);
       expect(repo.load().closeButtonBehavior, CloseButtonBehavior.minimizeToTray);
+    });
+
+    test('Windows first-launch locale reads default_locale.txt only when SharedPreferences is unset',
+        () async {
+      final tempDir = Directory.systemTemp.createTempSync('azadi_locale_test_');
+      try {
+        final fakeExe =
+            '${tempDir.path}${Platform.pathSeparator}azadi_vpn.exe';
+        final localeFile =
+            File('${tempDir.path}${Platform.pathSeparator}default_locale.txt');
+
+        // Missing file returns null -> falls back to 'system'.
+        expect(
+          SettingsRepository.readDefaultLocaleFileNextToExecutable(
+            executablePath: fakeExe,
+          ),
+          isNull,
+        );
+
+        // Installer wrote 'fa' -> first launch picks 'fa'.
+        localeFile.writeAsStringSync('fa\r\n');
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(
+          prefs,
+          readWindowsDefaultLocale: () =>
+              SettingsRepository.readDefaultLocaleFileNextToExecutable(
+            executablePath: fakeExe,
+          ),
+        );
+        expect(repo.load().localeCode, 'fa');
+
+        // Installer wrote 'en' -> first launch picks 'en'.
+        localeFile.writeAsStringSync('EN\n');
+        expect(repo.load().localeCode, 'en');
+
+        // Unsupported value is ignored -> falls back to 'system'.
+        localeFile.writeAsStringSync('de');
+        expect(repo.load().localeCode, 'system');
+
+        // Saved SharedPreferences value always takes precedence over file.
+        localeFile.writeAsStringSync('fa');
+        await repo.saveLocaleCode('en');
+        expect(repo.load().localeCode, 'en');
+
+        await repo.saveLocaleCode('system');
+        expect(repo.load().localeCode, 'system');
+      } finally {
+        tempDir.deleteSync(recursive: true);
+      }
     });
 
     test('AzadiAudioService gates all 6 effects by the 3 user toggles',
