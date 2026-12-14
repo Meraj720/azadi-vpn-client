@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -7,11 +8,41 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val requireReleaseSigning =
+    project.findProperty("requireReleaseSigning")?.toString()?.toBoolean() == true
+val envKeyPropsPath = System.getenv("AZADI_KEY_PROPERTIES")?.trim()
+val keystorePropertiesFile = if (!envKeyPropsPath.isNullOrEmpty()) {
+    File(envKeyPropsPath)
+} else {
+    rootProject.file("key.properties")
+}
+
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-val hasKeystoreProperties = keystorePropertiesFile.exists()
-if (hasKeystoreProperties) {
+var resolvedStoreFile: File? = null
+if (keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+    val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim()
+    if (!storeFilePath.isNullOrEmpty()) {
+        val candidate = File(storeFilePath)
+        resolvedStoreFile = if (candidate.isAbsolute) {
+            candidate
+        } else {
+            rootProject.file(storeFilePath)
+        }
+    }
+}
+
+val hasValidReleaseSigning =
+    keystorePropertiesFile.exists() &&
+        resolvedStoreFile?.exists() == true &&
+        !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
+        !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
+        !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+
+if (requireReleaseSigning && !hasValidReleaseSigning) {
+    throw GradleException(
+        "Release signing is required (-PrequireReleaseSigning=true), but a valid key.properties / keystore file was not found at '${keystorePropertiesFile.absolutePath}'.",
+    )
 }
 
 android {
@@ -69,12 +100,9 @@ android {
     }
 
     signingConfigs {
-        if (hasKeystoreProperties) {
+        if (hasValidReleaseSigning) {
             create("release") {
-                val storeFilePath = keystoreProperties.getProperty("storeFile")
-                if (!storeFilePath.isNullOrBlank()) {
-                    storeFile = rootProject.file(storeFilePath)
-                }
+                storeFile = resolvedStoreFile
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
@@ -84,7 +112,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (hasKeystoreProperties) {
+            signingConfig = if (hasValidReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

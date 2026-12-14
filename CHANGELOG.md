@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## **Added & Updated**
 
+* **Phase M7.1 — Offline Android Release Keystore, Offline Vault & Strict Gradle Signing Guard (`.gitignore`, `app/android/app/build.gradle.kts`, `F:\AzadiVPN-Offline-Vault\` [offline only]):**
+  * Created the consolidated offline security vault (`F:\AzadiVPN-Offline-Vault\`) holding copies of Ed25519 signing keys (`01-ed25519-config-signing/`), a fresh PKCS12 4096-bit RSA 10000-day Google Play upload keystore (`azadi-upload-keystore.jks`, alias `azadi-upload`, `02-android-release-keystore/`) with local git-ignored `app/android/key.properties`, commercial `IRANYekan*.ttf` backup (`03-fonts-backup/`), and `MANUAL_BACKUP_CHECKLIST.txt` (`04-manual-secrets-checklist/`).
+  * Updated `app/android/app/build.gradle.kts` to support `AZADI_KEY_PROPERTIES` env override, absolute/relative `storeFile` validation, clean fallback to `debug` for public clones without `key.properties`, and hard fail-fast `GradleException` when `-PrequireReleaseSigning=true` is passed without valid release credentials; verified both `playRelease` and `directRelease` bind to `azadi-upload` via `:app:signingReport`, with `*.jks`, `*.keystore`, `key.properties`, and `app/android/key.properties` strictly blocked in `.gitignore`.
+
 * **Weekly Upstream Core Update Monitor (`.github/workflows/core-update-monitor.yml`):**
   * Added an **Alert-Only** GitHub Actions workflow scheduled weekly (Mondays at `09:00 UTC`) plus manual `workflow_dispatch` trigger comparing official GitHub Releases for `SagerNet/sing-box`, `CluvexStudio/Aether`, and `heiher/hev-socks5-tunnel` against pinned versions in `scripts/setup_android_cores.ps1`, `scripts/setup_windows_cores.ps1`, and `scripts/SHA256SUMS`, automatically opening a deduplicated `[Core Update]` GitHub Issue with Release Notes link and SHA-256 verification checklist (never auto-downloading binaries or auto-merging).
 

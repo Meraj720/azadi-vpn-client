@@ -8,6 +8,8 @@
 *.pfx
 *.pem
 *.key
+key.properties
+app/android/key.properties
 **/android/key.properties
 .env
 .env.*
