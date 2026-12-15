@@ -26,9 +26,9 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 $winCoresDir = Join-Path $repoRoot "app\windows\cores"
 $checksumFile = Join-Path $scriptDir "SHA256SUMS"
 
-$singBoxVer = "1.14.5"
+$singBoxVer = "1.14.9"
 $singBoxUrl = "https://github.com/SagerNet/sing-box/releases/download/v$singBoxVer/sing-box-$singBoxVer-windows-amd64.zip"
-$singBoxZipSha = "b935f7b38bffcc1f600165e79e5d0c2d58b547942ac1b6cf61a27b5447c089e7"
+$singBoxZipSha = "51fe912f6b357aca1863a747e9e521603c922fdc1557eecbef5f1271186c76f1"
 
 $aetherTag = "v2.5.0"
 $aetherUrl = "https://github.com/CluvexStudio/Aether/releases/download/$aetherTag/aether-windows-x86_64.zip"

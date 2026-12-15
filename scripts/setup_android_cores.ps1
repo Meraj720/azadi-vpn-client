@@ -29,13 +29,13 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 $appAndroid = Join-Path $repoRoot "app\android\app"
 $checksumFile = Join-Path $PSScriptRoot "SHA256SUMS"
 
-$singBoxTag = "v1.14.5"
+$singBoxTag = "v1.14.9"
 $gomobileVer = "v0.1.12"
 $aetherTag = "v2.5.0"
 $aetherArm64Sha = "24e5ada7cab528da4c876c6686c3b67f3500a70e4a146139f18a620800c12c5f"
 $aetherArmv7Sha = "15b30531c8357da2181f693cd4d5cc99f17db03b1b8c0f1f3493b41e73ea4581"
-$hevTag = "2.20.0"
-$hevAarSha = "ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9"
+$hevTag = "2.21.0"
+$hevAarSha = "1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34"
 $iranRulesCommit = "99e8211732df9597b413bfb5a1f0d59b4d9d0e2a"
 
 function Assert-FileSha256([string]$Path, [string]$ExpectedHash) {
@@ -142,7 +142,16 @@ Copy-Item "$aetherUnpack\armv7\aether" "$appAndroid\src\main\jniLibs\armeabi-v7a
 
 Write-Output "=== 2. Downloading pinned hev-socks5-tunnel $hevTag AAR ==="
 $hevAar = "$appAndroid\libs\hev-socks5-tunnel.aar"
-if (!(Test-Path $hevAar)) {
+$needDownloadHev = $true
+if (Test-Path $hevAar) {
+  try {
+    Assert-FileSha256 $hevAar $hevAarSha
+    $needDownloadHev = $false
+  } catch {
+    $needDownloadHev = $true
+  }
+}
+if ($needDownloadHev) {
   curl.exe -fsSL "https://github.com/heiher/hev-socks5-tunnel/releases/download/$hevTag/hev-socks5-tunnel.aar" -o $hevAar
 }
 Assert-FileSha256 $hevAar $hevAarSha
@@ -156,7 +165,7 @@ $libboxAar = "$appAndroid\libs\libbox.aar"
 $needBuildLibbox = $true
 if (Test-Path $libboxAar) {
   try {
-    Assert-FileSha256 $libboxAar "eb5851644181e7407dd0fe42669483e0032c4d41a24266449d252cee73a4db9f"
+    Assert-FileSha256 $libboxAar "6d1eeaf8545414b5f0f5e17032108da2725e4732906efe30abc68e2d9dc5b1a4"
     $needBuildLibbox = $false
     Write-Output "libbox.aar already matches pinned SHA-256; skipping rebuild."
   } catch {
@@ -182,6 +191,12 @@ if ($needBuildLibbox) {
   $env:CGO_LDFLAGS = "-O2 -s -w -Wl,-z,max-page-size=16384"
 
   $singBoxSrc = "$WorkDir\sing-box"
+  if (Test-Path $singBoxSrc) {
+    $curTag = (& git -C $singBoxSrc describe --tags --exact-match 2>$null)
+    if ($curTag -ne $singBoxTag) {
+      Remove-Item -Recurse -Force $singBoxSrc
+    }
+  }
   if (!(Test-Path $singBoxSrc)) {
     git clone --depth 1 --branch $singBoxTag https://github.com/SagerNet/sing-box.git $singBoxSrc
   }
@@ -192,7 +207,7 @@ if ($needBuildLibbox) {
     go install -v "github.com/sagernet/gomobile/cmd/gobind@$gomobileVer"
     gomobile init
     $tags = "with_gvisor,with_quic,with_wireguard,with_utls,with_naive_outbound,with_clash_api,with_usbip,with_openvpn,with_openconnect,with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird,with_low_memory,badlinkname,tfogo_checklinkname0"
-    $ldflags = "-X github.com/sagernet/sing-box/constant.Version=1.14.5 -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid="
+    $ldflags = "-X github.com/sagernet/sing-box/constant.Version=1.14.9 -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid="
     & gomobile bind -v -o $libboxAar "-target=android/arm64,android/arm" -androidapi 24 '-javapkg=io.nekohasekai' '-libname=box' -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" ./experimental/libbox
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   } finally {

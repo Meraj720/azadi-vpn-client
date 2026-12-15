@@ -1665,6 +1665,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     override fun underNetworkExtension(): Boolean = false
 
+    override fun underAppStore(): Boolean = BuildConfig.IS_PLAY_FLAVOR
+
     override fun clearDNSCache() {}
 
     override fun readWIFIState(): WIFIState? = null
