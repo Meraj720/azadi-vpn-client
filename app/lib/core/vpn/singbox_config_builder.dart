@@ -92,6 +92,19 @@ class EmergencyRescueNode {
     return tType == 'ws' || tType == 'httpupgrade';
   }
 
+  /// Returns `true` for TCP-based proxy protocols (`vless`, `vmess`, `trojan`,
+  /// `shadowsocks`, `http`) where rejecting QUIC / UDP-443 forces apps like
+  /// Instagram and YouTube onto fast HTTP/2-over-TCP instead of TCP-over-TCP
+  /// QUIC stalls.
+  bool get isTcpBasedTunnel {
+    final type = (outboundConfig['type']?.toString() ?? '').trim().toLowerCase();
+    return type == 'vless' ||
+        type == 'vmess' ||
+        type == 'trojan' ||
+        type == 'shadowsocks' ||
+        type == 'http';
+  }
+
   String get serverHost => outboundConfig['server']?.toString().trim() ?? '';
   int get serverPort => (outboundConfig['server_port'] as num?)?.toInt() ?? 443;
   String get tlsServerName {
@@ -434,6 +447,7 @@ class SingBoxConfigInput {
     this.splitTunnelingIps = const <String>[],
     this.splitTunnelingExcludeLan = true,
     this.handleAppsInPlatformVpn = false,
+    this.blockQuic,
   });
 
   final String socksHost;
@@ -463,6 +477,12 @@ class SingBoxConfigInput {
   final List<String> splitTunnelingIps;
   final bool splitTunnelingExcludeLan;
   final bool handleAppsInPlatformVpn;
+
+  /// When `true`, rejects QUIC (`protocol: quic` & `network: udp, port: 443`)
+  /// for proxied traffic so TCP-based tunnels (`VLESS + Reality` / CDN) avoid
+  /// UDP-over-TCP stalls on Instagram/YouTube. Defaults to auto-enabling for
+  /// TCP-based direct `emergencyNode` tunnels (`vless`, `vmess`, `trojan`, etc.).
+  final bool? blockQuic;
 }
 
 /// Builds strict `sing-box` v1.14+ JSON configs enforcing DNS leak guard,
@@ -476,7 +496,9 @@ abstract final class SingBoxConfigBuilder {
       );
     }
 
-    final safeMtu = input.mtu.clamp(1200, 1500);
+    final safeMtu = input.mtu.clamp(1280, 1400);
+    final shouldBlockQuic =
+        input.blockQuic ?? (input.emergencyNode?.isTcpBasedTunnel ?? false);
     final isSplitEnabled = input.splitTunnelingEnabled;
     final splitMode = VpnOptionValidators.normalizeSplitTunnelingMode(
       input.splitTunnelingMode,
@@ -657,6 +679,17 @@ abstract final class SingBoxConfigBuilder {
               'outbound': 'direct',
             },
         ],
+        if (shouldBlockQuic) ...<Map<String, Object?>>[
+          <String, Object?>{
+            'protocol': 'quic',
+            'action': 'reject',
+          },
+          <String, Object?>{
+            'network': 'udp',
+            'port': 443,
+            'action': 'reject',
+          },
+        ],
       ],
     ];
 
@@ -762,7 +795,7 @@ abstract final class SingBoxConfigBuilder {
     int mtu = 1280,
     bool allowIpv6 = false,
   }) {
-    final safeMtu = mtu.clamp(1200, 1500);
+    final safeMtu = mtu.clamp(1280, 1400);
     final ipv6Line = allowIpv6 ? '\n  ipv6: \'fc00::1\'' : '';
     return '''
 tunnel:

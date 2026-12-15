@@ -643,9 +643,10 @@ void main() {
               '1-RTT measurement must exclude the 220ms SOCKS5 connect delay.',
         );
         expect(observedAtyp, <int>[0x01, 0x01]);
-        expect(observedTargets, <String>['104.16.132.229:80', '1.1.1.1:80']);
+        expect(observedTargets, <String>['1.1.1.1:80', '104.16.132.229:80']);
         expect(observedHttpRequests.last, contains('GET /generate_204 HTTP/1.1'));
         expect(observedHttpRequests.last, contains('Host: cp.cloudflare.com'));
+        expect(observedHttpRequests.last, contains('Connection: keep-alive'));
       },
     );
 

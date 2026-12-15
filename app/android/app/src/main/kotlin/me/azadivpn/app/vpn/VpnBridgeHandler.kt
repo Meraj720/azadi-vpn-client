@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Handles `me.azadivpn.app/vpn` and `me.azadivpn.app/vpn_status` Flutter channels,
@@ -54,26 +55,37 @@ class VpnBridgeHandler(private val activity: Activity) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val workerExecutor = Executors.newSingleThreadExecutor()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val disposed = AtomicBoolean(false)
+
+    private var methodChannel: MethodChannel? = null
+    private var eventChannel: EventChannel? = null
+    private var attachedEventSink: EventChannel.EventSink? = null
 
     private var pendingVpnPermissionResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
 
     fun attach(flutterEngine: FlutterEngine) {
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VPN_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                onMethodCall(call, result)
+        val mChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VPN_CHANNEL)
+        methodChannel = mChannel
+        mChannel.setMethodCallHandler { call, result ->
+            onMethodCall(call, result)
+        }
+
+        val eChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, VPN_STATUS_CHANNEL)
+        eventChannel = eChannel
+        eChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                if (disposed.get()) return
+                attachedEventSink = events
+                VpnSessionCoordinator.setEventSink(events)
             }
 
-        EventChannel(flutterEngine.dartExecutor.binaryMessenger, VPN_STATUS_CHANNEL)
-            .setStreamHandler(object : EventChannel.StreamHandler {
-                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    VpnSessionCoordinator.setEventSink(events)
-                }
-
-                override fun onCancel(arguments: Any?) {
-                    VpnSessionCoordinator.setEventSink(null)
-                }
-            })
+            override fun onCancel(arguments: Any?) {
+                val sink = attachedEventSink
+                attachedEventSink = null
+                VpnSessionCoordinator.clearEventSinkIfMatching(sink)
+            }
+        })
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
@@ -94,9 +106,19 @@ class VpnBridgeHandler(private val activity: Activity) {
     }
 
     fun dispose() {
+        if (!disposed.compareAndSet(false, true)) return
         pendingVpnPermissionResult = null
         pendingNotificationResult = null
-        VpnSessionCoordinator.setEventSink(null)
+        methodChannel?.setMethodCallHandler(null)
+        methodChannel = null
+        eventChannel?.setStreamHandler(null)
+        eventChannel = null
+        val sink = attachedEventSink
+        attachedEventSink = null
+        // Clear only this Activity's sink so overlapping Activity recreation
+        // never wipes a newly attached FlutterEngine's EventSink, and NEVER
+        // stop/disconnect AzadiVpnService.
+        VpnSessionCoordinator.clearEventSinkIfMatching(sink)
         ioScope.cancel()
         workerExecutor.shutdownNow()
     }
@@ -278,7 +300,10 @@ class VpnBridgeHandler(private val activity: Activity) {
                     return
                 }
 
-                workerExecutor.execute {
+                // Run startPipeline on the process-scoped coordinator executor so
+                // destroying MainActivity (e.g., Recents swipe) never interrupts
+                // an active/finishing VPN startup and tears down AzadiVpnService.
+                VpnSessionCoordinator.runOnPipelineExecutor {
                     try {
                         val outcome = VpnSessionCoordinator.startPipeline(
                             context = activity.applicationContext,
@@ -316,6 +341,7 @@ class VpnBridgeHandler(private val activity: Activity) {
                             ),
                         )
                         mainHandler.post {
+                            if (disposed.get()) return@post
                             result.success(
                                 hashMapOf<String, Any?>(
                                     "engineKey" to outcome.engineKey,
@@ -336,6 +362,7 @@ class VpnBridgeHandler(private val activity: Activity) {
                         }
                         val diag = VpnSessionCoordinator.getLastDiagnosticMessage()
                         mainHandler.post {
+                            if (disposed.get()) return@post
                             result.error(code, e.message ?: "VPN connection failed", diag)
                         }
                     }
@@ -364,9 +391,13 @@ class VpnBridgeHandler(private val activity: Activity) {
             }
 
             "getVpnStatus" -> {
-                workerExecutor.execute {
+                VpnSessionCoordinator.runOnStatusExecutor {
                     val snapshot = VpnSessionCoordinator.getStatusSnapshot()
-                    mainHandler.post { result.success(snapshot) }
+                    mainHandler.post {
+                        if (!disposed.get()) {
+                            result.success(snapshot)
+                        }
+                    }
                 }
             }
 

@@ -604,6 +604,21 @@ class _DesktopHomeScreenState extends ConsumerState<DesktopHomeScreen> {
                                   pingMs: activeRelay.pingMs,
                                   isFa: isFa,
                                   onTap: widget.onOpenServers,
+                                  onPingTap: vpn.isConnected
+                                      ? () => unawaited(
+                                            ref
+                                                .read(
+                                                  vpnControllerProvider.notifier,
+                                                )
+                                                .refreshLiveLatencyNow(
+                                                  minInterval: const Duration(
+                                                    milliseconds: 1500,
+                                                  ),
+                                                ),
+                                          )
+                                      : null,
+                                  isRefreshingPing: vpn.isConnected &&
+                                      vpn.isRefreshingLatency,
                                 ),
                                 const SizedBox(height: 10),
 

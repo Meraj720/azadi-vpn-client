@@ -85,6 +85,14 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
         !widget.startedMinimized && !initialSettings.skipSplashScreen;
     _mountMainSurface = !_showSplash;
 
+    // Eagerly hydrate any already-active native VPN tunnel (e.g. Android
+    // AzadiVpnService surviving a Recents swipe) before Splash completes so
+    // cold relaunch never flashes idle or triggers an unintended reconnect.
+    Future<void>.microtask(() {
+      if (!mounted) return;
+      unawaited(ref.read(vpnControllerProvider.notifier).syncNativeStatus());
+    });
+
     final windowBridge = ref.read(windowBridgeProvider);
     if (widget.startedMinimized) {
       windowBridge.setWindowVisible(false);
@@ -247,7 +255,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
       _autoConnectTriggered = true;
       Future<void>.microtask(() {
         if (!mounted) return;
-        unawaited(ref.read(vpnControllerProvider.notifier).handlePrimaryTap());
+        unawaited(ref.read(vpnControllerProvider.notifier).connectIfIdle());
       });
     }
   }

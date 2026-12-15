@@ -73,6 +73,14 @@ class MainActivity : FlutterActivity() {
     fun moveAppTaskToBackground(nonRoot: Boolean = true): Boolean =
         moveTaskToBack(nonRoot)
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // Detach only UI channels; NEVER stop or disconnect AzadiVpnService when
+        // the Activity or FlutterEngine is destroyed (e.g., swiped from Recents).
+        vpnBridgeHandler?.dispose()
+        vpnBridgeHandler = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
         vpnBridgeHandler?.dispose()
         vpnBridgeHandler = null

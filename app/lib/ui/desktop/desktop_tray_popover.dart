@@ -530,6 +530,19 @@ class _DesktopTrayPopoverWindowState
                       isFa: isFa,
                       onTap: () =>
                           setState(() => _drawerExpanded = !_drawerExpanded),
+                      onPingTap: vpn.isConnected
+                          ? () => unawaited(
+                                ref
+                                    .read(vpnControllerProvider.notifier)
+                                    .refreshLiveLatencyNow(
+                                      minInterval: const Duration(
+                                        milliseconds: 1500,
+                                      ),
+                                    ),
+                              )
+                          : null,
+                      isRefreshingPing:
+                          vpn.isConnected && vpn.isRefreshingLatency,
                     ),
                     if (_drawerExpanded) ...[
                       const SizedBox(height: 6),

@@ -199,8 +199,9 @@ abstract final class Socks5HealthProber {
     return null;
   }
 
-  /// Direct anycast Cloudflare Plain-HTTP 1-RTT probe targets (`HTTP 204`,
-  /// zero DNS resolution, zero TLS handshake).
+  /// Direct anycast Cloudflare Plain-HTTP 1-RTT Keep-Alive probe targets
+  /// (`1.1.1.1:80` primary with `Host: cp.cloudflare.com`, zero DNS resolution,
+  /// zero TLS handshake).
   static const List<({String host, int port, String hostHeader, String path})>
       warmHttp1RttTargets = <({
     String host,
@@ -209,43 +210,36 @@ abstract final class Socks5HealthProber {
     String path,
   })>[
     (
-      host: '104.16.132.229',
+      host: '1.1.1.1',
       port: 80,
       hostHeader: 'cp.cloudflare.com',
       path: '/generate_204',
     ),
     (
-      host: '1.1.1.1',
+      host: '104.16.132.229',
       port: 80,
       hostHeader: 'cp.cloudflare.com',
       path: '/generate_204',
     ),
   ];
 
-  /// Measures pure 1-RTT Plain HTTP latency over an already-established tunnel
-  /// by excluding SOCKS5/TCP setup and TLS handshakes, with clean HTTPS
-  /// fallback when port 80 is blocked on a given path or network.
+  /// Measures pure 1-RTT Plain HTTP latency (`GET /generate_204` with
+  /// `Connection: keep-alive` to `1.1.1.1:80`, `Host: cp.cloudflare.com`) over
+  /// an already-established tunnel, strictly excluding TCP/SOCKS5/stream setup
+  /// handshakes without any artificial division, with clean HTTPS fallback if
+  /// port 80 is blocked.
   static Future<int?> measureWarmTunnelLatencyMs({
     int? socksPort,
     bool isTunMode = false,
   }) async {
-    Future<int?> runHttp1RttSample() {
-      if (!isTunMode && socksPort != null && socksPort > 0) {
-        return probeWarmHttp1RttViaSocks5(
-          socksPort: socksPort,
-          timeoutMs: 3000,
-        );
-      }
-      return probeTunDirectHttp1Rtt(timeoutMs: 3000);
-    }
-
-    final firstHttp = await runHttp1RttSample();
-    if (firstHttp != null) {
-      final secondHttp = await runHttp1RttSample();
-      if (secondHttp != null) {
-        return ((firstHttp + secondHttp) / 2).round().clamp(1, 9999);
-      }
-      return firstHttp.clamp(1, 9999);
+    final http1Rtt = (!isTunMode && socksPort != null && socksPort > 0)
+        ? await probeWarmHttp1RttViaSocks5(
+            socksPort: socksPort,
+            timeoutMs: 4000,
+          )
+        : await probeTunDirectHttp1Rtt(timeoutMs: 4000);
+    if (http1Rtt != null) {
+      return http1Rtt.clamp(1, 9999);
     }
 
     // Fallback to HTTPS probe only if Plain HTTP 1-RTT fails on all targets.
@@ -275,19 +269,20 @@ abstract final class Socks5HealthProber {
     return (sum / samples.length).round().clamp(1, 9999);
   }
 
-  /// Measures pure 1-RTT Plain HTTP (`GET /generate_204`, `Host: cp.cloudflare.com`)
-  /// directly through a local SOCKS5 loopback listener after socket/circuit setup.
+  /// Measures pure 1-RTT Plain HTTP (`GET /generate_204`, `Host: cp.cloudflare.com`,
+  /// `Connection: keep-alive`) through a local SOCKS5 loopback listener on an
+  /// already-warmed keep-alive socket.
   static Future<int?> probeWarmHttp1RttViaSocks5({
     String socksHost = '127.0.0.1',
     required int socksPort,
     List<({String host, int port, String hostHeader, String path})> targets =
         warmHttp1RttTargets,
-    int timeoutMs = 3000,
+    int timeoutMs = 4000,
     bool Function()? isCancelled,
   }) async {
     final activeTargets = targets.isEmpty ? warmHttp1RttTargets : targets;
     final perTargetMs =
-        (timeoutMs ~/ activeTargets.length).clamp(1200, timeoutMs);
+        (timeoutMs ~/ activeTargets.length).clamp(1500, timeoutMs);
     for (final target in activeTargets) {
       if (isCancelled?.call() == true) return null;
       final outcome = await _probeSingleUrl(
@@ -312,17 +307,18 @@ abstract final class Socks5HealthProber {
     return null;
   }
 
-  /// Measures pure 1-RTT Plain HTTP directly through Windows TUN by starting the
-  /// timer strictly **after** `RawSocket.connect` completes.
+  /// Measures pure 1-RTT Plain HTTP directly through Windows TUN by connecting
+  /// TCP to `1.1.1.1:80` (`Host: cp.cloudflare.com`) and timing a Keep-Alive
+  /// `GET /generate_204 HTTP/1.1` strictly after socket & tunnel stream setup.
   static Future<int?> probeTunDirectHttp1Rtt({
     List<({String host, int port, String hostHeader, String path})> targets =
         warmHttp1RttTargets,
-    int timeoutMs = 3000,
+    int timeoutMs = 4000,
     bool Function()? isCancelled,
   }) async {
     final activeTargets = targets.isEmpty ? warmHttp1RttTargets : targets;
     final perTargetMs =
-        (timeoutMs ~/ activeTargets.length).clamp(1200, timeoutMs);
+        (timeoutMs ~/ activeTargets.length).clamp(1500, timeoutMs);
     final timeout = Duration(milliseconds: perTargetMs);
 
     for (final target in activeTargets) {
@@ -340,31 +336,16 @@ abstract final class Socks5HealthProber {
         socket = await RawSocket.connect(addr, target.port, timeout: timeout);
         if (isCancelled?.call() == true) return null;
         reader = _RawSocketReader(socket);
-        final req = 'GET ${target.path} HTTP/1.1\r\n'
-            'Host: ${target.hostHeader}\r\n'
-            'User-Agent: AzadiVPN-Probe/1.0\r\n'
-            'Connection: close\r\n\r\n';
-        final rttWatch = Stopwatch()..start();
-        final sent = await reader.writeAll(
-          latin1.encode(req),
-          remainingTimeout(),
+        final rttMs = await _measureKeepAlive1RttOnReader(
+          reader: reader,
+          targetPath: target.path,
+          hostHeader: target.hostHeader,
+          remainingTimeout: remainingTimeout,
           isCancelled: isCancelled,
         );
-        if (!sent) continue;
-        final line = await reader.readStatusLine(
-          remainingTimeout(),
-          isCancelled: isCancelled,
-        );
-        rttWatch.stop();
-        if (line == null) continue;
-        final statusMatch = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(line);
-        final statusCode = int.tryParse(statusMatch?.group(1) ?? '');
-        if (statusCode == 204 ||
-            (statusCode != null && statusCode >= 200 && statusCode < 300)) {
+        if (rttMs != null) {
           _lastFailureDiagnostic = null;
-          return rttWatch.elapsedMilliseconds < 1
-              ? 1
-              : rttWatch.elapsedMilliseconds;
+          return rttMs;
         }
       } on Object {
         // Try next direct IP target cleanly.
@@ -379,6 +360,79 @@ abstract final class Socks5HealthProber {
     }
     return null;
   }
+
+  /// Sends a Keep-Alive `GET /generate_204 HTTP/1.1` warm-up on an already
+  /// connected socket (completing any lazy remote TCP/VLESS/MASQUE handshake
+  /// inside `sing-box` TUN or SOCKS5), then starts the [Stopwatch] strictly on
+  /// the warmed keep-alive socket for a pure 1-RTT `GET /generate_204` -> `204`
+  /// round trip. Falls back to the first post-connect HTTP RTT if the remote
+  /// server closes after the first response.
+  static Future<int?> _measureKeepAlive1RttOnReader({
+    required _RawSocketReader reader,
+    required String targetPath,
+    required String hostHeader,
+    required Duration Function() remainingTimeout,
+    bool Function()? isCancelled,
+  }) async {
+    final reqBytes = latin1.encode(
+      'GET $targetPath HTTP/1.1\r\n'
+      'Host: $hostHeader\r\n'
+      'User-Agent: AzadiVPN-Probe/1.0\r\n'
+      'Connection: keep-alive\r\n\r\n',
+    );
+
+    // 1) Warm-up request: finishes any optimistic proxy/TUN remote SYN-ACK.
+    final firstWatch = Stopwatch()..start();
+    final firstSent = await reader.writeAll(
+      reqBytes,
+      remainingTimeout(),
+      isCancelled: isCancelled,
+    );
+    if (!firstSent) return null;
+    final firstResp = await reader.readHttpResponseHeaders(
+      remainingTimeout(),
+      isCancelled: isCancelled,
+    );
+    firstWatch.stop();
+    if (firstResp == null || !_isSuccessHttpStatus(firstResp.statusCode)) {
+      return null;
+    }
+    final firstMs =
+        firstWatch.elapsedMilliseconds < 1 ? 1 : firstWatch.elapsedMilliseconds;
+
+    // 2) Pure 1-RTT Keep-Alive measurement on the exact same open TCP socket.
+    final rem = remainingTimeout();
+    if (!firstResp.canKeepAlive ||
+        reader.isClosed ||
+        rem < const Duration(milliseconds: 250) ||
+        isCancelled?.call() == true) {
+      return firstMs;
+    }
+
+    final keepAliveWatch = Stopwatch()..start();
+    final secondSent = await reader.writeAll(
+      reqBytes,
+      rem,
+      isCancelled: isCancelled,
+    );
+    if (!secondSent) return firstMs;
+    final secondLine = await reader.readStatusLine(
+      remainingTimeout(),
+      isCancelled: isCancelled,
+    );
+    keepAliveWatch.stop();
+    if (secondLine == null) return firstMs;
+    final secondMatch = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(secondLine);
+    final secondCode = int.tryParse(secondMatch?.group(1) ?? '');
+    if (_isSuccessHttpStatus(secondCode)) {
+      final elapsed = keepAliveWatch.elapsedMilliseconds;
+      return elapsed < 1 ? 1 : elapsed;
+    }
+    return firstMs;
+  }
+
+  static bool _isSuccessHttpStatus(int? code) =>
+      code == 204 || (code != null && code >= 200 && code < 300);
 
   static Future<int?> probeTunDirect204({
     List<String> probeUrls = EndpointConstants.healthProbeUrls,
@@ -642,11 +696,30 @@ abstract final class Socks5HealthProber {
         activeReader = rawReader;
       }
 
+      if (pureHttpRttOnly) {
+        final keepAliveMs = await _measureKeepAlive1RttOnReader(
+          reader: activeReader,
+          targetPath: targetPath,
+          hostHeader: hostHeader ?? targetHost,
+          remainingTimeout: remainingTimeout,
+          isCancelled: isCancelled,
+        );
+        stopwatch.stop();
+        if (keepAliveMs != null) {
+          _lastFailureDiagnostic = null;
+          return (
+            latencyMs: keepAliveMs,
+            localConnectFailed: false,
+          );
+        }
+        _lastFailureDiagnostic = 'http_keepalive_1rtt_failed($targetHost)';
+        return (latencyMs: null, localConnectFailed: false);
+      }
+
       final req = 'GET $targetPath HTTP/1.1\r\n'
           'Host: ${hostHeader ?? targetHost}\r\n'
           'User-Agent: AzadiVPN-Probe/1.0\r\n'
           'Connection: close\r\n\r\n';
-      final httpRttWatch = pureHttpRttOnly ? (Stopwatch()..start()) : null;
       final reqSent = await activeReader.writeAll(
         latin1.encode(req),
         remainingTimeout(),
@@ -661,7 +734,6 @@ abstract final class Socks5HealthProber {
         remainingTimeout(),
         isCancelled: isCancelled,
       );
-      httpRttWatch?.stop();
       if (line == null) {
         _lastFailureDiagnostic = 'http_read_timeout_or_eof($targetHost)';
         return (latencyMs: null, localConnectFailed: false);
@@ -676,9 +748,7 @@ abstract final class Socks5HealthProber {
           (statusCode != null && statusCode >= 200 && statusCode < 300)) {
         stopwatch.stop();
         _lastFailureDiagnostic = null;
-        final elapsedMs = pureHttpRttOnly
-            ? httpRttWatch!.elapsedMilliseconds
-            : stopwatch.elapsedMilliseconds;
+        final elapsedMs = stopwatch.elapsedMilliseconds;
         return (
           latencyMs: elapsedMs < 1 ? 1 : elapsedMs,
           localConnectFailed: false,
@@ -737,6 +807,8 @@ class _RawSocketReader {
   bool _closed = false;
   bool _detached = false;
   Completer<void>? _eventSignal;
+
+  bool get isClosed => _closed;
 
   void _onEvent(RawSocketEvent event) {
     if (event == RawSocketEvent.read) {
@@ -823,6 +895,73 @@ class _RawSocketReader {
     final out = Uint8List.fromList(_buffer.sublist(0, count));
     _buffer.removeRange(0, count);
     return out;
+  }
+
+  Future<({int? statusCode, bool canKeepAlive})?> readHttpResponseHeaders(
+    Duration timeout, {
+    bool Function()? isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      if (isCancelled?.call() == true) return null;
+      if (_buffer.isNotEmpty) {
+        final text = latin1.decode(_buffer, allowInvalid: true);
+        final headerEndIdx = text.indexOf('\r\n\r\n');
+        if (headerEndIdx != -1) {
+          final headerBlock = text.substring(0, headerEndIdx);
+          _buffer.removeRange(0, headerEndIdx + 4);
+          final lines = headerBlock.split('\r\n');
+          final statusLine = lines.isNotEmpty ? lines.first : '';
+          final match = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(statusLine);
+          final statusCode = int.tryParse(match?.group(1) ?? '');
+          var canKeepAlive = true;
+          var contentLength = 0;
+          for (var i = 1; i < lines.length; i++) {
+            final lower = lines[i].toLowerCase();
+            if (lower.startsWith('connection:') && lower.contains('close')) {
+              canKeepAlive = false;
+            } else if (lower.startsWith('content-length:')) {
+              contentLength =
+                  int.tryParse(lines[i].substring('content-length:'.length).trim()) ??
+                      0;
+            }
+          }
+          if (contentLength > 0 && statusCode != 204) {
+            final rem = deadline.difference(DateTime.now());
+            final drained = await readExact(
+              contentLength,
+              rem.isNegative ? Duration.zero : rem,
+              isCancelled: isCancelled,
+            );
+            if (drained == null) {
+              canKeepAlive = false;
+            }
+          }
+          return (statusCode: statusCode, canKeepAlive: canKeepAlive);
+        }
+        if (_closed) {
+          final firstLine = text.split('\r\n').first;
+          final match = RegExp(r'^HTTP/\d\.\d\s+(\d{3})').firstMatch(firstLine);
+          final statusCode = int.tryParse(match?.group(1) ?? '');
+          _buffer.clear();
+          return (statusCode: statusCode, canKeepAlive: false);
+        }
+      } else if (_closed) {
+        return null;
+      }
+      final available = _socket.available();
+      if (available > 0) {
+        final chunk = _socket.read(available);
+        if (chunk != null && chunk.isNotEmpty) {
+          _buffer.addAll(chunk);
+          continue;
+        }
+      }
+      final rem = deadline.difference(DateTime.now());
+      if (rem <= Duration.zero) return null;
+      _socket.readEventsEnabled = true;
+      if (!await _waitForEvent(rem)) return null;
+    }
   }
 
   Future<String?> readStatusLine(

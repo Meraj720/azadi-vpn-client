@@ -173,17 +173,18 @@ abstract final class AetherLaunchBuilder {
     }
   }
 
-  /// Resolves effective WARP MTU (`1200..1500`), applying `warp_profile.mtu`
-  /// when user MTU is at default (`1280`) or clamping user preference.
+  /// Resolves effective TUN MTU (`1280..1400`), applying `warp_profile.mtu`
+  /// when user MTU is at default (`1280`) or clamping user preference to avoid
+  /// outer encapsulation fragmentation (`1500` causes stalls over TUN+VLESS/MASQUE).
   static int resolveEffectiveMtu({
     required AppSettings settings,
     required WarpProfileConfig warpProfile,
   }) {
-    final profileMtu = warpProfile.mtu.clamp(1200, 1500);
+    final profileMtu = warpProfile.mtu.clamp(1280, 1400);
     if (settings.customMtu == 1280) {
       return profileMtu;
     }
-    return settings.customMtu.clamp(1200, 1500);
+    return settings.customMtu.clamp(1280, 1400);
   }
 
   /// Normalizes protocol selection, strictly remapping legacy `gool` to

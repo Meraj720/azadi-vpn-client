@@ -224,20 +224,43 @@ class AzadiRelayEmblem extends StatelessWidget {
 }
 
 /// Latency pill (`-- ms` neutral when unmeasured, or optical RTT capsule).
-class AzadiLatencyCapsule extends StatelessWidget {
+/// When [onTap] is provided (Connected state), renders an interactive
+/// `MouseRegion` + `InkWell` capsule with an inline loading indicator while
+/// [isRefreshing] is true, isolating taps from any parent card gesture.
+class AzadiLatencyCapsule extends StatefulWidget {
   const AzadiLatencyCapsule({
     super.key,
     required this.pingMs,
     required this.isFa,
+    this.onTap,
+    this.isRefreshing = false,
   });
 
   final int? pingMs;
   final bool isFa;
+  final VoidCallback? onTap;
+  final bool isRefreshing;
+
+  @override
+  State<AzadiLatencyCapsule> createState() => _AzadiLatencyCapsuleState();
+}
+
+class _AzadiLatencyCapsuleState extends State<AzadiLatencyCapsule> {
+  bool _hovered = false;
+
+  @override
+  void didUpdateWidget(covariant AzadiLatencyCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _hovered) {
+      _hovered = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
-    final val = pingMs;
+    final val = widget.pingMs;
+    final interactive = widget.onTap != null;
     final Color fg;
     final Color bg;
     final Color borderColor;
@@ -252,12 +275,28 @@ class AzadiLatencyCapsule extends StatelessWidget {
           : (val <= 800
               ? AzadiColors.statusConnecting
               : AzadiColors.statusError);
-      bg = base.withValues(alpha: palette.isDark ? 0.14 : 0.10);
-      borderColor = base.withValues(alpha: palette.isDark ? 0.34 : 0.36);
+      bg = base.withValues(
+        alpha: (_hovered && interactive)
+            ? (palette.isDark ? 0.24 : 0.18)
+            : (palette.isDark ? 0.14 : 0.10),
+      );
+      borderColor = base.withValues(
+        alpha: (_hovered && interactive)
+            ? 0.62
+            : (palette.isDark ? 0.34 : 0.36),
+      );
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final pill = AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      constraints: interactive
+          ? const BoxConstraints(minHeight: 32, minWidth: 68)
+          : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: interactive ? 5 : 4,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
@@ -265,21 +304,66 @@ class AzadiLatencyCapsule extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AzadiIcon(AzadiIconId.pingSignal, size: 14, color: fg),
-          const SizedBox(width: 5),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(
-              AzadiFormatters.formatPingMs(val, isFa: isFa),
-              style: AzadiTypography.tabularMetricsStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+          if (widget.isRefreshing)
+            SizedBox(
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.8,
                 color: fg,
+              ),
+            )
+          else
+            AzadiIcon(AzadiIconId.pingSignal, size: 14, color: fg),
+          const SizedBox(width: 5),
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 140),
+            opacity: widget.isRefreshing ? 0.65 : 1.0,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                AzadiFormatters.formatPingMs(val, isFa: widget.isFa),
+                style: AzadiTypography.tabularMetricsStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
               ),
             ),
           ),
         ],
+      ),
+    );
+
+    if (!interactive) return pill;
+
+    final tooltipLabel =
+        widget.isFa ? 'به‌روزرسانی پینگ زنده' : 'Refresh live ping';
+    return Tooltip(
+      message: tooltipLabel,
+      child: Semantics(
+        button: true,
+        label: tooltipLabel,
+        child: MouseRegion(
+          cursor: widget.isRefreshing
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+          onEnter: (_) {
+            if (!_hovered) setState(() => _hovered = true);
+          },
+          onExit: (_) {
+            if (_hovered) setState(() => _hovered = false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // Keep a no-op handler while refreshing so rapid taps never
+            // bubble through to the parent relay card (`onOpenServers`).
+            onTap: widget.isRefreshing ? () {} : widget.onTap,
+            child: pill,
+          ),
+        ),
       ),
     );
   }
@@ -721,6 +805,8 @@ class AzadiRelaySelectorCard extends StatelessWidget {
     required this.pingMs,
     required this.isFa,
     required this.onTap,
+    this.onPingTap,
+    this.isRefreshingPing = false,
     this.compact = false,
     this.expandedArrow,
     this.borderColor,
@@ -732,6 +818,8 @@ class AzadiRelaySelectorCard extends StatelessWidget {
   final int? pingMs;
   final bool isFa;
   final VoidCallback onTap;
+  final VoidCallback? onPingTap;
+  final bool isRefreshingPing;
   final bool compact;
   final bool? expandedArrow;
   final Color? borderColor;
@@ -783,7 +871,12 @@ class AzadiRelaySelectorCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          AzadiLatencyCapsule(pingMs: pingMs, isFa: isFa),
+          AzadiLatencyCapsule(
+            pingMs: pingMs,
+            isFa: isFa,
+            onTap: onPingTap,
+            isRefreshing: isRefreshingPing,
+          ),
           const SizedBox(width: 6),
           AzadiIcon(
             expandedArrow == null
@@ -1031,7 +1124,7 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
       final groupTitle = findGroupTitle(liveRelay.groupId) ?? transport;
       final prefix = isSmartSelected
           ? (isFa ? 'اتصال هوشمند • ' : 'Smart Connect • ')
-          : (preferredRelayId == 'auto' ? (isFa ? 'هوشمند • ' : 'Smart • ') : '');
+          : '';
       return (
         title: isFa ? liveRelay.titleFa : liveRelay.titleEn,
         subtitle: '$prefix$groupTitle',

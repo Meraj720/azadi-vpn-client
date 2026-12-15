@@ -121,6 +121,12 @@ private data class ServiceStartResult(
  */
 object VpnSessionCoordinator {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pipelineExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "azadi-vpn-pipeline").apply { isDaemon = true }
+    }
+    private val statusExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "azadi-vpn-status").apply { isDaemon = true }
+    }
     private val cancelled = AtomicBoolean(false)
     private val statusLock = Any()
 
@@ -178,15 +184,35 @@ object VpnSessionCoordinator {
     @Volatile
     private var lastDiagnosticMessage: String? = null
 
+    fun runOnPipelineExecutor(task: () -> Unit) {
+        pipelineExecutor.execute(task)
+    }
+
+    fun runOnStatusExecutor(task: () -> Unit) {
+        statusExecutor.execute(task)
+    }
+
     fun setEventSink(sink: EventChannel.EventSink?) {
         eventSink = sink
         if (sink != null) {
-            val snapshot = getStatusSnapshot()
-            mainHandler.post {
-                if (eventSink === sink) {
-                    sink.success(snapshot)
+            // Query status snapshot (including loopback Clash API session totals)
+            // OFF the Android Main Thread so NetworkOnMainThreadException never
+            // zeroes out totalDownloadBytes / totalUploadBytes on cold relaunch.
+            statusExecutor.execute {
+                if (eventSink !== sink) return@execute
+                val snapshot = getStatusSnapshot()
+                mainHandler.post {
+                    if (eventSink === sink) {
+                        sink.success(snapshot)
+                    }
                 }
             }
+        }
+    }
+
+    fun clearEventSinkIfMatching(sink: EventChannel.EventSink?) {
+        if (sink != null && eventSink === sink) {
+            eventSink = null
         }
     }
 
@@ -748,7 +774,15 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
 
         val configJson = intent?.getStringExtra(EXTRA_SINGBOX_CONFIG).orEmpty()
-        if (configJson.isBlank()) {
+        if (intent?.action != ACTION_START || configJson.isBlank()) {
+            val tunnelAlreadyActive = synchronized(lifecycleLock) {
+                (commandServer != null || hevRunning) && !isStopping.get()
+            }
+            if (tunnelAlreadyActive) {
+                // Keep active foreground tunnel untouched if Android delivers a
+                // null/non-start intent during task removal or activity relaunch.
+                return START_NOT_STICKY
+            }
             VpnSessionCoordinator.completeServiceStart(
                 success = false,
                 usedHevFallback = false,
@@ -758,20 +792,20 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             return START_NOT_STICKY
         }
 
-        activeEngineKey = intent?.getStringExtra(EXTRA_ENGINE_KEY).orEmpty()
-        activeTransportLabel = intent?.getStringExtra(EXTRA_TRANSPORT_LABEL) ?: "Azadi VPN"
-        activeMtu = (intent?.getIntExtra(EXTRA_MTU, 1280) ?: 1280).coerceIn(1200, 1500)
-        activeAllowIpv6 = intent?.getBooleanExtra(EXTRA_ALLOW_IPV6, false) ?: false
-        activeSplitTunnelingEnabled = intent?.getBooleanExtra(EXTRA_SPLIT_ENABLED, false) ?: false
+        activeEngineKey = intent.getStringExtra(EXTRA_ENGINE_KEY).orEmpty()
+        activeTransportLabel = intent.getStringExtra(EXTRA_TRANSPORT_LABEL) ?: "Azadi VPN"
+        activeMtu = intent.getIntExtra(EXTRA_MTU, 1280).coerceIn(1280, 1400)
+        activeAllowIpv6 = intent.getBooleanExtra(EXTRA_ALLOW_IPV6, false)
+        activeSplitTunnelingEnabled = intent.getBooleanExtra(EXTRA_SPLIT_ENABLED, false)
         activeSplitTunnelingMode =
-            if (intent?.getStringExtra(EXTRA_SPLIT_MODE)?.lowercase() == "only") "only" else "bypass"
+            if (intent.getStringExtra(EXTRA_SPLIT_MODE)?.lowercase() == "only") "only" else "bypass"
         activeSplitTunnelingApps =
-            intent?.getStringArrayListExtra(EXTRA_SPLIT_APPS)?.toList() ?: emptyList()
+            intent.getStringArrayListExtra(EXTRA_SPLIT_APPS)?.toList() ?: emptyList()
 
-        val hevYaml = intent?.getStringExtra(EXTRA_HEV_YAML).orEmpty()
-        val socksPort = intent?.getIntExtra(EXTRA_SOCKS_PORT, 0) ?: 0
-        val connectTimeoutMs = intent?.getIntExtra(EXTRA_CONNECT_TIMEOUT_MS, 15000) ?: 15000
-        val probeTimeoutMs = intent?.getIntExtra(EXTRA_PROBE_TIMEOUT_MS, 7000) ?: 7000
+        val hevYaml = intent.getStringExtra(EXTRA_HEV_YAML).orEmpty()
+        val socksPort = intent.getIntExtra(EXTRA_SOCKS_PORT, 0)
+        val connectTimeoutMs = intent.getIntExtra(EXTRA_CONNECT_TIMEOUT_MS, 15000)
+        val probeTimeoutMs = intent.getIntExtra(EXTRA_PROBE_TIMEOUT_MS, 7000)
 
         isStopping.set(false)
         promoteForegroundNotification(activeTransportLabel)
@@ -786,6 +820,11 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             )
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Intentionally do nothing: keep the active foreground VPN tunnel alive
+        // when the user swipes the UI activity away from Android Recents.
     }
 
     override fun onRevoke() {

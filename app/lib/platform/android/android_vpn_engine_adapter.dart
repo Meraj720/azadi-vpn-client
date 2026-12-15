@@ -180,17 +180,34 @@ class AndroidVpnEngineAdapter
 
   @override
   Future<bool> checkTunnelHealth({required bool allowLongerTimeout}) async {
-    final port = _activeLoopbackProxyPort;
     if (_isStopping ||
         _inConnect ||
-        port == null ||
-        port <= 0 ||
         Platform.environment.containsKey('FLUTTER_TEST')) {
       return false;
     }
+    var port = _activeLoopbackProxyPort;
+    if (port == null || port <= 0) {
+      final status = await bridge.getVpnStatus();
+      final nativePort = status?.loopbackProxyPort;
+      if (nativePort != null && nativePort > 0) {
+        port = nativePort;
+        _activeLoopbackProxyPort = nativePort;
+        onLoopbackProxyPort?.call(nativePort);
+      }
+    }
+    if (port == null || port <= 0) {
+      return false;
+    }
+    final fastHttpRtt = await Socks5HealthProber.probeWarmHttp1RttViaSocks5(
+      socksPort: port,
+      timeoutMs: allowLongerTimeout ? 5000 : 3500,
+    );
+    if (fastHttpRtt != null) {
+      return true;
+    }
     final rtt = await Socks5HealthProber.probeViaSocks5(
       socksPort: port,
-      timeoutMs: allowLongerTimeout ? 7000 : 4000,
+      timeoutMs: allowLongerTimeout ? 7000 : 5000,
     );
     return rtt != null;
   }

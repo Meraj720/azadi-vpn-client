@@ -213,6 +213,8 @@ class VpnController extends Notifier<VpnSessionState> {
   bool _healthCheckInFlight = false;
   bool _warmLatencyInFlight = false;
   bool _connectCallInFlight = false;
+  Future<void>? _syncNativeStatusInFlight;
+  DateTime? _lastManualLatencyRefreshAt;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
 
   @override
@@ -285,6 +287,57 @@ class VpnController extends Notifier<VpnSessionState> {
     _playEffect(AzadiSoundEffect.error);
   }
 
+  /// Idempotently initiates a VPN connection ONLY when currently idle/errored,
+  /// after first hydrating from any persistent native VPN service (such as
+  /// Android `AzadiVpnService`). Never disconnects or restarts an already
+  /// active tunnel on cold relaunch when `autoConnectOnLaunch` is enabled.
+  Future<void> connectIfIdle() async {
+    if (_disposed) return;
+    await syncNativeStatus();
+    if (_disposed ||
+        _connectCallInFlight ||
+        state.isConnected ||
+        state.isConnecting) {
+      return;
+    }
+    _consecutiveAutoReconnects = 0;
+    _consecutiveHealthFailures = 0;
+    await _initiateConnect();
+  }
+
+  /// Resolves the accurate initial transport display label for the currently
+  /// selected route/relay so the first `connecting` frame never flashes an
+  /// unrelated protocol (e.g. `Aether MASQUE` while connecting in `Global`).
+  String _resolveInitialConnectingTransport() {
+    final settings = ref.read(settingsProvider);
+    final pref = settings.preferredRelayId.trim();
+    if (pref.startsWith('emergency:')) {
+      return 'Emergency Rescue';
+    }
+    if (pref == 'aether_wg') {
+      return 'Aether WireGuard';
+    }
+    if (pref == 'aether_masque') {
+      return 'Aether MASQUE';
+    }
+    switch (settings.routeMode) {
+      case AzadiRouteMode.globalReality:
+        return 'VLESS + Reality';
+      case AzadiRouteMode.autoDirect:
+        return settings.aetherProtocol == AetherProtocol.wireguard
+            ? 'Aether WireGuard'
+            : 'Aether MASQUE';
+      case AzadiRouteMode.smartConnect:
+        final priority = ref.read(remoteConfigProvider).config.smartConnectPriority;
+        if (priority.isNotEmpty && priority.first.startsWith('global')) {
+          return 'VLESS + Reality';
+        }
+        return settings.aetherProtocol == AetherProtocol.wireguard
+            ? 'Aether WireGuard'
+            : 'Aether MASQUE';
+    }
+  }
+
   /// Handles tapping the primary Squircle Connect button.
   Future<void> handlePrimaryTap() async {
     _playEffect(AzadiSoundEffect.tap);
@@ -327,7 +380,8 @@ class VpnController extends Notifier<VpnSessionState> {
     }
     _transitionTo(
       VpnConnectionStatus.connecting,
-      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      activeTransport:
+          state.activeTransport ?? _resolveInitialConnectingTransport(),
       connectingStage: 'Rescanning Gateway...',
       isReconnecting: true,
     );
@@ -464,9 +518,10 @@ class VpnController extends Notifier<VpnSessionState> {
     _consecutiveAutoReconnects = 0;
     final attemptId = ++_connectAttemptSeq;
 
+    final nextTransport = _resolveInitialConnectingTransport();
     _transitionTo(
       VpnConnectionStatus.connecting,
-      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      activeTransport: nextTransport,
       connectingStage: connectingStage,
       isReconnecting: true,
     );
@@ -517,13 +572,15 @@ class VpnController extends Notifier<VpnSessionState> {
     }
 
     final stopwatch = Stopwatch()..start();
-    var lastAttemptedStage = 'aether_masque';
+    final initialTransport = _resolveInitialConnectingTransport();
+    var lastAttemptedStage = initialTransport;
     _connectCallInFlight = true;
 
     _transitionTo(
       VpnConnectionStatus.connecting,
-      activeTransport: state.activeTransport ?? 'Aether MASQUE',
-      connectingStage: isReconnect ? 'Reconnecting Tunnel...' : 'Aether MASQUE',
+      activeTransport: initialTransport,
+      connectingStage:
+          isReconnect ? 'Reconnecting Tunnel...' : initialTransport,
       isReconnecting: isReconnect,
     );
     _addLog(
@@ -660,12 +717,28 @@ class VpnController extends Notifier<VpnSessionState> {
   /// app startup or foreground resume without re-running `connect()` or SFX.
   Future<void> syncNativeStatus() async {
     if (_disposed || _connectCallInFlight) return;
+    final inFlight = _syncNativeStatusInFlight;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
     final adapter = ref.read(vpnEngineAdapterProvider);
     if (adapter is! StatusHydratableAdapter) return;
-    final snapshot =
-        await (adapter as StatusHydratableAdapter).fetchCurrentStatus();
-    if (_disposed || _connectCallInFlight || snapshot == null) return;
-    _applyExternalStatus(snapshot, silentHydration: true);
+    final completer = Completer<void>();
+    _syncNativeStatusInFlight = completer.future;
+    try {
+      final snapshot =
+          await (adapter as StatusHydratableAdapter).fetchCurrentStatus();
+      if (_disposed || _connectCallInFlight || snapshot == null) return;
+      _applyExternalStatus(snapshot, silentHydration: true);
+    } finally {
+      if (identical(_syncNativeStatusInFlight, completer.future)) {
+        _syncNativeStatusInFlight = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
   }
 
   void _handleExternalUpdate(VpnEngineStatusUpdate update) {
@@ -925,7 +998,8 @@ class VpnController extends Notifier<VpnSessionState> {
     );
     _transitionTo(
       VpnConnectionStatus.connecting,
-      activeTransport: state.activeTransport ?? 'Aether MASQUE',
+      activeTransport:
+          state.activeTransport ?? _resolveInitialConnectingTransport(),
       connectingStage: 'Smart Reconnect ($attemptNum/$maxAutoReconnectAttempts)...',
       isReconnecting: true,
     );
@@ -1068,9 +1142,19 @@ class VpnController extends Notifier<VpnSessionState> {
 
   /// Refreshes live end-to-end tunnel latency immediately on manual user
   /// request while connected (instead of running bogus direct server pings).
-  Future<int?> refreshLiveLatencyNow() async {
+  /// Pass [minInterval] for UI surfaces (such as the clickable Home ping pill)
+  /// to enforce anti-spam debounce between completed manual refreshes.
+  Future<int?> refreshLiveLatencyNow({
+    Duration minInterval = Duration.zero,
+  }) async {
     if (_disposed || _cancelRequested || !state.isConnected) return null;
     if (state.isRefreshingLatency) return state.latencyMs;
+    if (minInterval > Duration.zero && _lastManualLatencyRefreshAt != null) {
+      final elapsed = _clock().difference(_lastManualLatencyRefreshAt!);
+      if (elapsed >= Duration.zero && elapsed < minInterval) {
+        return state.latencyMs;
+      }
+    }
     final adapter = ref.read(vpnEngineAdapterProvider);
     if (adapter is! LiveLatencyMeasurableAdapter) return null;
     state = state.copyWith(isRefreshingLatency: true);
@@ -1080,6 +1164,7 @@ class VpnController extends Notifier<VpnSessionState> {
         measurable: adapter as LiveLatencyMeasurableAdapter,
         forceManual: true,
       );
+      _lastManualLatencyRefreshAt = _clock();
       return state.latencyMs;
     } finally {
       if (!_disposed) {

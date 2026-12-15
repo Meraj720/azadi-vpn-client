@@ -712,6 +712,19 @@ class _MobileHomeScreenState extends ConsumerState<MobileHomeScreen> {
                             isFa: isFa,
                             borderColor: palette.borderStrong,
                             onTap: widget.onOpenServers,
+                            onPingTap: vpn.isConnected
+                                ? () => unawaited(
+                                      ref
+                                          .read(vpnControllerProvider.notifier)
+                                          .refreshLiveLatencyNow(
+                                            minInterval: const Duration(
+                                              milliseconds: 1500,
+                                            ),
+                                          ),
+                                    )
+                                : null,
+                            isRefreshingPing:
+                                vpn.isConnected && vpn.isRefreshingLatency,
                           ),
                           const SizedBox(height: 10),
 

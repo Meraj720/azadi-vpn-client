@@ -371,7 +371,7 @@ class CoreOrchestrator {
             );
           }
           final effectiveMtu = customMtu != null
-              ? customMtu.clamp(1200, 1500)
+              ? customMtu.clamp(1280, 1400)
               : engine.defaultMtu;
           final singboxJson = SingBoxConfigBuilder.buildJson(
             SingBoxConfigInput(
@@ -425,7 +425,7 @@ class CoreOrchestrator {
       }
 
       final effectiveMtu = customMtu != null
-          ? customMtu.clamp(1200, 1500)
+          ? customMtu.clamp(1280, 1400)
           : engine.defaultMtu;
 
       final singboxJson = SingBoxConfigBuilder.buildJson(
