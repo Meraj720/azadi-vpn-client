@@ -86,10 +86,11 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     _mountMainSurface = !_showSplash;
 
     // Eagerly hydrate any already-active native VPN tunnel (e.g. Android
-    // AzadiVpnService surviving a Recents swipe) before Splash completes so
-    // cold relaunch never flashes idle or triggers an unintended reconnect.
+    // AzadiVpnService surviving a Recents swipe) and warm the signed remote
+    // config cache/fetcher immediately in the background before Splash ends.
     Future<void>.microtask(() {
       if (!mounted) return;
+      ref.read(remoteConfigProvider);
       unawaited(ref.read(vpnControllerProvider.notifier).syncNativeStatus());
     });
 

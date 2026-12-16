@@ -134,6 +134,8 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       bridge: ref.read(androidVpnBridgeProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      readRemoteConfigDiagnostic: () =>
+          ref.read(remoteConfigProvider).lastFetchDiagnostic,
       smartConnectEngine: smartConnect,
       onClashApiPort: (port) =>
           ref.read(activeClashApiPortProvider.notifier).setPort(port),
@@ -167,6 +169,8 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
       proxyManager: ref.read(windowsSystemProxyManagerProvider),
       readSettings: () => ref.read(settingsProvider),
       readRemoteConfig: () => ref.read(remoteConfigProvider).config,
+      readRemoteConfigDiagnostic: () =>
+          ref.read(remoteConfigProvider).lastFetchDiagnostic,
       smartConnectEngine: smartConnect,
       onClashApiPort: (port) =>
           ref.read(activeClashApiPortProvider.notifier).setPort(port),
@@ -592,6 +596,26 @@ class VpnController extends Notifier<VpnSessionState> {
     );
 
     try {
+      final settings = ref.read(settingsProvider);
+      final pref = settings.preferredRelayId.trim();
+      final needsRemoteConfigSync = (pref.isEmpty || pref == 'auto') &&
+          (settings.routeMode == AzadiRouteMode.globalReality ||
+              settings.routeMode == AzadiRouteMode.smartConnect);
+      if (needsRemoteConfigSync) {
+        await ref
+            .read(remoteConfigProvider.notifier)
+            .ensureConfigReadyForConnect(
+              requireGlobalNodes: true,
+              isCancelled: () =>
+                  _disposed ||
+                  _cancelRequested ||
+                  attemptId != _connectAttemptSeq,
+            );
+        if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+          return;
+        }
+      }
+
       final result = await adapter.connect(
         onProgress: (transportLabel) {
           if (_disposed ||

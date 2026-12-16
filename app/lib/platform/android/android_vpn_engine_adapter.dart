@@ -29,6 +29,7 @@ class AndroidVpnEngineAdapter
     required this.bridge,
     required this.readSettings,
     RemoteConfigPayload Function()? readRemoteConfig,
+    this.readRemoteConfigDiagnostic,
     CoreOrchestrator? orchestrator,
     AetherQuickReconnectManager? quickReconnectManager,
     SmartConnectEngine? smartConnectEngine,
@@ -47,6 +48,7 @@ class AndroidVpnEngineAdapter
   final AndroidVpnBridge bridge;
   final AppSettings Function() readSettings;
   final RemoteConfigPayload Function() _readRemoteConfig;
+  final String? Function()? readRemoteConfigDiagnostic;
   final CoreOrchestrator _orchestrator;
   final AetherQuickReconnectManager _quickReconnectManager;
   final SmartConnectEngine _smartConnectEngine;
@@ -297,22 +299,34 @@ class AndroidVpnEngineAdapter
           warpProfile.quickReconnect &&
           (await bridge.hasAetherQuickReconnectCache());
 
-      final routingPlan = await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
-        settings: settings,
-        remoteConfig: remoteConfig,
-        routing: routing,
-        smartConnectEngine: _smartConnectEngine,
-        hasWarmWarpCache: hasWarmCacheOnDisk,
-      );
-      final smartPlan = settings.routeMode == AzadiRouteMode.smartConnect
+      final isAutoSmartConnect =
+          settings.routeMode == AzadiRouteMode.smartConnect &&
+              (settings.preferredRelayId.trim().isEmpty ||
+                  settings.preferredRelayId.trim() == 'auto');
+      final SmartConnectPlan? smartPlan = isAutoSmartConnect
           ? await EffectiveRemoteRouting.resolveSmartConnectPlan(
               settings: settings,
               remoteConfig: remoteConfig,
               routing: routing,
               smartConnectEngine: _smartConnectEngine,
               hasWarmWarpCache: hasWarmCacheOnDisk,
+              onWarningLog: onWarningLog,
             )
           : null;
+      final routingPlan = smartPlan != null
+          ? (
+              priorityKeys: smartPlan.priorityKeys,
+              globalNodes: smartPlan.orderedGlobalNodes,
+            )
+          : await EffectiveRemoteRouting.resolveAdapterRoutingPlan(
+              settings: settings,
+              remoteConfig: remoteConfig,
+              routing: routing,
+              smartConnectEngine: _smartConnectEngine,
+              hasWarmWarpCache: hasWarmCacheOnDisk,
+              onWarningLog: onWarningLog,
+              remoteConfigDiagnostic: readRemoteConfigDiagnostic?.call(),
+            );
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 

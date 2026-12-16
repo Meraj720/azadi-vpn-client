@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -32,6 +33,8 @@ class DohTxtDiscoveryService {
   DohTxtDiscoveryService({
     required this.client,
     required this.verifier,
+    this.directFallbackClient,
+    this.onDiagnosticLog,
     DateTime Function()? nowUtc,
     this.channelTimeout = EndpointConstants.v2ChannelTimeout,
     this.expiryGrace = EndpointConstants.v2RemoteExpiryGrace,
@@ -40,12 +43,20 @@ class DohTxtDiscoveryService {
   }) : _nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
 
   final http.Client client;
+  final http.Client? directFallbackClient;
+  final void Function(String message)? onDiagnosticLog;
   final Ed25519ConfigVerifier verifier;
   final DateTime Function() _nowUtc;
   final Duration channelTimeout;
   final Duration expiryGrace;
   final String recordName;
   final List<DohResolverEndpoint> endpoints;
+
+  static String _safeProviderLabel(DohProviderKind kind) => switch (kind) {
+        DohProviderKind.cloudflare => 'cloudflare_doh',
+        DohProviderKind.google => 'google_doh',
+        DohProviderKind.quad9 => 'quad9_doh',
+      };
 
   static const List<DohResolverEndpoint> defaultEndpoints = <DohResolverEndpoint>[
     DohResolverEndpoint(
@@ -88,6 +99,9 @@ class DohTxtDiscoveryService {
         if (verified != null) {
           return verified;
         }
+        onDiagnosticLog?.call(
+          'Channel 3 (${_safeProviderLabel(endpoint.kind)}) TXT record rejected (invalid format, expired, or Ed25519 mismatch)',
+        );
       }
     }
     return null;
@@ -97,40 +111,66 @@ class DohTxtDiscoveryService {
     DohResolverEndpoint endpoint,
     Duration timeout,
   ) async {
-    try {
-      final Uri uri;
-      final Map<String, String> headers;
-      if (endpoint.usesWireFormat) {
-        final packet = buildDnsTxtQueryPacket(recordName);
-        final dnsB64 = base64Url.encode(packet).replaceAll('=', '');
-        uri = Uri.parse('${endpoint.baseUrl}?dns=$dnsB64');
-        headers = const <String, String>{
-          'Accept': 'application/dns-message',
-        };
-      } else {
-        uri = Uri.parse(
-          '${endpoint.baseUrl}?name=${Uri.encodeQueryComponent(recordName)}&type=TXT',
+    final label = _safeProviderLabel(endpoint.kind);
+    final Uri uri;
+    final Map<String, String> headers;
+    if (endpoint.usesWireFormat) {
+      final packet = buildDnsTxtQueryPacket(recordName);
+      final dnsB64 = base64Url.encode(packet).replaceAll('=', '');
+      uri = Uri.parse('${endpoint.baseUrl}?dns=$dnsB64');
+      headers = const <String, String>{
+        'Accept': 'application/dns-message',
+      };
+    } else {
+      uri = Uri.parse(
+        '${endpoint.baseUrl}?name=${Uri.encodeQueryComponent(recordName)}&type=TXT',
+      );
+      headers = const <String, String>{
+        'Accept': 'application/dns-json',
+      };
+    }
+
+    Future<http.Response?> execute(http.Client target, String mode) async {
+      try {
+        final resp = await target.get(uri, headers: headers).timeout(timeout);
+        if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
+          onDiagnosticLog?.call(
+            'Channel 3 ($label, $mode) failed: HTTP ${resp.statusCode} (bytes=${resp.bodyBytes.length})',
+          );
+          return null;
+        }
+        return resp;
+      } on TimeoutException {
+        onDiagnosticLog?.call('Channel 3 ($label, $mode) timed out');
+        return null;
+      } on Object catch (err) {
+        onDiagnosticLog?.call(
+          'Channel 3 ($label, $mode) request failed (${err.runtimeType})',
         );
-        headers = const <String, String>{
-          'Accept': 'application/dns-json',
-        };
+        return null;
       }
+    }
 
-      final resp = await client.get(uri, headers: headers).timeout(timeout);
-      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
-        return const <String>[];
-      }
-
-      final contentType =
-          (resp.headers['content-type'] ?? '').toLowerCase();
-      final bodyTrimmed = utf8.decode(resp.bodyBytes, allowMalformed: true).trimLeft();
-      if (contentType.contains('json') || bodyTrimmed.startsWith('{')) {
-        return extractTxtStringsFromDnsJson(bodyTrimmed);
-      }
-      return extractTxtStringsFromDnsPacket(resp.bodyBytes);
-    } on Object {
+    var resp = await execute(client, 'default');
+    if (resp == null &&
+        directFallbackClient != null &&
+        !identical(directFallbackClient, client)) {
+      onDiagnosticLog?.call(
+        'Channel 3 ($label) retrying via DIRECT (bypassing system proxy)',
+      );
+      resp = await execute(directFallbackClient!, 'direct');
+    }
+    if (resp == null) {
       return const <String>[];
     }
+
+    final contentType = (resp.headers['content-type'] ?? '').toLowerCase();
+    final bodyTrimmed =
+        utf8.decode(resp.bodyBytes, allowMalformed: true).trimLeft();
+    if (contentType.contains('json') || bodyTrimmed.startsWith('{')) {
+      return extractTxtStringsFromDnsJson(bodyTrimmed);
+    }
+    return extractTxtStringsFromDnsPacket(resp.bodyBytes);
   }
 
   /// Parses `application/dns-json` TXT answers (Cloudflare `1.1.1.1` & Google `dns.google`).

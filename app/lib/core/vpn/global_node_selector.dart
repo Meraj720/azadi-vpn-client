@@ -31,12 +31,23 @@ class GlobalNodeSelectionResult {
     required this.probeResults,
     required this.discardedZeroWeightCount,
     required this.usedCdnFallbackPrimary,
+    this.configuredCount = 0,
+    this.activeCount = 0,
+    this.allProbesFailedFallback = false,
   });
 
   final List<EmergencyRescueNode> orderedNodes;
   final List<GlobalNodeProbeResult> probeResults;
   final int discardedZeroWeightCount;
   final bool usedCdnFallbackPrimary;
+  final int configuredCount;
+  final int activeCount;
+
+  /// `true` when at least one active (`weight > 0`) node was configured, every
+  /// fast TCP probe timed out or failed within `<= 1.5s`, and the selector
+  /// preserved active candidates in fallback order so `sing-box` still gets its
+  /// full handshake timeout instead of emitting a false `globalNodeUnavailable`.
+  final bool allProbesFailedFallback;
 }
 
 /// Weighted-random Global node selector with parallel `<= 1.5s` TCP/TLS fast
@@ -107,6 +118,9 @@ abstract final class GlobalNodeSelector {
         probeResults: const <GlobalNodeProbeResult>[],
         discardedZeroWeightCount: zeroWeightCount,
         usedCdnFallbackPrimary: false,
+        configuredCount: candidates.length,
+        activeCount: 0,
+        allProbesFailedFallback: false,
       );
     }
 
@@ -191,11 +205,56 @@ abstract final class GlobalNodeSelector {
       rng: rng,
     );
 
-    final orderedNodes = <EmergencyRescueNode>[
+    var orderedNodes = <EmergencyRescueNode>[
       ...orderedReality,
       ...orderedOther,
       ...orderedCdn,
     ];
+    var allProbesFailedFallback = false;
+
+    // Never wipe out active configured nodes (especially a single active node)
+    // solely because a short 1.5s fast TCP probe timed out under ISP jitter or
+    // single-packet SYN loss. Preserve active nodes in weighted Reality -> CDN
+    // order so sing-box attempts the real handshake and reports true network
+    // diagnostics rather than a false `globalNodeUnavailable`.
+    if (orderedNodes.isEmpty && activeNodes.isNotEmpty) {
+      allProbesFailedFallback = true;
+      final fallbackReality = <GlobalNodeProbeResult>[];
+      final fallbackOther = <GlobalNodeProbeResult>[];
+      final fallbackCdn = <GlobalNodeProbeResult>[];
+      for (final node in activeNodes) {
+        final stub = GlobalNodeProbeResult(
+          node: node,
+          rttMs: latencyCeilingMs,
+          reachable: false,
+        );
+        if (node.isVlessCdn) {
+          fallbackCdn.add(stub);
+        } else if (node.isVlessReality) {
+          fallbackReality.add(stub);
+        } else {
+          fallbackOther.add(stub);
+        }
+      }
+      orderedNodes = <EmergencyRescueNode>[
+        ..._weightedRandomOrder(
+          fallbackReality,
+          latencyCeilingMs: latencyCeilingMs,
+          rng: rng,
+        ),
+        ..._weightedRandomOrder(
+          fallbackOther,
+          latencyCeilingMs: latencyCeilingMs,
+          rng: rng,
+        ),
+        ..._weightedRandomOrder(
+          fallbackCdn,
+          latencyCeilingMs: latencyCeilingMs,
+          rng: rng,
+        ),
+      ];
+    }
+
     final usedCdnPrimary =
         orderedNodes.isNotEmpty && orderedNodes.first.isVlessCdn;
 
@@ -204,6 +263,9 @@ abstract final class GlobalNodeSelector {
       probeResults: List<GlobalNodeProbeResult>.unmodifiable(probeResults),
       discardedZeroWeightCount: zeroWeightCount,
       usedCdnFallbackPrimary: usedCdnPrimary,
+      configuredCount: candidates.length,
+      activeCount: activeNodes.length,
+      allProbesFailedFallback: allProbesFailedFallback,
     );
   }
 

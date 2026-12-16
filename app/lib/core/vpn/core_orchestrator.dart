@@ -100,6 +100,8 @@ class EffectiveRemoteRouting {
     bool? runFastProbe,
     SmartConnectEngine? smartConnectEngine,
     bool hasWarmWarpCache = false,
+    void Function(String message)? onWarningLog,
+    String? remoteConfigDiagnostic,
   }) async {
     final pref = settings.preferredRelayId.trim();
     if (pref.startsWith('emergency:') || (pref.isNotEmpty && pref != 'auto')) {
@@ -123,6 +125,7 @@ class EffectiveRemoteRouting {
           runFastProbe: runFastProbe,
           smartConnectEngine: smartConnectEngine,
           hasWarmWarpCache: hasWarmWarpCache,
+          onWarningLog: onWarningLog,
         );
         return (
           priorityKeys: plan.priorityKeys,
@@ -139,11 +142,18 @@ class EffectiveRemoteRouting {
           nodeProber: nodeProber,
           runFastProbe: runFastProbe,
         );
+        if (selection.allProbesFailedFallback) {
+          onWarningLog?.call(
+            'Global fast TCP probe timed out for all ${selection.activeCount} active node(s); proceeding with unprobed fallback order.',
+          );
+        }
         if (selection.orderedNodes.isEmpty) {
-          throw const VpnOrchestrationAbortException(
+          final reason = selection.discardedZeroWeightCount > 0
+              ? 'All ${selection.discardedZeroWeightCount} Global node(s) in signed remote config are draining (weight=0).'
+              : 'Global VLESS + Reality/CDN node is not configured yet in signed remote config or local override (rev=${remoteConfig.revision}, configured=${selection.configuredCount}${remoteConfigDiagnostic != null && remoteConfigDiagnostic.isNotEmpty ? ', fetch=$remoteConfigDiagnostic' : ''}).';
+          throw VpnOrchestrationAbortException(
             errorCode: VpnErrorCode.globalNodeUnavailable,
-            reason:
-                'Global VLESS + Reality/CDN node is not configured yet in signed remote config or local override.',
+            reason: reason,
           );
         }
         return (
@@ -164,12 +174,18 @@ class EffectiveRemoteRouting {
     bool? runFastProbe,
     SmartConnectEngine? smartConnectEngine,
     bool hasWarmWarpCache = false,
+    void Function(String message)? onWarningLog,
   }) async {
     final selection = await GlobalNodeLoader.resolveGlobalCandidates(
       remoteConfig: remoteConfig,
       nodeProber: nodeProber,
       runFastProbe: runFastProbe,
     );
+    if (selection.allProbesFailedFallback) {
+      onWarningLog?.call(
+        'Smart Connect fast TCP probe timed out for all ${selection.activeCount} Global node(s); retaining unprobed fallback order.',
+      );
+    }
     final engine = smartConnectEngine ?? SmartConnectEngine();
     final basePlan = await engine.buildExecutionPlan(
       remoteConfig: remoteConfig,

@@ -10,10 +10,12 @@ class Ed25519VerifyResult {
   const Ed25519VerifyResult({
     required this.isValid,
     this.matchedKeyId,
+    this.failureReason,
   });
 
   final bool isValid;
   final String? matchedKeyId;
+  final String? failureReason;
 }
 
 class VerifiedDohTxtMirror {
@@ -104,7 +106,10 @@ class Ed25519ConfigVerifier {
   }) async {
     final sigBytes = extractSignatureBytes(signatureFileText);
     if (sigBytes == null) {
-      return const Ed25519VerifyResult(isValid: false);
+      return const Ed25519VerifyResult(
+        isValid: false,
+        failureReason: 'malformed_signature_base64_or_length',
+      );
     }
 
     final candidates = <({String keyId, String keyB64})>[
@@ -128,7 +133,10 @@ class Ed25519ConfigVerifier {
       }
     }
 
-    return const Ed25519VerifyResult(isValid: false);
+    return const Ed25519VerifyResult(
+      isValid: false,
+      failureReason: 'ed25519_signature_mismatch',
+    );
   }
 
   /// Verifies a v2 JSON envelope whose `signature` field signs the canonical
@@ -138,7 +146,10 @@ class Ed25519ConfigVerifier {
   ) async {
     final sigText = payloadMap['signature']?.toString().trim() ?? '';
     if (sigText.isEmpty) {
-      return const Ed25519VerifyResult(isValid: false);
+      return const Ed25519VerifyResult(
+        isValid: false,
+        failureReason: 'missing_signature_field',
+      );
     }
     final canonical = CanonicalJson.encodeWithoutSignature(payloadMap);
     return verifyPayloadBytes(

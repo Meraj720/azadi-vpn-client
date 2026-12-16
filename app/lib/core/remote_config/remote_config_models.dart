@@ -1081,6 +1081,18 @@ class RemoteConfigPayload {
 
   bool get isV2 => schemaVersion == 2;
 
+  /// Returns `true` when at least one active (`weight > 0`) Global Reality or
+  /// CDN candidate exists in v2 `global_subset`, legacy `global_nodes`, or
+  /// signed VLESS `emergency_nodes`.
+  bool get hasActiveGlobalNodes =>
+      globalSubset.any((n) => n.isActive) ||
+      vpnRouting.globalNodes.any((n) => n.weight > 0) ||
+      vpnRouting.emergencyNodes
+          .any((n) => (n.isVlessReality || n.isVlessCdn) && n.weight > 0);
+
+  int get activeGlobalSubsetCount =>
+      globalSubset.where((n) => n.isActive).length;
+
   DateTime? get updatedAtUtc => DateTime.tryParse(updatedAt)?.toUtc();
   DateTime? get issuedAtUtc => DateTime.tryParse(issuedAt)?.toUtc();
   DateTime? get expiresAtUtc => DateTime.tryParse(expiresAt)?.toUtc();
@@ -1143,12 +1155,22 @@ class RemoteConfigPayload {
   };
 
   static RemoteConfigPayload? tryParse(Map<String, Object?> map) {
+    return tryParseWithReason(map).payload;
+  }
+
+  /// Parses v1/v2 payload and returns a Zero-PII diagnostic [failureReason]
+  /// whenever schema validation rejects the envelope.
+  static ({RemoteConfigPayload? payload, String? failureReason})
+      tryParseWithReason(Map<String, Object?> map) {
     final schemaVersion = (map['schema_version'] as num?)?.toInt() ?? 0;
     if (schemaVersion == 2) {
-      return _tryParseV2(map);
+      return _tryParseV2WithReason(map);
     }
     if (schemaVersion != 1) {
-      return null;
+      return (
+        payload: null,
+        failureReason: 'unsupported_schema_version($schemaVersion)',
+      );
     }
     final rawConfigVersion = (map['config_version'] as num?)?.toInt() ?? 0;
     final configVersion = rawConfigVersion < 0 ? 0 : rawConfigVersion;
@@ -1156,26 +1178,33 @@ class RemoteConfigPayload {
     final mirrors = _parseHttpsList(map['mirrors']);
     final announcements = _parseAnnouncements(map['announcements']);
 
-    return RemoteConfigPayload(
-      schemaVersion: schemaVersion,
-      configVersion: configVersion,
-      updatedAt: map['updated_at']?.toString() ?? '',
-      ttlSeconds: ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
-      mirrors: mirrors.isNotEmpty
-          ? mirrors
-          : EndpointConstants.defaultRemoteConfigMirrors,
-      officialLinks: RemoteOfficialLinks.fromJson(map['official_links']),
-      featureFlags: RemoteFeatureFlags.fromJson(map['feature_flags']),
-      vpnRouting: RemoteVpnRouting.fromJson(map['vpn_routing']),
-      appVersion: RemoteAppVersionConfig.fromJson(map['app_version']),
-      announcements: announcements,
-      ads: RemoteAdsConfig.fromJson(map['ads']),
+    return (
+      payload: RemoteConfigPayload(
+        schemaVersion: schemaVersion,
+        configVersion: configVersion,
+        updatedAt: map['updated_at']?.toString() ?? '',
+        ttlSeconds:
+            ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
+        mirrors: mirrors.isNotEmpty
+            ? mirrors
+            : EndpointConstants.defaultRemoteConfigMirrors,
+        officialLinks: RemoteOfficialLinks.fromJson(map['official_links']),
+        featureFlags: RemoteFeatureFlags.fromJson(map['feature_flags']),
+        vpnRouting: RemoteVpnRouting.fromJson(map['vpn_routing']),
+        appVersion: RemoteAppVersionConfig.fromJson(map['app_version']),
+        announcements: announcements,
+        ads: RemoteAdsConfig.fromJson(map['ads']),
+      ),
+      failureReason: null,
     );
   }
 
-  static RemoteConfigPayload? _tryParseV2(Map<String, Object?> map) {
+  static ({RemoteConfigPayload? payload, String? failureReason})
+      _tryParseV2WithReason(Map<String, Object?> map) {
     final revision = (map['revision'] as num?)?.toInt() ?? 0;
-    if (revision <= 0) return null;
+    if (revision <= 0) {
+      return (payload: null, failureReason: 'invalid_revision($revision)');
+    }
 
     final issuedAtRaw = map['issued_at']?.toString().trim() ?? '';
     final expiresAtRaw = map['expires_at']?.toString().trim() ?? '';
@@ -1184,32 +1213,46 @@ class RemoteConfigPayload {
     if (issuedAtUtc == null ||
         expiresAtUtc == null ||
         !expiresAtUtc.isAfter(issuedAtUtc)) {
-      return null;
+      return (payload: null, failureReason: 'invalid_issued_or_expires_at');
     }
 
     final rawPriority = map['smart_connect_priority'];
-    if (rawPriority is! List || rawPriority.isEmpty) return null;
+    if (rawPriority is! List || rawPriority.isEmpty) {
+      return (payload: null, failureReason: 'missing_smart_connect_priority');
+    }
     final smartPriority = <String>[];
     for (final item in rawPriority) {
       final key = item?.toString().trim() ?? '';
       if (!_allowedSmartConnectKeys.contains(key) ||
           smartPriority.contains(key)) {
-        return null;
+        return (
+          payload: null,
+          failureReason: 'invalid_smart_connect_priority_entry',
+        );
       }
       smartPriority.add(key);
     }
 
     final warpProfile = WarpProfileConfig.tryParse(map['warp_profile']);
-    if (warpProfile == null) return null;
+    if (warpProfile == null) {
+      return (payload: null, failureReason: 'invalid_warp_profile');
+    }
 
     final rawSubset = map['global_subset'];
-    if (rawSubset is! List) return null;
+    if (rawSubset is! List) {
+      return (payload: null, failureReason: 'missing_global_subset_list');
+    }
     final subset = <GlobalSubsetNode>[];
     var realityCount = 0;
     var cdnCount = 0;
-    for (final item in rawSubset) {
-      final parsed = GlobalSubsetNode.tryParse(item);
-      if (parsed == null) return null;
+    for (var i = 0; i < rawSubset.length; i++) {
+      final parsed = GlobalSubsetNode.tryParse(rawSubset[i]);
+      if (parsed == null) {
+        return (
+          payload: null,
+          failureReason: 'invalid_global_subset_node(index=$i)',
+        );
+      }
       if (parsed.isReality) {
         realityCount++;
       } else if (parsed.isCdnFallback) {
@@ -1218,16 +1261,27 @@ class RemoteConfigPayload {
       subset.add(parsed);
     }
     if (realityCount > 3 || cdnCount > 1) {
-      return null;
+      return (
+        payload: null,
+        failureReason:
+            'global_subset_cap_exceeded(reality=$realityCount,cdn=$cdnCount)',
+      );
     }
 
     final signature = map['signature']?.toString().trim() ?? '';
-    if (signature.isEmpty) return null;
+    if (signature.isEmpty) {
+      return (payload: null, failureReason: 'missing_signature');
+    }
     try {
       final sigBytes = base64Decode(signature);
-      if (sigBytes.length != 64) return null;
+      if (sigBytes.length != 64) {
+        return (
+          payload: null,
+          failureReason: 'invalid_signature_length(${sigBytes.length})',
+        );
+      }
     } on Object {
-      return null;
+      return (payload: null, failureReason: 'invalid_signature_base64');
     }
 
     final v2Mirrors = _parseHttpsList(map['v2_mirrors']);
@@ -1250,28 +1304,32 @@ class RemoteConfigPayload {
       emergencyNodes: baseRouting.emergencyNodes,
     );
 
-    return RemoteConfigPayload(
-      schemaVersion: 2,
-      configVersion: revision,
-      revision: revision,
-      updatedAt: issuedAtRaw,
-      issuedAt: issuedAtRaw,
-      expiresAt: expiresAtRaw,
-      ttlSeconds: ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
-      mirrors: v1Mirrors.isNotEmpty
-          ? v1Mirrors
-          : EndpointConstants.defaultRemoteConfigMirrors,
-      v2Mirrors: v2Mirrors,
-      smartConnectPriority: List<String>.unmodifiable(smartPriority),
-      warpProfile: warpProfile,
-      globalSubset: List<GlobalSubsetNode>.unmodifiable(subset),
-      signature: signature,
-      officialLinks: RemoteOfficialLinks.fromJson(map['official_links']),
-      featureFlags: RemoteFeatureFlags.fromJson(map['feature_flags']),
-      vpnRouting: effectiveRouting,
-      appVersion: RemoteAppVersionConfig.fromJson(map['app_version']),
-      announcements: announcements,
-      ads: RemoteAdsConfig.fromJson(map['ads']),
+    return (
+      payload: RemoteConfigPayload(
+        schemaVersion: 2,
+        configVersion: revision,
+        revision: revision,
+        updatedAt: issuedAtRaw,
+        issuedAt: issuedAtRaw,
+        expiresAt: expiresAtRaw,
+        ttlSeconds:
+            ((map['ttl_seconds'] as num?)?.toInt() ?? 3600).clamp(60, 86400),
+        mirrors: v1Mirrors.isNotEmpty
+            ? v1Mirrors
+            : EndpointConstants.defaultRemoteConfigMirrors,
+        v2Mirrors: v2Mirrors,
+        smartConnectPriority: List<String>.unmodifiable(smartPriority),
+        warpProfile: warpProfile,
+        globalSubset: List<GlobalSubsetNode>.unmodifiable(subset),
+        signature: signature,
+        officialLinks: RemoteOfficialLinks.fromJson(map['official_links']),
+        featureFlags: RemoteFeatureFlags.fromJson(map['feature_flags']),
+        vpnRouting: effectiveRouting,
+        appVersion: RemoteAppVersionConfig.fromJson(map['app_version']),
+        announcements: announcements,
+        ads: RemoteAdsConfig.fromJson(map['ads']),
+      ),
+      failureReason: null,
     );
   }
 
