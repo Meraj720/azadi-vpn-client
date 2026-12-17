@@ -358,5 +358,17 @@
         "type": "int"
       }
     }
-  }
+  },
+  "serversUpdatedToastDisconnected": "Servers updated",
+  "serversUpdatedToastConnected": "Servers updated — reconnect to apply changes",
+  "supportEmailCopiedMessage": "Support email copied: {email}",
+  "@supportEmailCopiedMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "supportEmailCopyLabel": "Copy email",
+  "licenseLinkLabel": "License (AGPL-3.0)"
 }

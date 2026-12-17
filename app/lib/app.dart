@@ -31,6 +31,7 @@ import 'ui/desktop/desktop_servers_screen.dart';
 import 'ui/desktop/desktop_settings_screen.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/desktop/desktop_tray_popover.dart';
+import 'ui/icons/azadi_icons.dart';
 import 'ui/mobile/mobile_home_screen.dart';
 import 'ui/mobile/mobile_servers_screen.dart';
 import 'ui/mobile/mobile_settings_screen.dart';
@@ -38,6 +39,7 @@ import 'ui/mobile/mobile_shell.dart';
 import 'ui/screens/splash_screen.dart';
 import 'ui/theme/azadi_theme.dart';
 import 'ui/widgets/remote/announcement_banner_card.dart';
+import 'ui/widgets/remote/azadi_in_app_toast.dart';
 import 'ui/widgets/remote/popup_ad_dialog.dart';
 import 'ui/widgets/remote/update_gate_widgets.dart';
 import 'ui/widgets/remote/video_ad_modal.dart';
@@ -67,6 +69,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   ProviderSubscription<VpnConnectionStatus>? _geoRulesVpnSub;
   ProviderSubscription<(String, AzadiRouteMode)>? _pingModeSub;
   ProviderSubscription<RemoteConfigPayload>? _remotePingSub;
+  ProviderSubscription<int?>? _remoteUpdatedRevSub;
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
   StreamSubscription<void>? _systemShutdownSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
@@ -76,6 +79,11 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   bool _autoConnectTriggered = false;
   bool _deferredServicesStarted = false;
   Timer? _deferredServicesTimer;
+  Timer? _serversUpdatedToastTimer;
+  final Set<int> _shownServerUpdateRevisions = <int>{};
+  int? _pendingServerUpdateRevision;
+  bool _serversUpdatedToastVisible = false;
+  bool _serversUpdatedToastWasConnected = false;
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
   @override
@@ -113,6 +121,14 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     _systemShutdownSub = windowBridge.systemShutdownEvents.listen((_) {
       unawaited(_handleWindowsSystemShutdown());
     });
+
+    _remoteUpdatedRevSub = ref.listenManual<int?>(
+      remoteConfigProvider.select((r) => r.lastUpdatedRevision),
+      (prev, next) {
+        if (next == null || next <= 0 || prev == next) return;
+        _handleRemoteConfigRevisionUpdated(next);
+      },
+    );
 
     if (!_showSplash) {
       if (!widget.startedMinimized &&
@@ -251,6 +267,38 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     );
   }
 
+  void _handleRemoteConfigRevisionUpdated(int revision) {
+    if (!mounted || _shownServerUpdateRevisions.contains(revision)) return;
+    if (_showSplash) {
+      _pendingServerUpdateRevision = revision;
+      return;
+    }
+    _showServersUpdatedToastForRevision(revision);
+  }
+
+  void _showServersUpdatedToastForRevision(int revision) {
+    if (!mounted || _shownServerUpdateRevisions.contains(revision)) return;
+    _shownServerUpdateRevisions.add(revision);
+    _pendingServerUpdateRevision = null;
+    _serversUpdatedToastTimer?.cancel();
+    final isConnectedNow = ref.read(vpnControllerProvider).isConnected;
+    setState(() {
+      _serversUpdatedToastWasConnected = isConnectedNow;
+      _serversUpdatedToastVisible = true;
+    });
+    _serversUpdatedToastTimer = Timer(
+      const Duration(milliseconds: 3500),
+      _dismissServersUpdatedToast,
+    );
+  }
+
+  void _dismissServersUpdatedToast() {
+    _serversUpdatedToastTimer?.cancel();
+    _serversUpdatedToastTimer = null;
+    if (!mounted || !_serversUpdatedToastVisible) return;
+    setState(() => _serversUpdatedToastVisible = false);
+  }
+
   void _triggerAutoConnectIfEnabled() {
     if (_autoConnectTriggered || !mounted) return;
     final settings = ref.read(settingsProvider);
@@ -383,11 +431,14 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     WidgetsBinding.instance.removeObserver(this);
     _deferredServicesTimer?.cancel();
     _deferredServicesTimer = null;
+    _serversUpdatedToastTimer?.cancel();
+    _serversUpdatedToastTimer = null;
     _vpnSub?.close();
     _settingsSub?.close();
     _geoRulesVpnSub?.close();
     _pingModeSub?.close();
     _remotePingSub?.close();
+    _remoteUpdatedRevSub?.close();
     unawaited(_windowModeSub?.cancel());
     unawaited(_systemShutdownSub?.cancel());
     unawaited(_trayService?.dispose());
@@ -529,6 +580,54 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
                 return buildMainSurface();
               },
             ),
+            if (!_showSplash &&
+                _surfaceMode == DesktopWindowSurfaceMode.mainWindow)
+              Positioned(
+                top: _isDesktopLayout ? 68 : 64,
+                left: 16,
+                right: 16,
+                child: SafeArea(
+                  bottom: false,
+                  child: IgnorePointer(
+                    ignoring: !_serversUpdatedToastVisible,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Builder(
+                        builder: (toastContext) {
+                          final toastL10n = AppLocalizations.of(toastContext);
+                          final toastMessage = _serversUpdatedToastWasConnected
+                              ? toastL10n.serversUpdatedToastConnected
+                              : toastL10n.serversUpdatedToastDisconnected;
+                          return AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, -0.25),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            ),
+                            child: _serversUpdatedToastVisible
+                                ? AzadiInAppToastCard(
+                                    key: const Key('servers_updated_toast'),
+                                    message: toastMessage,
+                                    iconId: AzadiIconId.refreshPing,
+                                    onDismiss: _dismissServersUpdatedToast,
+                                  )
+                                : const SizedBox.shrink(),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_showSplash)
               Positioned.fill(
                 child: AzadiSplashOverlay(
@@ -542,6 +641,10 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
                     });
                     _startDeferredStartupServices();
                     _triggerAutoConnectIfEnabled();
+                    final pendingRev = _pendingServerUpdateRevision;
+                    if (pendingRev != null) {
+                      _showServersUpdatedToastForRevision(pendingRev);
+                    }
                   },
                 ),
               ),

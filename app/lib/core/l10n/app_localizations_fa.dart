@@ -921,4 +921,22 @@ class AppLocalizationsFa extends AppLocalizations {
   String splitTunnelingCountIps(int count) {
     return '$count IP';
   }
+
+  @override
+  String get serversUpdatedToastDisconnected => 'سرورها به‌روزرسانی شدند';
+
+  @override
+  String get serversUpdatedToastConnected =>
+      'سرورها به‌روزرسانی شدند — برای اعمال، یک بار قطع و وصل کنید';
+
+  @override
+  String supportEmailCopiedMessage(String email) {
+    return 'ایمیل پشتیبانی کپی شد: $email';
+  }
+
+  @override
+  String get supportEmailCopyLabel => 'کپی ایمیل';
+
+  @override
+  String get licenseLinkLabel => 'مجوز انتشار (AGPL-3.0)';
 }

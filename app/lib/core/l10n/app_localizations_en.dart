@@ -917,4 +917,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String splitTunnelingCountIps(int count) {
     return '$count IPs';
   }
+
+  @override
+  String get serversUpdatedToastDisconnected => 'Servers updated';
+
+  @override
+  String get serversUpdatedToastConnected =>
+      'Servers updated — reconnect to apply changes';
+
+  @override
+  String supportEmailCopiedMessage(String email) {
+    return 'Support email copied: $email';
+  }
+
+  @override
+  String get supportEmailCopyLabel => 'Copy email';
+
+  @override
+  String get licenseLinkLabel => 'License (AGPL-3.0)';
 }

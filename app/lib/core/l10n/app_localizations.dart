@@ -1771,6 +1771,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} IPs'**
   String splitTunnelingCountIps(int count);
+
+  /// No description provided for @serversUpdatedToastDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers updated'**
+  String get serversUpdatedToastDisconnected;
+
+  /// No description provided for @serversUpdatedToastConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers updated — reconnect to apply changes'**
+  String get serversUpdatedToastConnected;
+
+  /// No description provided for @supportEmailCopiedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Support email copied: {email}'**
+  String supportEmailCopiedMessage(String email);
+
+  /// No description provided for @supportEmailCopyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy email'**
+  String get supportEmailCopyLabel;
+
+  /// No description provided for @licenseLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'License (AGPL-3.0)'**
+  String get licenseLinkLabel;
 }
 
 class _AppLocalizationsDelegate

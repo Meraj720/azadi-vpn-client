@@ -6,9 +6,12 @@ abstract final class EndpointConstants {
   static const String baseUrl = 'https://azadivpn.me';
   static const String privacyPolicyUrl = '$baseUrl/privacy';
   static const String supportUrl = '$baseUrl/support';
+  static const String supportEmail = 'support@azadivpn.me';
   static const String donateUrl = '$baseUrl/donate';
   static const String officialGithubUrl =
       'https://github.com/Meraj720/azadi-vpn-client';
+  static const String officialLicenseUrl =
+      '$officialGithubUrl/blob/main/LICENSE';
   static const String remoteConfigPrimaryUrl = '$baseUrl/api/v1/remote-config.json';
   static const String v2PrimaryBrokerUrl = 'https://api.azadivpn.me/v2/config';
   static const List<String> v2DefaultMirrorUrls = <String>[];

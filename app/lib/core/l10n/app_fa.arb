@@ -358,5 +358,17 @@
         "type": "int"
       }
     }
-  }
+  },
+  "serversUpdatedToastDisconnected": "سرورها به‌روزرسانی شدند",
+  "serversUpdatedToastConnected": "سرورها به‌روزرسانی شدند — برای اعمال، یک بار قطع و وصل کنید",
+  "supportEmailCopiedMessage": "ایمیل پشتیبانی کپی شد: {email}",
+  "@supportEmailCopiedMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "supportEmailCopyLabel": "کپی ایمیل",
+  "licenseLinkLabel": "مجوز انتشار (AGPL-3.0)"
 }

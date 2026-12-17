@@ -21,6 +21,7 @@ import '../shared/azadi_formatters.dart';
 import '../shared/azadi_tower_painter.dart';
 import '../shared/azadi_ui_primitives.dart';
 import '../theme/azadi_colors.dart';
+import '../widgets/remote/azadi_in_app_toast.dart';
 import '../widgets/remote/support_report_dialog.dart';
 
 /// Desktop About screen matching `assets/ui-layouts/windows/*/azadi_vpn_about_desktop_*`
@@ -48,14 +49,17 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
   bool _hasUpdateError = false;
   bool _showUpToDateFeedback = false;
   bool _diagnosticsCopied = false;
+  bool _supportEmailCopied = false;
 
   Timer? _upToDateTimer;
   Timer? _copiedTimer;
+  Timer? _supportCopiedTimer;
 
   @override
   void dispose() {
     _upToDateTimer?.cancel();
     _copiedTimer?.cancel();
+    _supportCopiedTimer?.cancel();
     super.dispose();
   }
 
@@ -157,6 +161,42 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
     });
   }
 
+  void _markSupportEmailCopied(AppLocalizations l10n) {
+    _supportCopiedTimer?.cancel();
+    if (mounted) {
+      setState(() => _supportEmailCopied = true);
+      showAzadiFeedbackSnackBar(
+        context,
+        message: l10n.supportEmailCopiedMessage(EndpointConstants.supportEmail),
+        iconId: AzadiIconId.check,
+      );
+    }
+    _supportCopiedTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) {
+        setState(() => _supportEmailCopied = false);
+      }
+    });
+  }
+
+  Future<void> _handleContactSupport(AppLocalizations l10n) async {
+    final launched = await launchSupportEmail(
+      email: EndpointConstants.supportEmail,
+      launcher: ref.read(externalUrlLauncherProvider),
+    );
+    if (!mounted) return;
+    if (!launched) {
+      _markSupportEmailCopied(l10n);
+    }
+  }
+
+  Future<void> _handleCopySupportEmail(AppLocalizations l10n) async {
+    await Clipboard.setData(
+      const ClipboardData(text: EndpointConstants.supportEmail),
+    );
+    if (!mounted) return;
+    _markSupportEmailCopied(l10n);
+  }
+
   _AboutUpdateVisualState _resolveVisualState(AppUpdateEvaluation eval) {
     if (_isCheckingUpdate) return _AboutUpdateVisualState.checking;
     if (_hasUpdateError) return _AboutUpdateVisualState.error;
@@ -175,6 +215,16 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
     final remoteConfig = ref.watch(remoteConfigProvider).config;
     final updateEval = ref.watch(appUpdateEvaluationProvider);
     final vpn = ref.watch(vpnControllerProvider);
+    final urlLauncher = ref.read(externalUrlLauncherProvider);
+
+    const playCompileFlag = bool.fromEnvironment('IS_PLAY_FLAVOR');
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final hideDonateForPlay = isAndroid &&
+        (playCompileFlag ||
+            ref.watch(appBuildFlavorInfoProvider).maybeWhen(
+                  data: (isPlay) => isPlay,
+                  orElse: () => true,
+                ));
 
     final visualState = _resolveVisualState(updateEval);
     final localizedVersionDigits = AzadiFormatters.localizeDigits(
@@ -437,6 +487,7 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                         child: Column(
                           children: [
                             _LinkRow(
+                              key: const Key('about_github_link_row'),
                               title: isFa
                                   ? 'کد منبع (GitHub)'
                                   : 'Source Code (GitHub)',
@@ -444,29 +495,47 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                               forceLtrSubtitle: true,
                               onTap: () => launchSafeExternalHttpsUrl(
                                 EndpointConstants.officialGithubUrl,
+                                launcher: urlLauncher,
                               ),
                             ),
                             _div(palette),
                             _LinkRow(
+                              key: const Key('about_license_link_row'),
+                              title: l10n.licenseLinkLabel,
+                              subtitle:
+                                  'github.com/Meraj720/azadi-vpn-client/blob/main/LICENSE',
+                              forceLtrSubtitle: true,
+                              onTap: () => launchSafeExternalHttpsUrl(
+                                EndpointConstants.officialLicenseUrl,
+                                launcher: urlLauncher,
+                              ),
+                            ),
+                            _div(palette),
+                            _LinkRow(
+                              key: const Key('about_website_link_row'),
                               title: l10n.websiteLinkLabel,
                               subtitle: remoteConfig.officialLinks.website,
                               forceLtrSubtitle: true,
                               onTap: () => launchSafeExternalHttpsUrl(
                                 remoteConfig.officialLinks.website,
+                                launcher: urlLauncher,
                               ),
                             ),
                             _div(palette),
                             _LinkRow(
+                              key: const Key('about_privacy_link_row'),
                               title: l10n.privacyPolicyLinkLabel,
                               subtitle:
                                   remoteConfig.officialLinks.privacyPolicy,
                               forceLtrSubtitle: true,
                               onTap: () => launchSafeExternalHttpsUrl(
                                 remoteConfig.officialLinks.privacyPolicy,
+                                launcher: urlLauncher,
                               ),
                             ),
                             _div(palette),
                             _LinkRow(
+                              key: const Key('about_report_issue_row'),
                               title: l10n.reportIssueTitle,
                               subtitle: l10n.reportIssueSubtitle,
                               forceLtrSubtitle: false,
@@ -474,26 +543,77 @@ class _DesktopAboutScreenState extends ConsumerState<DesktopAboutScreen> {
                             ),
                             _div(palette),
                             _LinkRow(
+                              key: const Key('about_support_email_row'),
                               title: l10n.supportLinkLabel,
-                              subtitle: remoteConfig.officialLinks.support,
+                              subtitle: EndpointConstants.supportEmail,
                               forceLtrSubtitle: true,
-                              onTap: () => launchSafeExternalHttpsUrl(
-                                remoteConfig.officialLinks.support,
+                              onTap: () => _handleContactSupport(l10n),
+                              trailingAction: Semantics(
+                                button: true,
+                                label: l10n.supportEmailCopyLabel,
+                                child: Tooltip(
+                                  message: l10n.supportEmailCopyLabel,
+                                  child: AzadiHoverRegion(
+                                    key: const Key(
+                                      'about_copy_support_email_button',
+                                    ),
+                                    onTap: () => _handleCopySupportEmail(l10n),
+                                    borderRadius: BorderRadius.circular(8),
+                                    builder: (context, hovered) => Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: _supportEmailCopied
+                                            ? AzadiColors.statusConnected
+                                                .withValues(alpha: 0.16)
+                                            : (hovered
+                                                ? palette.softHover
+                                                : palette.canvas),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: _supportEmailCopied
+                                              ? AzadiColors.statusConnected
+                                                  .withValues(alpha: 0.50)
+                                              : (hovered
+                                                  ? palette.accent
+                                                      .withValues(alpha: 0.45)
+                                                  : palette.borderStrong),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: AzadiIcon(
+                                        _supportEmailCopied
+                                            ? AzadiIconId.check
+                                            : AzadiIconId.copy,
+                                        size: 14,
+                                        color: _supportEmailCopied
+                                            ? connectedColor
+                                            : (hovered
+                                                ? palette.textMain
+                                                : palette.iconDefault),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                            _div(palette),
-                            _LinkRow(
-                              title: isFa
-                                  ? 'حمایت از آزادی وی‌پی‌ان'
-                                  : 'Support Azadi VPN',
-                              subtitle: remoteConfig.officialLinks.donate,
-                              forceLtrSubtitle: true,
-                              highlightAmber: true,
-                              iconId: AzadiIconId.donateHeart,
-                              onTap: () => launchSafeExternalHttpsUrl(
-                                remoteConfig.officialLinks.donate,
+                            if (!hideDonateForPlay) ...[
+                              _div(palette),
+                              _LinkRow(
+                                key: const Key('about_donate_link_row'),
+                                title: isFa
+                                    ? 'حمایت از آزادی وی‌پی‌ان'
+                                    : 'Support Azadi VPN',
+                                subtitle: remoteConfig.officialLinks.donate,
+                                forceLtrSubtitle: true,
+                                highlightAmber: true,
+                                iconId: AzadiIconId.donateHeart,
+                                onTap: () => launchSafeExternalHttpsUrl(
+                                  remoteConfig.officialLinks.donate,
+                                  launcher: urlLauncher,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -1048,12 +1168,14 @@ class _GuaranteeRow extends StatelessWidget {
 
 class _LinkRow extends StatelessWidget {
   const _LinkRow({
+    super.key,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.highlightAmber = false,
     this.forceLtrSubtitle = true,
     this.iconId = AzadiIconId.externalLink,
+    this.trailingAction,
   });
 
   final String title;
@@ -1062,6 +1184,7 @@ class _LinkRow extends StatelessWidget {
   final bool highlightAmber;
   final bool forceLtrSubtitle;
   final AzadiIconId iconId;
+  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1118,6 +1241,10 @@ class _LinkRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailingAction != null) ...[
+              const SizedBox(width: 8),
+              trailingAction!,
+            ],
             const SizedBox(width: 8),
             AzadiIcon(
               iconId,

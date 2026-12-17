@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/settings/settings_provider.dart';
 import '../../../core/audio/audio_service.dart';
 import '../../../core/audio/sound_effect.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/remote_config/announcement_service.dart';
 import '../../../core/remote_config/support_report_service.dart';
 import '../../../core/telemetry/in_memory_log_store.dart';
 import '../../../core/telemetry/zero_pii_diagnostic_report.dart';
@@ -15,6 +15,7 @@ import '../../icons/azadi_icon.dart';
 import '../../icons/azadi_icons.dart';
 import '../../shared/azadi_ui_primitives.dart';
 import '../../theme/azadi_colors.dart';
+import 'azadi_in_app_toast.dart';
 
 /// Opens the Zero-IP `Report an Issue` modal dialog harmonized across Dark/Light
 /// and Desktop/Mobile surfaces.
@@ -43,6 +44,7 @@ class _SupportReportDialogState extends ConsumerState<SupportReportDialog> {
   bool _bundleCopied = false;
   bool _isSubmitting = false;
   String? _errorText;
+  String? _supportEmailFeedback;
 
   DiagnosticReportBundle _buildPreviewBundle() {
     final settings = ref.read(settingsProvider);
@@ -63,12 +65,33 @@ class _SupportReportDialogState extends ConsumerState<SupportReportDialog> {
   }
 
   Future<void> _emailSupportBundle() async {
+    final l10n = AppLocalizations.of(context);
     final bundle = _buildPreviewBundle();
     final uri = DiagnosticReportBuilder.buildSupportMailtoUri(
       bundle,
       userNote: _messageCtrl.text,
     );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var launched = false;
+    try {
+      launched = await ref.read(externalUrlLauncherProvider)(uri);
+    } on Object {
+      launched = false;
+    }
+    if (!launched) {
+      await Clipboard.setData(
+        const ClipboardData(text: DiagnosticReportBuilder.supportEmail),
+      );
+      if (!mounted) return;
+      final copiedMsg = l10n.supportEmailCopiedMessage(
+        DiagnosticReportBuilder.supportEmail,
+      );
+      setState(() => _supportEmailFeedback = copiedMsg);
+      showAzadiFeedbackSnackBar(
+        context,
+        message: copiedMsg,
+        iconId: AzadiIconId.check,
+      );
+    }
   }
 
   @override
@@ -398,6 +421,47 @@ class _SupportReportDialogState extends ConsumerState<SupportReportDialog> {
                         color: palette.textSub,
                       ),
                     ),
+                  ),
+                ),
+              ],
+              if (_supportEmailFeedback != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AzadiColors.statusConnected.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color:
+                          AzadiColors.statusConnected.withValues(alpha: 0.40),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      AzadiIcon(
+                        AzadiIconId.check,
+                        size: 14,
+                        color: palette.isDark
+                            ? AzadiColors.statusConnected
+                            : const Color(0xFF047857),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _supportEmailFeedback!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.isDark
+                                ? AzadiColors.statusConnected
+                                : const Color(0xFF047857),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

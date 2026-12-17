@@ -20,6 +20,7 @@ import '../shared/settings_components.dart';
 import '../shared/split_tunneling_dialog.dart';
 import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
+import '../widgets/remote/azadi_in_app_toast.dart';
 import '../widgets/remote/support_report_dialog.dart';
 
 /// Mobile Settings screen matching `assets/ui-layouts/android/*/azadi_vpn_settings_mobile_*`
@@ -40,9 +41,43 @@ class MobileSettingsScreen extends ConsumerWidget {
     final audio = ref.read(audioServiceProvider);
     final remoteState = ref.watch(remoteConfigProvider);
     final logsState = ref.watch(inMemoryLogStoreProvider);
+    final urlLauncher = ref.read(externalUrlLauncherProvider);
 
     void playTap() =>
         audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
+
+    Future<void> handleContactSupport() async {
+      playTap();
+      final launched = await launchSupportEmail(
+        email: EndpointConstants.supportEmail,
+        launcher: urlLauncher,
+      );
+      if (!context.mounted) return;
+      if (!launched) {
+        showAzadiFeedbackSnackBar(
+          context,
+          message: l10n.supportEmailCopiedMessage(
+            EndpointConstants.supportEmail,
+          ),
+          iconId: AzadiIconId.check,
+        );
+      }
+    }
+
+    Future<void> handleCopySupportEmail() async {
+      playTap();
+      await Clipboard.setData(
+        const ClipboardData(text: EndpointConstants.supportEmail),
+      );
+      if (!context.mounted) return;
+      showAzadiFeedbackSnackBar(
+        context,
+        message: l10n.supportEmailCopiedMessage(
+          EndpointConstants.supportEmail,
+        ),
+        iconId: AzadiIconId.check,
+      );
+    }
 
     final soundActiveCount = (settings.audioConnectionAndAlerts ? 1 : 0) +
         (settings.audioSplashChime ? 1 : 0) +
@@ -416,13 +451,127 @@ class MobileSettingsScreen extends ConsumerWidget {
                     ),
                     _rowDivider(palette),
                     _MobileSettingRow(
+                      key: const Key('mobile_support_email_row'),
+                      icon: AzadiIconId.supportChat,
+                      title: l10n.supportLinkLabel,
+                      subtitle: EndpointConstants.supportEmail,
+                      forceLtrSubtitle: true,
+                      onTap: handleContactSupport,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: l10n.supportEmailCopyLabel,
+                            child: AzadiHoverRegion(
+                              key: const Key(
+                                'mobile_copy_support_email_button',
+                              ),
+                              onTap: handleCopySupportEmail,
+                              borderRadius: BorderRadius.circular(8),
+                              builder: (context, hovered) => Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: hovered
+                                      ? palette.softHover
+                                      : palette.canvas,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: palette.borderStrong,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: AzadiIcon(
+                                  AzadiIconId.copy,
+                                  size: 14,
+                                  color: palette.iconDefault,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const AzadiIcon(
+                            AzadiIconId.externalLink,
+                            size: 16,
+                            state: AzadiIconState.inactive,
+                          ),
+                        ],
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
+                      key: const Key('mobile_website_link_row'),
+                      icon: AzadiIconId.serversGlobe,
+                      title: l10n.websiteLinkLabel,
+                      subtitle: remoteState.config.officialLinks.website,
+                      forceLtrSubtitle: true,
+                      onTap: () {
+                        playTap();
+                        launchSafeExternalHttpsUrl(
+                          remoteState.config.officialLinks.website,
+                          launcher: urlLauncher,
+                        );
+                      },
+                      trailing: const AzadiIcon(
+                        AzadiIconId.externalLink,
+                        size: 16,
+                        state: AzadiIconState.inactive,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
+                      key: const Key('mobile_privacy_link_row'),
+                      icon: AzadiIconId.shieldProtected,
+                      title: l10n.privacyPolicyLinkLabel,
+                      subtitle: remoteState.config.officialLinks.privacyPolicy,
+                      forceLtrSubtitle: true,
+                      onTap: () {
+                        playTap();
+                        launchSafeExternalHttpsUrl(
+                          remoteState.config.officialLinks.privacyPolicy,
+                          launcher: urlLauncher,
+                        );
+                      },
+                      trailing: const AzadiIcon(
+                        AzadiIconId.externalLink,
+                        size: 16,
+                        state: AzadiIconState.inactive,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
+                      key: const Key('mobile_github_link_row'),
                       icon: AzadiIconId.serversGlobe,
                       title: isFa ? 'مخزن کدباز AGPL-3.0' : 'Open-Source GitHub',
                       subtitle: 'github.com/Meraj720/azadi-vpn-client',
+                      forceLtrSubtitle: true,
                       onTap: () {
                         playTap();
                         launchSafeExternalHttpsUrl(
                           EndpointConstants.officialGithubUrl,
+                          launcher: urlLauncher,
+                        );
+                      },
+                      trailing: const AzadiIcon(
+                        AzadiIconId.externalLink,
+                        size: 16,
+                        state: AzadiIconState.inactive,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
+                      key: const Key('mobile_license_link_row'),
+                      icon: AzadiIconId.infoCircle,
+                      title: l10n.licenseLinkLabel,
+                      subtitle:
+                          'github.com/Meraj720/azadi-vpn-client/blob/main/LICENSE',
+                      forceLtrSubtitle: true,
+                      onTap: () {
+                        playTap();
+                        launchSafeExternalHttpsUrl(
+                          EndpointConstants.officialLicenseUrl,
+                          launcher: urlLauncher,
                         );
                       },
                       trailing: const AzadiIcon(
@@ -759,11 +908,13 @@ class _MobileSectionHeader extends StatelessWidget {
 
 class _MobileSettingRow extends StatelessWidget {
   const _MobileSettingRow({
+    super.key,
     required this.icon,
     required this.title,
     required this.trailing,
     this.subtitle,
     this.iconSize = 19,
+    this.forceLtrSubtitle = false,
     this.onTap,
   });
 
@@ -771,6 +922,7 @@ class _MobileSettingRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final double iconSize;
+  final bool forceLtrSubtitle;
   final Widget trailing;
   final VoidCallback? onTap;
 
@@ -810,13 +962,28 @@ class _MobileSettingRow extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 1),
-                        Text(
-                          subtitle!,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: palette.textSub,
+                        if (forceLtrSubtitle)
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 11,
+                                color: palette.textSub,
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            subtitle!,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: palette.textSub,
+                            ),
                           ),
-                        ),
                       ],
                     )
                   : Text(

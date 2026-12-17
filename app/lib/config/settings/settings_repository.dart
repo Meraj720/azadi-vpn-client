@@ -40,6 +40,8 @@ class SettingsRepository {
   static const String _keyRemoteConfigSig = 'remote.verifiedSigText';
   static const String _keyRemoteLastValidRevision =
       'remote.v2.lastValidRevision';
+  static const String _keyRemoteLastNotifiedRevision =
+      'remote.v2.lastNotifiedRevision';
   static const String _keyRemoteCohortId = 'remote.v2.cohortId';
   static const String _keyRemoteCohortWeek = 'remote.v2.cohortWeekEpoch';
   static const String _keyDismissedAnnouncements =
@@ -470,6 +472,17 @@ class SettingsRepository {
     final current = loadLastValidRevision();
     if (revision > current) {
       await _prefs.setInt(_keyRemoteLastValidRevision, revision);
+    }
+  }
+
+  int loadLastNotifiedRevision() =>
+      _prefs.getInt(_keyRemoteLastNotifiedRevision) ?? 0;
+
+  Future<void> saveLastNotifiedRevision(int revision) async {
+    if (revision <= 0) return;
+    final current = loadLastNotifiedRevision();
+    if (revision > current) {
+      await _prefs.setInt(_keyRemoteLastNotifiedRevision, revision);
     }
   }
 

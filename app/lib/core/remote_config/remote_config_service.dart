@@ -43,6 +43,7 @@ class RemoteConfigState {
     this.rejectedTamperCount = 0,
     this.discoveredDohMirrorUrl,
     this.lastFetchDiagnostic,
+    this.lastUpdatedRevision,
   });
 
   final RemoteConfigPayload config;
@@ -56,6 +57,11 @@ class RemoteConfigState {
   final String? discoveredDohMirrorUrl;
   final String? lastFetchDiagnostic;
 
+  /// Non-null only when a verified v2 config strictly advances from an existing
+  /// prior verified revision (`newRevision > previousRevision`, never on fresh
+  /// install and at most once per revision).
+  final int? lastUpdatedRevision;
+
   RemoteConfigState copyWith({
     RemoteConfigPayload? config,
     RemoteConfigSource? source,
@@ -68,6 +74,7 @@ class RemoteConfigState {
     String? discoveredDohMirrorUrl,
     String? lastFetchDiagnostic,
     bool clearLastFetchDiagnostic = false,
+    int? lastUpdatedRevision,
   }) {
     return RemoteConfigState(
       config: config ?? this.config,
@@ -84,6 +91,7 @@ class RemoteConfigState {
       lastFetchDiagnostic: clearLastFetchDiagnostic
           ? null
           : (lastFetchDiagnostic ?? this.lastFetchDiagnostic),
+      lastUpdatedRevision: lastUpdatedRevision ?? this.lastUpdatedRevision,
     );
   }
 }
@@ -107,6 +115,7 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
   Completer<void>? _cacheLoadCompleter;
   Completer<void>? _bootstrapCompleter;
   Future<bool>? _inFlightRefresh;
+  int _lastNotifiedRevision = 0;
   bool _disposed = false;
 
   /// Creates an `http.Client` that explicitly bypasses any OS/environment
@@ -144,6 +153,7 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
     _cacheLoadCompleter = Completer<void>();
     _bootstrapCompleter = Completer<void>();
     _inFlightRefresh = null;
+    _lastNotifiedRevision = 0;
 
     ref.onDispose(() {
       _disposed = true;
@@ -742,6 +752,12 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
 
     final repo = ref.read(settingsRepositoryProvider);
     final storedRevision = repo.loadLastValidRevision();
+    final activeV2Revision =
+        state.source != RemoteConfigSource.bundledDefault && state.config.isV2
+            ? state.config.revision
+            : 0;
+    final previousRevision =
+        storedRevision > activeV2Revision ? storedRevision : activeV2Revision;
     if (parsed.isRollbackComparedToRevision(storedRevision)) {
       return (
         accepted: false,
@@ -776,6 +792,25 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
       return (accepted: false, tamperDetected: false, failureReason: 'disposed');
     }
 
+    final persistedNotified = repo.loadLastNotifiedRevision();
+    final highestNotified = _lastNotifiedRevision > persistedNotified
+        ? _lastNotifiedRevision
+        : persistedNotified;
+    final shouldNotifyServerUpdate = previousRevision > 0 &&
+        parsed.revision > previousRevision &&
+        parsed.revision > highestNotified;
+    if (shouldNotifyServerUpdate) {
+      _lastNotifiedRevision = parsed.revision;
+      await repo.saveLastNotifiedRevision(parsed.revision);
+      if (_isInactive) {
+        return (
+          accepted: false,
+          tamperDetected: false,
+          failureReason: 'disposed',
+        );
+      }
+    }
+
     state = state.copyWith(
       config: parsed,
       source: RemoteConfigSource.verifiedRemote,
@@ -786,6 +821,9 @@ class RemoteConfigController extends Notifier<RemoteConfigState> {
       lastVerifiedAtUtc: _nowUtc(),
       lastMatchedKeyId: verify.matchedKeyId,
       discoveredDohMirrorUrl: discoveredMirror,
+      lastUpdatedRevision: shouldNotifyServerUpdate
+          ? parsed.revision
+          : state.lastUpdatedRevision,
     );
     final directTag = usedDirectFallback ? ', via DIRECT proxy-bypass' : '';
     _log(
