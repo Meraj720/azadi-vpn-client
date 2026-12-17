@@ -177,6 +177,16 @@ class AzadiPaletteExtension extends ThemeExtension<AzadiPaletteExtension> {
   /// 100%-opaque hover surface for elements resting on [canvas].
   Color get canvasHover => Color.alphaBlend(softHover, canvas);
 
+  /// 100%-opaque active card fill (`activeTint` pre-composited over [canvas])
+  /// so Flutter's non-premultiplied `Color.lerp` in `AnimatedContainer`
+  /// transitions smoothly without a bright/dark teal alpha-spike flash when
+  /// switching between selected and unselected cards.
+  Color get activeCardSurface => Color.alphaBlend(activeTint, canvas);
+
+  /// 100%-opaque active card border (`activeBorder` pre-composited over
+  /// [canvas]) avoiding non-premultiplied alpha spikes during card deselection.
+  Color get activeCardBorder => Color.alphaBlend(activeBorder, canvas);
+
   static const AzadiPaletteExtension dark = AzadiPaletteExtension(
     isDark: true,
     canvasDeep: AzadiColors.navy950,

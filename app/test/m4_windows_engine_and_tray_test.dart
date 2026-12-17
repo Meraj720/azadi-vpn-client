@@ -594,12 +594,14 @@ void main() {
       await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
       final initialState = container.read(vpnControllerProvider);
       expect(initialState.status, VpnConnectionStatus.connected);
-      expect(initialState.latencyMs, 2400);
+      // Cold handshake spike (2400ms) is never displayed; warm 1-RTT replaces immediately.
+      expect(initialState.latencyMs, isNot(2400));
       final initialSeq = initialState.transitionSeq;
 
-      await Future<void>.delayed(const Duration(milliseconds: 1600));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       final updatedState = container.read(vpnControllerProvider);
       expect(updatedState.latencyMs, 42);
+      expect(updatedState.isRefreshingLatency, isFalse);
       expect(updatedState.transitionSeq, initialSeq);
     });
 

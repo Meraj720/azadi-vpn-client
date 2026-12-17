@@ -68,9 +68,11 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   ProviderSubscription<(String, AzadiRouteMode)>? _pingModeSub;
   ProviderSubscription<RemoteConfigPayload>? _remotePingSub;
   StreamSubscription<DesktopWindowSurfaceMode>? _windowModeSub;
+  StreamSubscription<void>? _systemShutdownSub;
   DesktopWindowSurfaceMode _surfaceMode = DesktopWindowSurfaceMode.mainWindow;
   bool _postSplashPromptsScheduled = false;
   bool _isQuitting = false;
+  bool _isHandlingSystemShutdown = false;
   bool _autoConnectTriggered = false;
   bool _deferredServicesStarted = false;
   Timer? _deferredServicesTimer;
@@ -107,6 +109,9 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
           _mountMainSurface = true;
         }
       });
+    });
+    _systemShutdownSub = windowBridge.systemShutdownEvents.listen((_) {
+      unawaited(_handleWindowsSystemShutdown());
     });
 
     if (!_showSplash) {
@@ -310,6 +315,25 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     });
   }
 
+  Future<void> _handleWindowsSystemShutdown() async {
+    if (_isHandlingSystemShutdown || _isQuitting) return;
+    _isHandlingSystemShutdown = true;
+    try {
+      final vpnState = ref.read(vpnControllerProvider);
+      if (vpnState.isConnected || vpnState.isConnecting) {
+        await ref
+            .read(vpnControllerProvider.notifier)
+            .disconnect()
+            .timeout(const Duration(milliseconds: 2200));
+      }
+    } on Object {
+      // Never block Windows OS shutdown/restart/sign-out on teardown errors.
+    } finally {
+      _isHandlingSystemShutdown = false;
+      await ref.read(windowBridgeProvider).notifyShutdownCleanupComplete();
+    }
+  }
+
   Future<void> _forceQuit() async {
     if (_isQuitting) return;
     _isQuitting = true;
@@ -365,6 +389,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     _pingModeSub?.close();
     _remotePingSub?.close();
     unawaited(_windowModeSub?.cancel());
+    unawaited(_systemShutdownSub?.cancel());
     unawaited(_trayService?.dispose());
     super.dispose();
   }

@@ -318,15 +318,14 @@ void main() {
         final ctrl = container.read(vpnControllerProvider.notifier);
         await ctrl.handlePrimaryTap();
 
-        // Initially connected with startup gate reading (`1561`), periodic timer armed.
+        // Connected skips cold 1561ms spike and runs immediate first warm 1-RTT probe.
         expect(container.read(vpnControllerProvider).isConnected, isTrue);
-        expect(container.read(vpnControllerProvider).latencyMs, 1561);
-        expect(ctrl.isInitialWarmLatencyTimerPendingForTesting, isTrue);
+        expect(container.read(vpnControllerProvider).latencyMs, isNot(1561));
         expect(ctrl.isWarmLatencyTimerActiveForTesting, isTrue);
 
-        // At 1.5s, warm tunnel probe replaces cold 1561ms -> 275ms.
-        await Future<void>.delayed(const Duration(milliseconds: 1650));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(container.read(vpnControllerProvider).latencyMs, 275);
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isFalse);
         expect(adapter.warmCallCount, 1);
 
         // Hiding window (Tray / Android background) immediately stops periodic timer.
@@ -366,6 +365,7 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         final adapter = _LiveWarmLatencyAdapter(
           initialColdLatencyMs: 280,
+          warmSequence: const <int>[148],
           transportLabel: 'Aether MASQUE (TUN)',
         );
 
@@ -428,7 +428,8 @@ void main() {
           findsNothing,
         );
 
-        // Even after switching into Servers screen, active card syncs `280 ms` cleanly.
+        // Even after switching into Servers screen, active card syncs warm 1-RTT `148 ms`
+        // (never the cold handshake spike `280 ms` or stale `1 ms`).
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -448,7 +449,8 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('280 ms'), findsOneWidget);
+        expect(find.text('148 ms'), findsOneWidget);
+        expect(find.text('280 ms'), findsNothing);
         expect(find.text('1 ms'), findsNothing);
       },
     );
@@ -467,6 +469,7 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         final adapter = _LiveWarmLatencyAdapter(
           initialColdLatencyMs: 315,
+          warmSequence: const <int>[172],
           transportLabel: 'Aether MASQUE (System Proxy)',
         );
 
@@ -546,7 +549,8 @@ void main() {
           'DE',
         );
 
-        // DesktopServersScreen matches active live tunnel ping `315 ms` without `1 ms`.
+        // DesktopServersScreen matches active warm 1-RTT tunnel ping `172 ms`
+        // without the cold handshake spike `315 ms` or stale `1 ms`.
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -566,7 +570,8 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('315 ms'), findsOneWidget);
+        expect(find.text('172 ms'), findsOneWidget);
+        expect(find.text('315 ms'), findsNothing);
         expect(find.text('1 ms'), findsNothing);
       },
     );
@@ -690,9 +695,12 @@ void main() {
             .read(settingsProvider.notifier)
             .selectFreePlanMode(AzadiRouteMode.autoDirect);
         await container.read(vpnControllerProvider.notifier).handlePrimaryTap();
-        expect(container.read(vpnControllerProvider).latencyMs, 636);
+        // Cold handshake 636ms is suppressed; initial warm 1-RTT shows spinner until resolved.
+        expect(container.read(vpnControllerProvider).latencyMs, isNull);
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isTrue);
 
-        // 1. MobileServersScreen: tap compact Refresh button -> spinner visible -> completes to `218 ms`.
+        // 1. MobileServersScreen: initial warm 1-RTT shows spinner (never 636 ms) -> resolves to 218 ms,
+        //    then manual tap on compact Refresh button -> spinner visible -> completes to 218 ms.
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -711,8 +719,21 @@ void main() {
             ),
           ),
         );
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('636 ms'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('636 ms'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(AzadiServersTestPingButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        manualCompleter!.complete(240);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(container.read(vpnControllerProvider).latencyMs, 240);
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isFalse);
+        expect(find.text('240 ms'), findsOneWidget);
 
         await tester.tap(find.byType(AzadiServersTestPingButton));
         await tester.pump();

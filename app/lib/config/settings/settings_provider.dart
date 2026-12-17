@@ -98,8 +98,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   Future<void> setLaunchOnStartup(bool enabled) async {
-    state = state.copyWith(launchOnStartup: enabled);
-    await ref.read(settingsRepositoryProvider).saveLaunchOnStartup(enabled);
+    final enablingFromOff = !state.launchOnStartup && enabled;
+    final nextSkipSplash = enablingFromOff ? true : state.skipSplashScreen;
+    state = state.copyWith(
+      launchOnStartup: enabled,
+      skipSplashScreen: nextSkipSplash,
+    );
+    final repo = ref.read(settingsRepositoryProvider);
+    await repo.saveLaunchOnStartup(enabled);
+    if (enablingFromOff) {
+      await repo.saveSkipSplashScreen(true);
+    }
     await ref.read(windowBridgeProvider).setLaunchOnStartup(
           enabled,
           silentInTray:

@@ -442,13 +442,9 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
     final rawSmartPing = bestSmartConnectPingMs(relaysUi.pingsMs);
 
     final livePing = vpn.isConnected ? vpn.latencyMs : null;
-    final smartPing =
-        (vpn.isConnected && isSmart) ? (livePing ?? rawSmartPing) : rawSmartPing;
-    final turboPing =
-        (vpn.isConnected && isTurbo) ? (livePing ?? rawTurboPing) : rawTurboPing;
-    final globalPing = (vpn.isConnected && isGlobal)
-        ? (livePing ?? rawGlobalPing)
-        : rawGlobalPing;
+    final smartPing = (vpn.isConnected && isSmart) ? livePing : rawSmartPing;
+    final turboPing = (vpn.isConnected && isTurbo) ? livePing : rawTurboPing;
+    final globalPing = (vpn.isConnected && isGlobal) ? livePing : rawGlobalPing;
 
     final normalizedQuery = searchQuery.trim().toLowerCase();
     bool matchesMode(String title, String badge, String subtitle) {
@@ -494,6 +490,7 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
     }
 
     Widget buildSmartCard() => _FreePlanOptionCard(
+          key: const ValueKey<String>('free_plan_smart'),
           compact: compact,
           selected: isSmart,
           primaryBadge: true,
@@ -501,6 +498,8 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
           badgeLabel: l10n.freePlanSmartBadge,
           subtitle: l10n.freePlanSmartSubtitle,
           pingMs: smartPing,
+          isRefreshingPing:
+              vpn.isConnected && isSmart && vpn.isRefreshingLatency,
           isFa: isFa,
           iconBuilder: (color) => AzadiIcon(
             AzadiIconId.smartConnect,
@@ -515,6 +514,7 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
             vpn.warpStage == WarpConnectionStage.quickReconnecting);
 
     Widget buildTurboCard() => _FreePlanOptionCard(
+          key: const ValueKey<String>('free_plan_turbo'),
           compact: compact,
           selected: isTurbo,
           primaryBadge: false,
@@ -522,6 +522,8 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
           badgeLabel: l10n.freePlanTurboBadge,
           subtitle: l10n.freePlanTurboSubtitle,
           pingMs: turboPing,
+          isRefreshingPing:
+              vpn.isConnected && isTurbo && vpn.isRefreshingLatency,
           isFa: isFa,
           statusPill: showLiveWarpStage
               ? AzadiWarpStatusPill(
@@ -538,6 +540,7 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
         );
 
     Widget buildGlobalCard() => _FreePlanOptionCard(
+          key: const ValueKey<String>('free_plan_global'),
           compact: compact,
           selected: isGlobal,
           primaryBadge: false,
@@ -545,6 +548,8 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
           badgeLabel: l10n.freePlanGlobalBadge,
           subtitle: l10n.freePlanGlobalSubtitle,
           pingMs: globalPing,
+          isRefreshingPing:
+              vpn.isConnected && isGlobal && vpn.isRefreshingLatency,
           isFa: isFa,
           iconBuilder: (color) => AzadiIcon(
             AzadiIconId.serversGlobe,
@@ -617,6 +622,7 @@ class AzadiFreePlanCardsSection extends ConsumerWidget {
 
 class _FreePlanOptionCard extends StatelessWidget {
   const _FreePlanOptionCard({
+    super.key,
     required this.compact,
     required this.selected,
     required this.primaryBadge,
@@ -627,6 +633,7 @@ class _FreePlanOptionCard extends StatelessWidget {
     required this.isFa,
     required this.iconBuilder,
     required this.onTap,
+    this.isRefreshingPing = false,
     this.statusPill,
   });
 
@@ -640,27 +647,30 @@ class _FreePlanOptionCard extends StatelessWidget {
   final bool isFa;
   final Widget Function(Color color) iconBuilder;
   final VoidCallback onTap;
+  final bool isRefreshingPing;
   final Widget? statusPill;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.azadiColors;
     final badgeBg = primaryBadge
-        ? palette.activeTint
+        ? palette.activeCardSurface
         : palette.cardHover.withValues(alpha: palette.isDark ? 0.55 : 0.70);
     final badgeBorder = primaryBadge
-        ? palette.activeBorder
+        ? palette.activeCardBorder
         : palette.borderStrong;
     final badgeFg = primaryBadge ? palette.accent : palette.textSub;
 
-    final iconBox = Container(
+    final iconBox = AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
       width: compact ? 36 : 44,
       height: compact ? 36 : 44,
       decoration: BoxDecoration(
         color: palette.cardHover.withValues(alpha: palette.isDark ? 0.65 : 0.8),
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
-          color: selected ? palette.activeBorder : palette.borderStrong,
+          color: selected ? palette.activeCardBorder : palette.borderStrong,
         ),
       ),
       child: Center(
@@ -685,7 +695,9 @@ class _FreePlanOptionCard extends StatelessWidget {
       ),
     );
 
-    final radioCircle = Container(
+    final radioCircle = AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
       width: 20,
       height: 20,
       decoration: BoxDecoration(
@@ -707,13 +719,18 @@ class _FreePlanOptionCard extends StatelessWidget {
           : null,
     );
 
-    final pingPill = AzadiLatencyCapsule(pingMs: pingMs, isFa: isFa);
+    final pingPill = AzadiLatencyCapsule(
+      pingMs: pingMs,
+      isFa: isFa,
+      isRefreshing: isRefreshingPing,
+    );
 
     if (compact) {
       return AzadiSurfaceCard(
         highlighted: selected,
-        backgroundColor: selected ? palette.activeTint : palette.cardSurface,
-        borderColor: selected ? palette.activeBorder : palette.borderStrong,
+        backgroundColor:
+            selected ? palette.activeCardSurface : palette.cardSurface,
+        borderColor: selected ? palette.activeCardBorder : palette.borderStrong,
         padding: const EdgeInsets.all(14),
         onTap: onTap,
         child: Column(
@@ -767,8 +784,9 @@ class _FreePlanOptionCard extends StatelessWidget {
 
     return AzadiSurfaceCard(
       highlighted: selected,
-      backgroundColor: selected ? palette.activeTint : palette.cardSurface,
-      borderColor: selected ? palette.activeBorder : palette.borderStrong,
+      backgroundColor:
+          selected ? palette.activeCardSurface : palette.cardSurface,
+      borderColor: selected ? palette.activeCardBorder : palette.borderStrong,
       padding: const EdgeInsets.all(18),
       onTap: onTap,
       child: Row(

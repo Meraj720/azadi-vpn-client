@@ -556,8 +556,7 @@ class _DesktopTrayPopoverWindowState
                               selected: settings.isSmartConnect,
                               pingMs: (vpn.isConnected &&
                                       settings.isSmartConnect)
-                                  ? (vpn.latencyMs ??
-                                      bestSmartConnectPingMs(relaysUi.pingsMs))
+                                  ? vpn.latencyMs
                                   : bestSmartConnectPingMs(relaysUi.pingsMs),
                               isFa: isFa,
                               onTap: () {
@@ -575,9 +574,7 @@ class _DesktopTrayPopoverWindowState
                               title: l10n.freePlanTurboTitle,
                               selected: settings.isTurboMode,
                               pingMs: (vpn.isConnected && settings.isTurboMode)
-                                  ? (vpn.latencyMs ??
-                                      relaysUi.pingsMs['aether_masque'] ??
-                                      relaysUi.pingsMs['aether_wg'])
+                                  ? vpn.latencyMs
                                   : (relaysUi.pingsMs['aether_masque'] ??
                                       relaysUi.pingsMs['aether_wg']),
                               isFa: isFa,
@@ -597,8 +594,7 @@ class _DesktopTrayPopoverWindowState
                               selected: settings.isGlobalAntiSanction,
                               pingMs: (vpn.isConnected &&
                                       settings.isGlobalAntiSanction)
-                                  ? (vpn.latencyMs ??
-                                      relaysUi.pingsMs['global_reality'])
+                                  ? vpn.latencyMs
                                   : relaysUi.pingsMs['global_reality'],
                               isFa: isFa,
                               onTap: () {

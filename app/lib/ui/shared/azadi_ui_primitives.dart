@@ -96,7 +96,7 @@ class AzadiSurfaceCard extends StatelessWidget {
     final palette = context.azadiColors;
     final bg = backgroundColor ?? palette.cardSurface;
     final resolvedRestBorder = highlighted
-        ? palette.activeBorder
+        ? (borderColor ?? palette.activeCardBorder)
         : (borderColor ?? palette.borderSubtle);
     final radius = BorderRadius.circular(borderRadius);
 
@@ -106,7 +106,10 @@ class AzadiSurfaceCard extends StatelessWidget {
           : Color.alphaBlend(palette.softHover, bg);
       final resolvedBg = hovered && !highlighted ? hoverBg : bg;
       final resolvedBorder = hovered && !highlighted
-          ? palette.accent.withValues(alpha: 0.50)
+          ? Color.alphaBlend(
+              palette.accent.withValues(alpha: 0.50),
+              palette.canvas,
+            )
           : resolvedRestBorder;
 
       return AnimatedContainer(
@@ -1104,9 +1107,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
     return null;
   }
 
+  final isConnectedStatus = vpnStatus == VpnConnectionStatus.connected;
   final transport = activeTransport?.trim() ?? '';
-  if ((vpnStatus == VpnConnectionStatus.connected ||
-          vpnStatus == VpnConnectionStatus.connecting) &&
+  if ((isConnectedStatus || vpnStatus == VpnConnectionStatus.connecting) &&
       transport.isNotEmpty) {
     final isSmartSelected = preferredRelayId == 'auto' &&
         effectiveMode == AzadiRouteMode.smartConnect;
@@ -1119,7 +1122,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
             ? (isFa ? 'اتصال هوشمند • $transport' : 'Smart Connect • $transport')
             : transport,
         countryCode: 'global',
-        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
+        pingMs: isConnectedStatus
+            ? liveLatencyMs
+            : (liveLatencyMs ?? pingsMs['global_reality']),
       );
     }
     final liveRelay = matchTransportRelay(transport);
@@ -1133,7 +1138,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
         subtitle: '$prefix$groupTitle',
         countryCode:
             isSmartSelected ? 'auto' : (liveRelay.id == 'aether_masque' ? 'turbo' : liveRelay.countryCode),
-        pingMs: liveLatencyMs ?? pingsMs[liveRelay.id],
+        pingMs: isConnectedStatus
+            ? liveLatencyMs
+            : (liveLatencyMs ?? pingsMs[liveRelay.id]),
       );
     }
     if (effectiveMode == AzadiRouteMode.globalReality || isGlobalMode) {
@@ -1141,7 +1148,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
         title: 'Global',
         subtitle: transport,
         countryCode: 'global',
-        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
+        pingMs: isConnectedStatus
+            ? liveLatencyMs
+            : (liveLatencyMs ?? pingsMs['global_reality']),
       );
     }
   }
@@ -1152,11 +1161,14 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
         title: 'Global',
         subtitle: 'sing-box • VLESS + XTLS-Vision + Reality',
         countryCode: 'global',
-        pingMs: liveLatencyMs ?? pingsMs['global_reality'],
+        pingMs: isConnectedStatus
+            ? liveLatencyMs
+            : (liveLatencyMs ?? pingsMs['global_reality']),
       );
     }
-    final warpPing =
-        liveLatencyMs ?? pingsMs['aether_masque'] ?? pingsMs['aether_wg'];
+    final warpPing = isConnectedStatus
+        ? liveLatencyMs
+        : (liveLatencyMs ?? pingsMs['aether_masque'] ?? pingsMs['aether_wg']);
     if (effectiveMode == AzadiRouteMode.autoDirect) {
       return (
         title: 'Turbo',
@@ -1173,7 +1185,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
           ? 'تلاش خودکار Turbo و فال‌بک به Global'
           : 'Auto Turbo → Global fallback',
       countryCode: 'auto',
-      pingMs: liveLatencyMs ?? bestSmartConnectPingMs(pingsMs),
+      pingMs: isConnectedStatus
+          ? liveLatencyMs
+          : (liveLatencyMs ?? bestSmartConnectPingMs(pingsMs)),
     );
   }
 

@@ -32,6 +32,8 @@ class PlatformWindowBridge {
       StreamController<bool>.broadcast();
   final StreamController<bool> _visibilityController =
       StreamController<bool>.broadcast();
+  final StreamController<void> _systemShutdownController =
+      StreamController<void>.broadcast();
 
   DesktopWindowSurfaceMode _currentSurfaceMode =
       DesktopWindowSurfaceMode.mainWindow;
@@ -50,6 +52,7 @@ class PlatformWindowBridge {
       _windowModeController.stream;
   Stream<bool> get maximizedChanges => _maximizedController.stream;
   Stream<bool> get windowVisibilityChanges => _visibilityController.stream;
+  Stream<void> get systemShutdownEvents => _systemShutdownController.stream;
 
   void setWindowVisible(bool visible) {
     if (_isWindowVisible == visible) return;
@@ -83,6 +86,10 @@ class PlatformWindowBridge {
       }
     } else if (call.method == 'onWindowVisibilityChanged') {
       setWindowVisible(call.arguments == true);
+    } else if (call.method == 'onSystemShutdown') {
+      if (!_systemShutdownController.isClosed) {
+        _systemShutdownController.add(null);
+      }
     }
     return null;
   }
@@ -235,6 +242,15 @@ class PlatformWindowBridge {
     }
   }
 
+  Future<void> notifyShutdownCleanupComplete() async {
+    if (!_isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('notifyShutdownCleanupComplete');
+    } on MissingPluginException {
+      // Headless widget tests do not host the Win32 runner plugin.
+    }
+  }
+
   Future<bool> isStartedMinimized() async {
     if (!_isWindows) return false;
     try {
@@ -286,6 +302,7 @@ class PlatformWindowBridge {
     _windowModeController.close();
     _maximizedController.close();
     _visibilityController.close();
+    _systemShutdownController.close();
   }
 }
 

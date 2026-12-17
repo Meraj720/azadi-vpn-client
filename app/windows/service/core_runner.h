@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -53,6 +54,7 @@ class CoreRunner {
   bool Initialize();
   std::string HandleCommandJson(const std::string& request_json);
   void OnPowerResume();
+  void RequestShutdown();
   void StopAll();
 
  private:
@@ -67,6 +69,7 @@ class CoreRunner {
   HANDLE TeardownProcessesLocked(bool stop_watchdog_thread);
   bool EngageKillSwitchLocked(bool permit_tun_interface);
   void DisengageKillSwitchLocked();
+  void CleanupStaleWfpSubLayerLocked();
   void CleanupOrphanedCoresLocked(DWORD exclude_pid_1 = 0,
                                   DWORD exclude_pid_2 = 0) const;
   void StartWatchdogLocked(std::unique_lock<std::mutex>* lock,
@@ -133,6 +136,7 @@ class CoreRunner {
   bool kill_switch_active_ = false;
   HANDLE wfp_engine_ = nullptr;
   std::vector<uint64_t> wfp_filter_ids_;
+  std::atomic<bool> shutting_down_{false};
 };
 
 }  // namespace azadi::service

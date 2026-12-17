@@ -522,7 +522,9 @@ void main() {
             .read(settingsProvider.notifier)
             .selectFreePlanMode(AzadiRouteMode.globalReality);
         await ctrl.handlePrimaryTap();
-        expect(container.read(vpnControllerProvider).latencyMs, 417);
+        // Cold handshake 417ms is suppressed; initial warm 1-RTT shows spinner immediately.
+        expect(container.read(vpnControllerProvider).latencyMs, isNull);
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isTrue);
 
         var openServersTaps = 0;
 
@@ -534,14 +536,29 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('417 ms'), findsOneWidget);
+        expect(find.text('417 ms'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(AzadiLatencyCapsule),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        // Complete initial warm 1-RTT -> displays 188 ms directly (never 417 ms).
+        probeCompleter!.complete(188);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(container.read(vpnControllerProvider).latencyMs, 188);
+        expect(container.read(vpnControllerProvider).isRefreshingLatency, isFalse);
+        expect(find.text('188 ms'), findsOneWidget);
 
         // Tap ping capsule -> triggers live ping refresh & spinner, does NOT open Servers.
         await tester.tap(find.byType(AzadiLatencyCapsule));
         await tester.pump();
 
         expect(openServersTaps, 0);
-        expect(adapter.measureCallCount, 1);
+        expect(adapter.measureCallCount, 2);
         expect(container.read(vpnControllerProvider).isRefreshingLatency, isTrue);
         expect(
           find.descendant(
@@ -555,7 +572,7 @@ void main() {
         await tester.tap(find.byType(AzadiLatencyCapsule));
         await tester.pump();
         expect(openServersTaps, 0);
-        expect(adapter.measureCallCount, 1);
+        expect(adapter.measureCallCount, 2);
 
         // Complete ping refresh -> displays 164 ms and hides spinner.
         probeCompleter!.complete(164);
@@ -576,7 +593,7 @@ void main() {
         await tester.tap(find.byType(AzadiLatencyCapsule));
         await tester.pump();
         expect(openServersTaps, 0);
-        expect(adapter.measureCallCount, 1);
+        expect(adapter.measureCallCount, 2);
 
         // 2) DesktopHomeScreen test after cooldown expires.
         now = now.add(const Duration(milliseconds: 1600));
@@ -592,7 +609,7 @@ void main() {
         await tester.tap(find.byType(AzadiLatencyCapsule));
         await tester.pump();
         expect(openServersTaps, 0);
-        expect(adapter.measureCallCount, 2);
+        expect(adapter.measureCallCount, 3);
         expect(
           find.descendant(
             of: find.byType(AzadiLatencyCapsule),

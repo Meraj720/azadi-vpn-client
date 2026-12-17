@@ -40,6 +40,8 @@ class FlutterWindow : public Win32Window {
   void NotifyWindowModeChanged();
   void NotifyWindowMaximizedChanged();
   void NotifyWindowVisibilityChanged(bool visible, bool force_emit = false);
+  void BeginSystemShutdownCleanup();
+  void WaitAndFallbackSystemShutdownCleanup();
   bool GetLaunchOnStartup() const;
   bool SetLaunchOnStartup(bool enabled, bool silent_in_tray = true) const;
 
@@ -51,6 +53,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
   AzadiWindowMode window_mode_ = AzadiWindowMode::kMainWindow;
   bool allow_quit_ = false;
+  bool shutdown_cleanup_requested_ = false;
+  bool shutdown_cleanup_completed_ = false;
   bool window_shown_ = false;
   bool hidden_warmup_active_ = false;
   bool last_notified_visible_ = true;

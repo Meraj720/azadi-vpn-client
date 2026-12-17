@@ -973,10 +973,19 @@ CoreRunner::~CoreRunner() {
 }
 
 bool CoreRunner::Initialize() {
+  shutting_down_.store(false);
   exe_dir_ = GetExecutableDir();
   cores_dir_ = exe_dir_ + L"\\cores";
   runtime_dir_ = CreateRuntimeDir(running_as_scm_service_);
+
+  // Guarantee a strictly clean Disconnected baseline on every service boot
+  // (including Windows Fast Startup / post-crash restarts) before serving IPC.
+  status_ = ServiceStatusSnapshot{};
+  status_.status = "idle";
   status_.service_mode = running_as_scm_service_;
+  connected_tick_ms_ = 0;
+  kill_switch_armed_ = false;
+  kill_switch_active_ = false;
   PopulateSelfBinaryMetadata(&status_);
 
   WSADATA wsa{};
@@ -984,7 +993,13 @@ bool CoreRunner::Initialize() {
 
   watchdog_stop_event_ = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
   CleanupOrphanedCoresLocked();
+  CleanupStaleWfpSubLayerLocked();
+  FlushWindowsDnsCache();
   return true;
+}
+
+void CoreRunner::RequestShutdown() {
+  shutting_down_.store(true);
 }
 
 int CoreRunner::ResolveAvailableLoopbackPort(int preferred_port,
@@ -1186,26 +1201,34 @@ std::string CoreRunner::HandleCommandJson(const std::string& request_json) {
       status_.kill_switch_active = kill_switch_active_;
       response = BuildResponse(true, status_);
     } else if (op == "start_core") {
-      std::string err_code;
-      std::string err_msg;
-      if (!StartUpstreamCoreLocked(req, &err_code, &err_msg,
-                                   &detached_watchdogs)) {
-        ServiceStatusSnapshot snap = status_;
-        snap.error_code = err_code;
-        response = BuildResponse(false, snap, err_msg);
+      if (shutting_down_.load()) {
+        response = BuildResponse(false, status_, "Service is shutting down.");
       } else {
-        response = BuildResponse(true, status_);
+        std::string err_code;
+        std::string err_msg;
+        if (!StartUpstreamCoreLocked(req, &err_code, &err_msg,
+                                     &detached_watchdogs)) {
+          ServiceStatusSnapshot snap = status_;
+          snap.error_code = err_code;
+          response = BuildResponse(false, snap, err_msg);
+        } else {
+          response = BuildResponse(true, status_);
+        }
       }
     } else if (op == "activate_tun") {
-      std::string err_code;
-      std::string err_msg;
-      if (!ActivateTunLocked(req, &err_code, &err_msg, &lock,
-                             &detached_watchdogs)) {
-        ServiceStatusSnapshot snap = status_;
-        snap.error_code = err_code;
-        response = BuildResponse(false, snap, err_msg);
+      if (shutting_down_.load()) {
+        response = BuildResponse(false, status_, "Service is shutting down.");
       } else {
-        response = BuildResponse(true, status_);
+        std::string err_code;
+        std::string err_msg;
+        if (!ActivateTunLocked(req, &err_code, &err_msg, &lock,
+                               &detached_watchdogs)) {
+          ServiceStatusSnapshot snap = status_;
+          snap.error_code = err_code;
+          response = BuildResponse(false, snap, err_msg);
+        } else {
+          response = BuildResponse(true, status_);
+        }
       }
     } else if (op == "flush_dns") {
       FlushWindowsDnsCache();
@@ -2041,7 +2064,7 @@ bool CoreRunner::WaitForLoopbackTcpReady(int port, int timeout_ms,
                                          HANDLE proc) const {
   const ULONGLONG deadline = ::GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
   while (::GetTickCount64() < deadline) {
-    if (!IsProcessRunning(proc)) {
+    if (shutting_down_.load() || !IsProcessRunning(proc)) {
       return false;
     }
     SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -2104,7 +2127,7 @@ bool CoreRunner::WaitForClashApiReady(int clash_port, int timeout_ms,
                                       HANDLE proc) const {
   const ULONGLONG deadline = ::GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
   while (::GetTickCount64() < deadline) {
-    if (!IsProcessRunning(proc)) {
+    if (shutting_down_.load() || !IsProcessRunning(proc)) {
       return false;
     }
     SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -2332,6 +2355,42 @@ void CoreRunner::DisengageKillSwitchLocked() {
   wfp_filter_ids_.clear();
   kill_switch_active_ = false;
   status_.kill_switch_active = false;
+}
+
+void CoreRunner::CleanupStaleWfpSubLayerLocked() {
+  HANDLE engine = nullptr;
+  if (::FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &engine) !=
+          ERROR_SUCCESS ||
+      engine == nullptr) {
+    return;
+  }
+  if (::FwpmTransactionBegin0(engine, 0) == ERROR_SUCCESS) {
+    HANDLE enum_handle = nullptr;
+    if (::FwpmFilterCreateEnumHandle0(engine, nullptr, &enum_handle) ==
+            ERROR_SUCCESS &&
+        enum_handle != nullptr) {
+      FWPM_FILTER0** filters = nullptr;
+      UINT32 count = 0;
+      while (::FwpmFilterEnum0(engine, enum_handle, 64, &filters, &count) ==
+                 ERROR_SUCCESS &&
+             count > 0 && filters != nullptr) {
+        for (UINT32 i = 0; i < count; ++i) {
+          if (filters[i] != nullptr &&
+              ::IsEqualGUID(filters[i]->subLayerKey,
+                            kAzadiKillSwitchSubLayerKey)) {
+            ::FwpmFilterDeleteById0(engine, filters[i]->filterId);
+          }
+        }
+        ::FwpmFreeMemory0(reinterpret_cast<void**>(&filters));
+        filters = nullptr;
+        count = 0;
+      }
+      ::FwpmFilterDestroyEnumHandle0(engine, enum_handle);
+    }
+    ::FwpmSubLayerDeleteByKey0(engine, &kAzadiKillSwitchSubLayerKey);
+    ::FwpmTransactionCommit0(engine);
+  }
+  ::FwpmEngineClose0(engine);
 }
 
 HANDLE CoreRunner::TeardownProcessesLocked(bool stop_watchdog_thread) {

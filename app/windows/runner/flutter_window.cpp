@@ -7,6 +7,7 @@
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
+#include <wininet.h>
 
 #include <cmath>
 #include <optional>
@@ -143,6 +144,65 @@ void EnsureWindowIconApplied(HWND hwnd) {
     ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
                    reinterpret_cast<LPARAM>(small_icon));
   }
+}
+
+void EmergencyClearAzadiSystemProxyIfActive() {
+  constexpr const wchar_t kInternetSettingsKey[] =
+      L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+  HKEY key = nullptr;
+  if (::RegOpenKeyExW(HKEY_CURRENT_USER, kInternetSettingsKey, 0,
+                      KEY_QUERY_VALUE | KEY_SET_VALUE, &key) != ERROR_SUCCESS ||
+      key == nullptr) {
+    return;
+  }
+
+  DWORD enabled = 0;
+  DWORD enabled_size = sizeof(enabled);
+  const LSTATUS en_status = ::RegQueryValueExW(
+      key, L"ProxyEnable", nullptr, nullptr,
+      reinterpret_cast<LPBYTE>(&enabled), &enabled_size);
+
+  wchar_t server_buf[512] = {};
+  DWORD server_size = sizeof(server_buf);
+  const LSTATUS srv_status = ::RegQueryValueExW(
+      key, L"ProxyServer", nullptr, nullptr,
+      reinterpret_cast<LPBYTE>(server_buf), &server_size);
+
+  const std::wstring server_str =
+      (srv_status == ERROR_SUCCESS) ? std::wstring(server_buf) : L"";
+  const bool matches_azadi =
+      en_status == ERROR_SUCCESS && enabled != 0 &&
+      (server_str.find(L"127.0.0.1:10808") != std::wstring::npos ||
+       server_str.find(L"127.0.0.1:10809") != std::wstring::npos);
+
+  if (matches_azadi) {
+    DWORD zero = 0;
+    ::RegSetValueExW(key, L"ProxyEnable", 0, REG_DWORD,
+                     reinterpret_cast<const BYTE*>(&zero), sizeof(zero));
+    ::RegDeleteValueW(key, L"ProxyServer");
+    ::InternetSetOptionW(nullptr, INTERNET_OPTION_SETTINGS_CHANGED, nullptr, 0);
+    ::InternetSetOptionW(nullptr, INTERNET_OPTION_REFRESH, nullptr, 0);
+  }
+  ::RegCloseKey(key);
+}
+
+void EmergencyStopAzadiServicePipe() {
+  constexpr const wchar_t kPipeName[] = L"\\\\.\\pipe\\AzadiVpnService";
+  if (!::WaitNamedPipeW(kPipeName, 400)) {
+    return;
+  }
+  HANDLE pipe = ::CreateFileW(kPipeName, GENERIC_READ | GENERIC_WRITE, 0,
+                              nullptr, OPEN_EXISTING, 0, nullptr);
+  if (pipe == INVALID_HANDLE_VALUE) {
+    return;
+  }
+  static constexpr char kStopCmd[] =
+      "{\"op\":\"stop\",\"preserveKillSwitch\":false}\n";
+  DWORD written = 0;
+  ::WriteFile(pipe, kStopCmd, static_cast<DWORD>(sizeof(kStopCmd) - 1),
+              &written, nullptr);
+  ::FlushFileBuffers(pipe);
+  ::CloseHandle(pipe);
 }
 
 }  // namespace
@@ -357,6 +417,11 @@ void FlutterWindow::SetupWindowChannel() {
           if (hwnd != nullptr) {
             ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
           }
+          return;
+        }
+        if (method == "notifyShutdownCleanupComplete") {
+          shutdown_cleanup_completed_ = true;
+          result->Success();
           return;
         }
         if (method == "isStartedMinimized") {
@@ -665,6 +730,41 @@ void FlutterWindow::NotifyWindowVisibilityChanged(bool visible,
       std::make_unique<flutter::EncodableValue>(visible));
 }
 
+void FlutterWindow::BeginSystemShutdownCleanup() {
+  if (shutdown_cleanup_requested_) return;
+  shutdown_cleanup_requested_ = true;
+  shutdown_cleanup_completed_ = false;
+  if (window_channel_) {
+    window_channel_->InvokeMethod("onSystemShutdown", nullptr);
+  } else {
+    shutdown_cleanup_completed_ = true;
+  }
+}
+
+void FlutterWindow::WaitAndFallbackSystemShutdownCleanup() {
+  const ULONGLONG deadline = ::GetTickCount64() + 2500ULL;
+  while (!shutdown_cleanup_completed_ && ::GetTickCount64() < deadline) {
+    MSG msg{};
+    bool pumped = false;
+    while (::PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      pumped = true;
+      if (msg.message == WM_QUIT) {
+        ::PostQuitMessage(static_cast<int>(msg.wParam));
+        break;
+      }
+      ::TranslateMessage(&msg);
+      ::DispatchMessageW(&msg);
+    }
+    if (!shutdown_cleanup_completed_ && !pumped) {
+      ::Sleep(20);
+    }
+  }
+  if (!shutdown_cleanup_completed_) {
+    EmergencyStopAzadiServicePipe();
+    EmergencyClearAzadiSystemProxyIfActive();
+  }
+}
+
 void FlutterWindow::HideWindowToTray() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
@@ -932,11 +1032,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
+    case WM_QUERYENDSESSION:
+      ::ShutdownBlockReasonCreate(
+          hwnd, L"Disconnecting Azadi VPN and restoring network settings...");
+      BeginSystemShutdownCleanup();
+      return TRUE;
+
     case WM_ENDSESSION:
       if (wparam == TRUE) {
         allow_quit_ = true;
+        BeginSystemShutdownCleanup();
+        WaitAndFallbackSystemShutdownCleanup();
+        ::ShutdownBlockReasonDestroy(hwnd);
+        return 0;
       }
-      break;
+      // User cancelled Windows shutdown; re-arm cleanup state cleanly.
+      shutdown_cleanup_requested_ = false;
+      shutdown_cleanup_completed_ = false;
+      ::ShutdownBlockReasonDestroy(hwnd);
+      return 0;
 
     case WM_SETTINGCHANGE:
       if (lparam == 0 ||

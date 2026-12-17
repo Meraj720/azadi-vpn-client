@@ -19,6 +19,7 @@ constexpr const wchar_t* kServiceDescription =
 
 SERVICE_STATUS_HANDLE g_status_handle = nullptr;
 HANDLE g_stop_event = nullptr;
+DWORD g_service_checkpoint = 1;
 std::unique_ptr<azadi::service::CoreRunner> g_runner;
 
 void ReportServiceState(DWORD state, DWORD exit_code = NO_ERROR,
@@ -29,6 +30,11 @@ void ReportServiceState(DWORD state, DWORD exit_code = NO_ERROR,
   ss.dwCurrentState = state;
   ss.dwWin32ExitCode = exit_code;
   ss.dwWaitHint = wait_hint_ms;
+  if (state == SERVICE_RUNNING || state == SERVICE_STOPPED) {
+    ss.dwCheckPoint = 0;
+  } else {
+    ss.dwCheckPoint = g_service_checkpoint++;
+  }
   ss.dwControlsAccepted =
       (state == SERVICE_RUNNING)
           ? (SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN |
@@ -42,12 +48,24 @@ DWORD WINAPI ServiceCtrlHandler(DWORD control, DWORD event_type, LPVOID,
   switch (control) {
     case SERVICE_CONTROL_STOP:
     case SERVICE_CONTROL_SHUTDOWN:
-    case SERVICE_CONTROL_PRESHUTDOWN:
-      ReportServiceState(SERVICE_STOP_PENDING, NO_ERROR, 4000);
+    case SERVICE_CONTROL_PRESHUTDOWN: {
+      const DWORD wait_hint =
+          (control == SERVICE_CONTROL_PRESHUTDOWN ||
+           control == SERVICE_CONTROL_SHUTDOWN)
+              ? 12000
+              : 5000;
+      ReportServiceState(SERVICE_STOP_PENDING, NO_ERROR, wait_hint);
+      if (g_runner != nullptr) {
+        // Immediately abort any in-flight connect/probe wait loops so
+        // PipeServer exits promptly and StopAll() tears down Wintun/DNS/WFP
+        // cleanly during Windows Shutdown, Restart, or Fast Startup.
+        g_runner->RequestShutdown();
+      }
       if (g_stop_event != nullptr) {
         ::SetEvent(g_stop_event);
       }
       return NO_ERROR;
+    }
 
     case SERVICE_CONTROL_POWEREVENT:
       if ((event_type == PBT_APMRESUMEAUTOMATIC ||
@@ -86,6 +104,7 @@ void WINAPI ServiceMain(DWORD, LPWSTR*) {
   azadi::service::PipeServer server(g_runner.get(), g_stop_event);
   server.Run();
 
+  ReportServiceState(SERVICE_STOP_PENDING, NO_ERROR, 5000);
   g_runner->StopAll();
   g_runner.reset();
   ::CloseHandle(g_stop_event);
@@ -149,6 +168,10 @@ int InstallService() {
   SERVICE_DESCRIPTIONW desc{};
   desc.lpDescription = const_cast<LPWSTR>(kServiceDescription);
   ::ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
+  SERVICE_PRESHUTDOWN_INFO preshutdown_info{};
+  preshutdown_info.dwPreshutdownTimeout = 15000;
+  ::ChangeServiceConfig2W(svc, SERVICE_CONFIG_PRESHUTDOWN_INFO,
+                          &preshutdown_info);
   GrantInteractiveServiceStartStopDacl(svc);
   ::StartServiceW(svc, 0, nullptr);
 

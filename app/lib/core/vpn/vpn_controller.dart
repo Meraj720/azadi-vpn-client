@@ -656,10 +656,16 @@ class VpnController extends Notifier<VpnSessionState> {
         return;
       }
       _consecutiveHealthFailures = 0;
+      final supportsLiveWarmPing = adapter is LiveLatencyMeasurableAdapter;
+      final showInitialWarmSpinner =
+          supportsLiveWarmPing && ref.read(windowVisibilityProvider);
       _transitionTo(
         VpnConnectionStatus.connected,
         activeTransport: result.transportLabel,
-        latencyMs: result.latencyMs,
+        // Never surface cold handshake/initial health-probe latency spikes in
+        // the ping capsule; keep loading spinner until first warm 1-RTT arrives.
+        latencyMs: supportsLiveWarmPing ? null : result.latencyMs,
+        isRefreshingLatency: showInitialWarmSpinner,
         warpStage: result.warpStage,
       );
       _addLog(
@@ -674,7 +680,8 @@ class VpnController extends Notifier<VpnSessionState> {
       _startWarmLatencyMonitoring(
         attemptId: attemptId,
         adapter: adapter,
-        immediateFirst: false,
+        immediateFirst: true,
+        showInitialSpinner: showInitialWarmSpinner,
       );
 
       unawaited(ref.read(remoteConfigProvider.notifier).onVpnConnected());
@@ -831,21 +838,29 @@ class VpnController extends Notifier<VpnSessionState> {
           isReconnecting: update.isReconnecting,
         );
       case VpnConnectionStatus.connected:
+        final adapter = ref.read(vpnEngineAdapterProvider);
+        final supportsLiveWarmPing = adapter is LiveLatencyMeasurableAdapter;
         final alreadyConnected = state.isConnected;
         final resolvedTransport =
             update.activeTransport ?? state.activeTransport ?? 'Azadi VPN';
-        final resolvedLatency = update.latencyMs ?? state.latencyMs;
-        final resolvedWarpStage = update.warpStage != WarpConnectionStage.none
-            ? update.warpStage
-            : (resolvedTransport.toLowerCase().contains('aether')
-                ? WarpConnectionStage.connected
-                : state.warpStage);
         final restoredAt = (update.connectedSinceEpochMs != null &&
                 update.connectedSinceEpochMs! > 0)
             ? DateTime.fromMillisecondsSinceEpoch(update.connectedSinceEpochMs!)
             : null;
         final isReplayHydration = silentHydration ||
             (update.connectedSinceEpochMs != null && !state.isConnecting);
+        final suppressColdSpike =
+            !alreadyConnected && !isReplayHydration && supportsLiveWarmPing;
+        final resolvedLatency = suppressColdSpike
+            ? null
+            : (update.latencyMs ?? state.latencyMs);
+        final showInitialWarmSpinner = suppressColdSpike &&
+            ref.read(windowVisibilityProvider);
+        final resolvedWarpStage = update.warpStage != WarpConnectionStage.none
+            ? update.warpStage
+            : (resolvedTransport.toLowerCase().contains('aether')
+                ? WarpConnectionStage.connected
+                : state.warpStage);
         final resolvedDownBytes = math.max(
           alreadyConnected ? state.sessionTotalDownBytes : 0,
           update.totalDownloadBytes < 0 ? 0 : update.totalDownloadBytes,
@@ -866,6 +881,8 @@ class VpnController extends Notifier<VpnSessionState> {
             VpnConnectionStatus.connected,
             activeTransport: resolvedTransport,
             latencyMs: resolvedLatency,
+            isRefreshingLatency:
+                showInitialWarmSpinner || state.isRefreshingLatency,
             warpStage: resolvedWarpStage,
             sessionTotalDownBytes: resolvedDownBytes,
             sessionTotalUpBytes: resolvedUpBytes,
@@ -876,14 +893,15 @@ class VpnController extends Notifier<VpnSessionState> {
         if (_healthWatchdogTimer == null) {
           _startHealthWatchdog(
             attemptId: _connectAttemptSeq,
-            adapter: ref.read(vpnEngineAdapterProvider),
+            adapter: adapter,
           );
         }
         if (_warmLatencyTimer == null && _initialWarmLatencyTimer == null) {
           _startWarmLatencyMonitoring(
             attemptId: _connectAttemptSeq,
-            adapter: ref.read(vpnEngineAdapterProvider),
+            adapter: adapter,
             immediateFirst: true,
+            showInitialSpinner: showInitialWarmSpinner,
           );
         }
         if (!alreadyConnected && !update.isReconnecting && !isReplayHydration) {
@@ -1098,6 +1116,7 @@ class VpnController extends Notifier<VpnSessionState> {
     required int attemptId,
     required VpnEngineAdapter adapter,
     bool immediateFirst = false,
+    bool showInitialSpinner = false,
   }) {
     _pauseWarmLatencyMonitoring();
     if (_disposed ||
@@ -1115,6 +1134,7 @@ class VpnController extends Notifier<VpnSessionState> {
         _measureWarmLatencyOnce(
           attemptId: attemptId,
           measurable: measurable,
+          showSpinner: showInitialSpinner || state.latencyMs == null,
         ),
       );
     } else {
@@ -1131,6 +1151,7 @@ class VpnController extends Notifier<VpnSessionState> {
           _measureWarmLatencyOnce(
             attemptId: attemptId,
             measurable: measurable,
+            showSpinner: showInitialSpinner || state.latencyMs == null,
           ),
         );
       });
@@ -1163,17 +1184,20 @@ class VpnController extends Notifier<VpnSessionState> {
   void _resumeWarmLatencyMonitoring() {
     if (_disposed || _cancelRequested || !state.isConnected) return;
     final adapter = ref.read(vpnEngineAdapterProvider);
+    final needsInitialPing = state.latencyMs == null;
     if (_warmLatencyTimer == null) {
       _startWarmLatencyMonitoring(
         attemptId: _connectAttemptSeq,
         adapter: adapter,
         immediateFirst: true,
+        showInitialSpinner: needsInitialPing,
       );
     } else if (adapter is LiveLatencyMeasurableAdapter) {
       unawaited(
         _measureWarmLatencyOnce(
           attemptId: _connectAttemptSeq,
           measurable: adapter as LiveLatencyMeasurableAdapter,
+          showSpinner: needsInitialPing,
         ),
       );
     }
@@ -1216,6 +1240,7 @@ class VpnController extends Notifier<VpnSessionState> {
     required int attemptId,
     required LiveLatencyMeasurableAdapter measurable,
     bool forceManual = false,
+    bool showSpinner = false,
   }) async {
     if (_disposed ||
         _cancelRequested ||
@@ -1237,18 +1262,33 @@ class VpnController extends Notifier<VpnSessionState> {
       }
     }
     _warmLatencyInFlight = true;
+    if (showSpinner && !state.isRefreshingLatency) {
+      state = state.copyWith(isRefreshingLatency: true);
+    }
     try {
       final warmMs = await measurable.measureLiveLatencyMs();
       if (_disposed ||
           _cancelRequested ||
           attemptId != _connectAttemptSeq ||
-          !state.isConnected ||
-          warmMs == null) {
+          !state.isConnected) {
         return;
       }
-      state = state.copyWith(latencyMs: warmMs);
+      if (warmMs != null) {
+        state = state.copyWith(
+          latencyMs: warmMs,
+          isRefreshingLatency: forceManual ? state.isRefreshingLatency : false,
+        );
+      } else if (showSpinner && !forceManual && state.isRefreshingLatency) {
+        state = state.copyWith(isRefreshingLatency: false);
+      }
     } finally {
       _warmLatencyInFlight = false;
+      if (!_disposed &&
+          showSpinner &&
+          !forceManual &&
+          state.isRefreshingLatency) {
+        state = state.copyWith(isRefreshingLatency: false);
+      }
     }
   }
 
@@ -1340,6 +1380,7 @@ class VpnController extends Notifier<VpnSessionState> {
     String? connectingStage,
     WarpConnectionStage warpStage = WarpConnectionStage.none,
     bool isReconnecting = false,
+    bool isRefreshingLatency = false,
     int? latencyMs,
     int sessionTotalDownBytes = 0,
     int sessionTotalUpBytes = 0,
@@ -1364,6 +1405,8 @@ class VpnController extends Notifier<VpnSessionState> {
       warpStage: resolvedWarpStage,
       isReconnecting:
           nextStatus == VpnConnectionStatus.connecting && isReconnecting,
+      isRefreshingLatency:
+          nextStatus == VpnConnectionStatus.connected && isRefreshingLatency,
       latencyMs: nextStatus == VpnConnectionStatus.idle ||
               nextStatus == VpnConnectionStatus.error
           ? null
