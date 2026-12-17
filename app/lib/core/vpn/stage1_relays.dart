@@ -353,9 +353,20 @@ class Stage1RelaysNotifier extends Notifier<RelaysUiState> {
     TcpPingProbe probe,
     Map<String, int> updated,
   ) async {
-    final globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
+    var globalNodes = await GlobalNodeLoader.resolveGlobalRealityNodes(
       remoteConfig: remoteConfig,
     );
+    if (globalNodes.isEmpty) {
+      // Fall back to active vless_xhttp_cdn nodes (`host:port` only, never raw
+      // origin IPs) when no active Reality node is configured.
+      final selection = await GlobalNodeLoader.resolveGlobalCandidates(
+        remoteConfig: remoteConfig,
+        runFastProbe: false,
+      );
+      globalNodes = selection.orderedNodes
+          .where((n) => n.isVlessCdn && n.weight > 0)
+          .toList(growable: false);
+    }
     if (globalNodes.isEmpty) {
       updated.remove(VpnCoreEngine.globalReality.remoteKey);
       return null;

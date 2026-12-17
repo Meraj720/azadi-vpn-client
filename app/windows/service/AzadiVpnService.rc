@@ -1,6 +1,10 @@
 #pragma code_page(65001)
 #include <winres.h>
 
+// Embed the same multi-size 32-bit BMP DIB app icon as azadi_vpn.exe so
+// AzadiVpnService.exe displays the Azadi VPN icon in Task Manager Background processes.
+1                       ICON                    "..\\runner\\resources\\app_icon.ico"
+
 #if defined(FLUTTER_VERSION_MAJOR) && defined(FLUTTER_VERSION_MINOR) && defined(FLUTTER_VERSION_PATCH) && defined(FLUTTER_VERSION_BUILD)
 #define VERSION_AS_NUMBER FLUTTER_VERSION_MAJOR,FLUTTER_VERSION_MINOR,FLUTTER_VERSION_PATCH,FLUTTER_VERSION_BUILD
 #else

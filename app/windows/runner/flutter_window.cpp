@@ -905,6 +905,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
     case WM_DPICHANGED: {
       LRESULT res = Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+      EnsureWindowIconApplied(hwnd);
       UpdateWindowRegion();
       return res;
     }

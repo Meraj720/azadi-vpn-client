@@ -301,6 +301,8 @@ class CoreOrchestrator {
     required CoreTransportStarter startTransport,
     List<EmergencyRescueNode> globalNodes = const <EmergencyRescueNode>[],
     void Function(VpnCoreEngine engine)? onAttemptingEngine,
+    void Function(VpnCoreEngine engine, EmergencyRescueNode node)?
+        onAttemptingDirectNode,
     List<String>? customPriorityKeys,
     SingBoxInboundMode inboundMode = SingBoxInboundMode.tun,
     int localProxyPort = EndpointConstants.windowsMixedProxyPort,
@@ -347,7 +349,11 @@ class CoreOrchestrator {
         );
       }
 
-      onAttemptingEngine?.call(engine);
+      final isDirectNodeEngine = engine == VpnCoreEngine.globalReality ||
+          engine == VpnCoreEngine.emergencyNodes;
+      if (!isDirectNodeEngine || onAttemptingDirectNode == null) {
+        onAttemptingEngine?.call(engine);
+      }
 
       final socksPort = switch (engine) {
         VpnCoreEngine.aetherMasque ||
@@ -386,6 +392,7 @@ class CoreOrchestrator {
               reason: 'Connection attempt cancelled by user.',
             );
           }
+          onAttemptingDirectNode?.call(engine, directNode);
           final effectiveMtu = customMtu != null
               ? customMtu.clamp(1280, 1400)
               : engine.defaultMtu;

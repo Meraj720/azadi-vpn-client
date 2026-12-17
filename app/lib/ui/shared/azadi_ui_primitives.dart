@@ -1073,7 +1073,9 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
       targetId = 'aether_masque';
     } else if (normalized.contains('wireguard') || normalized.contains('wg')) {
       targetId = 'aether_wg';
-    } else if (normalized.contains('reality') || normalized.contains('vless')) {
+    } else if (normalized.contains('reality') ||
+        normalized.contains('vless') ||
+        normalized.contains('cdn')) {
       targetId = 'global_reality';
     } else if (normalized.contains('emergency') ||
         normalized.contains('rescue')) {
@@ -1109,7 +1111,8 @@ int? bestSmartConnectPingMs(Map<String, int> pingsMs) {
     final isSmartSelected = preferredRelayId == 'auto' &&
         effectiveMode == AzadiRouteMode.smartConnect;
     if (transport.toLowerCase().contains('reality') ||
-        transport.toLowerCase().contains('vless')) {
+        transport.toLowerCase().contains('vless') ||
+        transport.toLowerCase().contains('cdn')) {
       return (
         title: 'Global',
         subtitle: isSmartSelected

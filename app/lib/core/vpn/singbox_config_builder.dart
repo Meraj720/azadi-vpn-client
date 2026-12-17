@@ -117,7 +117,7 @@ class EmergencyRescueNode {
   }
 
   String get transportLabel => isVlessCdn
-      ? 'VLESS + CDN (ECH/TLS)'
+      ? 'VLESS + CDN'
       : (isVlessReality ? 'VLESS + Reality' : 'Emergency Rescue');
 
   Map<String, Object?> toSingBoxOutbound({String tag = 'proxy'}) {
@@ -489,6 +489,45 @@ class SingBoxConfigInput {
 /// IPv6 leak blocking, Smart Route (`geoip-ir` / `geosite-ir` + LAN direct),
 /// and SOCKS5 / Emergency Rescue outbound chaining.
 abstract final class SingBoxConfigBuilder {
+  /// Returns `true` when [outbound] represents a `VLESS + CDN` transport
+  /// (`type: vless`, `tls.enabled: true`, `transport.type` in `ws`/`httpupgrade`).
+  static bool isVlessCdnOutbound(Map<String, Object?>? outbound) {
+    if (outbound == null) return false;
+    if ((outbound['type']?.toString() ?? '').trim().toLowerCase() != 'vless') {
+      return false;
+    }
+    final tls = outbound['tls'];
+    final transport = outbound['transport'];
+    if (tls is! Map || tls['enabled'] != true || transport is! Map) {
+      return false;
+    }
+    final tType = (transport['type']?.toString() ?? '').trim().toLowerCase();
+    return tType == 'ws' || tType == 'httpupgrade';
+  }
+
+  /// Inspects a generated `sing-box` JSON config string and returns `true`
+  /// when its `proxy` outbound uses a `VLESS + CDN` transport.
+  static bool isVlessCdnConfigJson(String singboxConfigJson) {
+    final trimmed = singboxConfigJson.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map) return false;
+      final outbounds = decoded['outbounds'];
+      if (outbounds is! List) return false;
+      for (final item in outbounds) {
+        if (item is Map && item['tag'] == 'proxy') {
+          return isVlessCdnOutbound(
+            Map<String, Object?>.from(item.cast<Object, Object?>()),
+          );
+        }
+      }
+    } on Object {
+      return false;
+    }
+    return false;
+  }
+
   static Map<String, Object?> buildMap(SingBoxConfigInput input) {
     if (input.socksPort == null && input.emergencyNode == null) {
       throw ArgumentError(

@@ -86,6 +86,7 @@ class WindowsVpnEngineAdapter
   bool _inConnect = false;
   bool _connectedInUserProxy = false;
   bool _connectedInTun = false;
+  bool _connectedGlobalIsCdn = false;
   bool _killSwitchEngaged = false;
   int? _connectedMixedPort;
   int _connectedClashApiPort = 0;
@@ -138,8 +139,10 @@ class WindowsVpnEngineAdapter
     final engine = VpnCoreEngine.fromRemoteKey(ping.engineKey ?? '') ??
         VpnCoreEngine.aetherMasque;
     final settings = readSettings();
+    final isCdn = engine == VpnCoreEngine.globalReality &&
+        (_connectedGlobalIsCdn || _readRemoteConfig().isGlobalCdnOnly);
     final transportLabel =
-        '${_describeEngineLabel(engine, settings)} (TUN)';
+        '${_describeEngineLabel(engine, settings, isVlessCdn: isCdn)} (TUN)';
     final connectedSinceMs = ping.uptimeSec > 0
         ? DateTime.now().millisecondsSinceEpoch - (ping.uptimeSec * 1000)
         : null;
@@ -226,6 +229,7 @@ class WindowsVpnEngineAdapter
     _inConnect = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _connectedGlobalIsCdn = false;
     _connectedMixedPort = null;
     _connectedClashApiPort = 0;
     _stopTunWatchdog();
@@ -398,6 +402,14 @@ class WindowsVpnEngineAdapter
           final label = _describeEngineLabel(engine, settings);
           onProgress?.call(label);
         },
+        onAttemptingDirectNode: (engine, node) {
+          final label = _describeEngineLabel(
+            engine,
+            settings,
+            isVlessCdn: node.isVlessCdn,
+          );
+          onProgress?.call(label);
+        },
         startTransport: ({
           required engine,
           required singboxConfigJson,
@@ -408,6 +420,8 @@ class WindowsVpnEngineAdapter
         }) async {
           final isWarpEngine = engine == VpnCoreEngine.aetherMasque ||
               engine == VpnCoreEngine.aetherWireGuard;
+          final isVlessCdn = engine == VpnCoreEngine.globalReality &&
+              SingBoxConfigBuilder.isVlessCdnConfigJson(singboxConfigJson);
 
           void emitWarpStage(WarpConnectionStage stage, String label) {
             lastWarpStage = stage;
@@ -435,6 +449,7 @@ class WindowsVpnEngineAdapter
                 cleanWarpEndpoint: routing.cleanWarpEndpoint,
                 rulesDir: rules.rulesDir,
                 forceGatewayRescan: effectiveForceRescan,
+                isVlessCdn: isVlessCdn,
                 onWarpStage: isWarpEngine
                     ? (s) => emitWarpStage(s, _describeEngineLabel(engine, settings))
                     : null,
@@ -463,7 +478,12 @@ class WindowsVpnEngineAdapter
               cleanWarpEndpoint: routing.cleanWarpEndpoint,
             );
             if (proxyResult == null) {
-              throw StateError('${engine.displayName} handshake or probe failed.');
+              final failLabel = _describeEngineLabel(
+                engine,
+                settings,
+                isVlessCdn: isVlessCdn,
+              );
+              throw StateError('$failLabel handshake or probe failed.');
             }
             _connectedMixedPort = proxyResult.mixedPort;
             _connectedClashApiPort = proxyResult.clashApiPort;
@@ -480,6 +500,7 @@ class WindowsVpnEngineAdapter
               engine,
               settings,
               activeVariant: proxyResult.activeVariant,
+              isVlessCdn: isVlessCdn,
             );
             return CoreAttemptOutcome(
               engine: engine,
@@ -509,6 +530,8 @@ class WindowsVpnEngineAdapter
 
       final connectedWarp = outcome.engine == VpnCoreEngine.aetherMasque ||
           outcome.engine == VpnCoreEngine.aetherWireGuard;
+      _connectedGlobalIsCdn = outcome.engine == VpnCoreEngine.globalReality &&
+          outcome.transportLabel.toLowerCase().contains('cdn');
       if (connectedWarp) {
         await _quickReconnectManager.recordHandshakeSuccess();
         lastWarpStage = WarpConnectionStage.connected;
@@ -549,9 +572,10 @@ class WindowsVpnEngineAdapter
     VpnCoreEngine engine,
     AppSettings settings, {
     String? activeVariant,
+    bool isVlessCdn = false,
   }) {
     if (engine == VpnCoreEngine.globalReality) {
-      return 'VLESS + Reality';
+      return isVlessCdn ? 'VLESS + CDN' : 'VLESS + Reality';
     }
     if (engine == VpnCoreEngine.emergencyNodes) return engine.displayName;
     final resolvedProto = activeVariant == 'mim_h2'
@@ -585,6 +609,7 @@ class WindowsVpnEngineAdapter
     String? cleanWarpEndpoint,
     String rulesDir = '',
     bool forceGatewayRescan = false,
+    bool isVlessCdn = false,
     void Function(WarpConnectionStage stage)? onWarpStage,
   }) async {
     int? latencyMs;
@@ -592,6 +617,11 @@ class WindowsVpnEngineAdapter
     var activeSocksPort = socksPort;
     final isDirectSingBox = engine == VpnCoreEngine.emergencyNodes ||
         engine == VpnCoreEngine.globalReality;
+    final directLabel = _describeEngineLabel(
+      engine,
+      settings,
+      isVlessCdn: isVlessCdn,
+    );
 
     if (!isDirectSingBox) {
       if (!(await pipeClient.isPipeAvailable())) {
@@ -803,12 +833,12 @@ class WindowsVpnEngineAdapter
     if (!tunRes.ok) {
       final diag = tunRes.lastDiagnostic ?? tunRes.message;
       if (diag != null && diag.isNotEmpty) {
-        onDiagnosticLog?.call('${engine.displayName} TUN activation failed: $diag');
+        onDiagnosticLog?.call('$directLabel TUN activation failed: $diag');
       }
       await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       throw StateError(
         tunRes.message ??
-            'Failed to activate Wintun interface for ${engine.displayName}.',
+            'Failed to activate Wintun interface for $directLabel.',
       );
     }
     if (tunRes.clashApiPort > 0) {
@@ -855,7 +885,7 @@ class WindowsVpnEngineAdapter
     if (tunLatencyMs == null || _orchestrator.isCancelled || _isStopping) {
       await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
       throw StateError(
-        '${engine.displayName} Wintun end-to-end 204 health probe failed.',
+        '$directLabel Wintun end-to-end 204 health probe failed.',
       );
     }
 
@@ -884,7 +914,7 @@ class WindowsVpnEngineAdapter
     return CoreAttemptOutcome(
       engine: engine,
       transportLabel:
-          '${_describeEngineLabel(engine, settings, activeVariant: succeededVariant)} (TUN)',
+          '${_describeEngineLabel(engine, settings, activeVariant: succeededVariant, isVlessCdn: isVlessCdn)} (TUN)',
       latencyMs: latencyMs ?? tunLatencyMs,
     );
   }
@@ -927,6 +957,7 @@ class WindowsVpnEngineAdapter
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _connectedGlobalIsCdn = false;
     _killSwitchEngaged = false;
     _connectedMixedPort = null;
     _connectedClashApiPort = 0;
@@ -944,6 +975,7 @@ class WindowsVpnEngineAdapter
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _connectedGlobalIsCdn = false;
     _killSwitchEngaged = false;
     _connectedMixedPort = null;
     _connectedClashApiPort = 0;
@@ -961,6 +993,7 @@ class WindowsVpnEngineAdapter
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
+    _connectedGlobalIsCdn = false;
     _connectedMixedPort = null;
     _connectedClashApiPort = 0;
     _orchestrator.cancel();

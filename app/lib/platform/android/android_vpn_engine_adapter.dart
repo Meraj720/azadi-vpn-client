@@ -384,6 +384,12 @@ class AndroidVpnEngineAdapter
         handleAppsInPlatformVpn: true,
         smartConnectPlan: smartPlan,
         onAttemptingEngine: (engine) => onProgress?.call(engine.displayName),
+        onAttemptingDirectNode: (engine, node) {
+          final label = engine == VpnCoreEngine.globalReality
+              ? (node.isVlessCdn ? 'VLESS + CDN' : 'VLESS + Reality')
+              : engine.displayName;
+          onProgress?.call(label);
+        },
         startTransport: ({
           required engine,
           required singboxConfigJson,
@@ -394,6 +400,8 @@ class AndroidVpnEngineAdapter
         }) async {
           final isWarpEngine = engine == VpnCoreEngine.aetherMasque ||
               engine == VpnCoreEngine.aetherWireGuard;
+          final isVlessCdn = engine == VpnCoreEngine.globalReality &&
+              SingBoxConfigBuilder.isVlessCdnConfigJson(singboxConfigJson);
           final effectiveConnectTimeoutMs =
               isWarpEngine && !hasWarmCacheOnDisk && connectTimeoutMs < 20000
                   ? 20000
@@ -453,9 +461,12 @@ class AndroidVpnEngineAdapter
               _activeLoopbackProxyPort = result.loopbackProxyPort;
               onLoopbackProxyPort?.call(result.loopbackProxyPort);
             }
+            final resolvedLabel = isVlessCdn
+                ? 'VLESS + CDN'
+                : result.transportLabel;
             return CoreAttemptOutcome(
               engine: engine,
-              transportLabel: result.transportLabel,
+              transportLabel: resolvedLabel,
               latencyMs: result.latencyMs,
               usedHevFallback: result.usedHevFallback,
             );

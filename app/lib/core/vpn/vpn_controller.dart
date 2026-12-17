@@ -324,17 +324,23 @@ class VpnController extends Notifier<VpnSessionState> {
     if (pref == 'aether_masque') {
       return 'Aether MASQUE';
     }
+    final remoteConfig = ref.read(remoteConfigProvider).config;
+    final initialGlobalLabel =
+        remoteConfig.isGlobalCdnOnly ? 'VLESS + CDN' : 'VLESS + Reality';
     switch (settings.routeMode) {
       case AzadiRouteMode.globalReality:
-        return 'VLESS + Reality';
+        return initialGlobalLabel;
       case AzadiRouteMode.autoDirect:
         return settings.aetherProtocol == AetherProtocol.wireguard
             ? 'Aether WireGuard'
             : 'Aether MASQUE';
       case AzadiRouteMode.smartConnect:
-        final priority = ref.read(remoteConfigProvider).config.smartConnectPriority;
+        final priority = remoteConfig.smartConnectPriority;
+        if (priority.isNotEmpty && priority.first == 'global_cdn') {
+          return 'VLESS + CDN';
+        }
         if (priority.isNotEmpty && priority.first.startsWith('global')) {
-          return 'VLESS + Reality';
+          return initialGlobalLabel;
         }
         return settings.aetherProtocol == AetherProtocol.wireguard
             ? 'Aether WireGuard'
@@ -613,6 +619,15 @@ class VpnController extends Notifier<VpnSessionState> {
             );
         if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
           return;
+        }
+        final refreshedInitial = _resolveInitialConnectingTransport();
+        if (refreshedInitial != initialTransport && state.isConnecting) {
+          lastAttemptedStage = refreshedInitial;
+          state = state.copyWith(
+            activeTransport: refreshedInitial,
+            connectingStage:
+                isReconnect ? 'Reconnecting Tunnel...' : refreshedInitial,
+          );
         }
       }
 

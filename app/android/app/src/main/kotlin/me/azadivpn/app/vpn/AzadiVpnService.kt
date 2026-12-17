@@ -347,7 +347,12 @@ object VpnSessionCoordinator {
 
             var activeSocksPort = payload.socksPort
             var activeVariant: String? = null
-            var transportDisplay = transportDisplayName(payload.engineKey, payload.aetherProtocol, null)
+            var transportDisplay = transportDisplayName(
+                payload.engineKey,
+                payload.aetherProtocol,
+                null,
+                payload.singboxConfigJson,
+            )
 
             synchronized(statusLock) {
                 currentStatus = "connecting"
@@ -438,6 +443,7 @@ object VpnSessionCoordinator {
                     payload.engineKey,
                     payload.aetherProtocol,
                     activeVariant,
+                    payload.singboxConfigJson,
                 )
                 result.latencyMs
             }
@@ -684,12 +690,40 @@ object VpnSessionCoordinator {
         return LocalCoreProcessManager(context.applicationContext).also { coreManager = it }
     }
 
+    private fun isVlessCdnSingBoxConfig(singboxConfigJson: String?): Boolean {
+        if (singboxConfigJson.isNullOrBlank()) return false
+        return try {
+            val root = JSONObject(singboxConfigJson)
+            val outbounds = root.optJSONArray("outbounds") ?: return false
+            for (i in 0 until outbounds.length()) {
+                val ob = outbounds.optJSONObject(i) ?: continue
+                if (ob.optString("tag") != "proxy") continue
+                if (!ob.optString("type").equals("vless", ignoreCase = true)) return false
+                val tls = ob.optJSONObject("tls") ?: return false
+                if (!tls.optBoolean("enabled", false)) return false
+                val transport = ob.optJSONObject("transport") ?: return false
+                val tType = transport.optString("type").lowercase()
+                return tType == "ws" || tType == "httpupgrade"
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun transportDisplayName(
         engineKey: String,
         aetherProtocol: String,
         activeVariant: String?,
+        singboxConfigJson: String? = null,
     ): String {
-        if (engineKey == "global_reality") return "VLESS + Reality"
+        if (engineKey == "global_reality") {
+            return if (isVlessCdnSingBoxConfig(singboxConfigJson)) {
+                "VLESS + CDN"
+            } else {
+                "VLESS + Reality"
+            }
+        }
         if (engineKey == "emergency_nodes") return "Emergency Rescue"
         if (engineKey == "aether_wg" || aetherProtocol == "wireguard") return "Aether WireGuard"
         if (activeVariant == "mim_h2") return "Aether MiM H2"

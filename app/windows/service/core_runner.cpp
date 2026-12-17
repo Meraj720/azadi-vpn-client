@@ -705,6 +705,15 @@ bool ValidateEmergencyOutbound(const JsonValue* obj) {
   return port >= 1 && port <= 65535;
 }
 
+bool IsTcpBasedOutbound(const JsonValue* obj) {
+  if (obj == nullptr || obj->type != JsonValue::Type::kObject) {
+    return false;
+  }
+  const std::string type = ToLowerAscii(obj->GetString("type"));
+  return type == "vless" || type == "vmess" || type == "trojan" ||
+         type == "shadowsocks" || type == "http";
+}
+
 std::string Base64Encode(const std::string& input) {
   static constexpr char kAlphabet[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1994,6 +2003,29 @@ std::wstring CoreRunner::BuildSingBoxConfigJson(
             JsonValue::Type::kString, false, 0, "direct"};
         rules.array_value.push_back(split_ip_rule);
       }
+    }
+    const bool should_block_quic =
+        IsDirectSingBoxEngine(engine_key) &&
+        IsTcpBasedOutbound(emergency_outbound);
+    if (should_block_quic) {
+      // Reject QUIC and UDP/443 on TCP-based tunnels (VLESS/VMess/Trojan/SS/HTTP)
+      // so browsers fall back to HTTP/2 over TCP instead of stalling YouTube/Instagram.
+      JsonValue quic_rule;
+      quic_rule.type = JsonValue::Type::kObject;
+      quic_rule.object_value["protocol"] = {
+          JsonValue::Type::kString, false, 0, "quic"};
+      quic_rule.object_value["action"] = {
+          JsonValue::Type::kString, false, 0, "reject"};
+      rules.array_value.push_back(quic_rule);
+
+      JsonValue udp443_rule;
+      udp443_rule.type = JsonValue::Type::kObject;
+      udp443_rule.object_value["network"] = {
+          JsonValue::Type::kString, false, 0, "udp"};
+      udp443_rule.object_value["port"] = {JsonValue::Type::kInt, false, 443};
+      udp443_rule.object_value["action"] = {
+          JsonValue::Type::kString, false, 0, "reject"};
+      rules.array_value.push_back(udp443_rule);
     }
   }
 

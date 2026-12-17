@@ -1090,6 +1090,27 @@ class RemoteConfigPayload {
       vpnRouting.emergencyNodes
           .any((n) => (n.isVlessReality || n.isVlessCdn) && n.weight > 0);
 
+  /// Returns `true` when at least one active (`weight > 0`) `vless_reality`
+  /// node exists in v2 `global_subset`, legacy `global_nodes`, or VLESS
+  /// `emergency_nodes`.
+  bool get hasActiveGlobalRealityNodes =>
+      globalSubset.any((n) => n.isActive && n.isReality) ||
+      vpnRouting.globalNodes.any((n) => n.isVlessReality && n.weight > 0) ||
+      vpnRouting.emergencyNodes.any((n) => n.isVlessReality && n.weight > 0);
+
+  /// Returns `true` when at least one active (`weight > 0`) `vless_xhttp_cdn`
+  /// node exists in v2 `global_subset`, legacy `global_nodes`, or VLESS
+  /// `emergency_nodes`.
+  bool get hasActiveGlobalCdnNodes =>
+      globalSubset.any((n) => n.isActive && n.isCdnFallback) ||
+      vpnRouting.globalNodes.any((n) => n.isVlessCdn && n.weight > 0) ||
+      vpnRouting.emergencyNodes.any((n) => n.isVlessCdn && n.weight > 0);
+
+  /// Returns `true` when active Global candidates consist solely of CDN nodes
+  /// (`vless_xhttp_cdn`) with no active Reality nodes.
+  bool get isGlobalCdnOnly =>
+      !hasActiveGlobalRealityNodes && hasActiveGlobalCdnNodes;
+
   int get activeGlobalSubsetCount =>
       globalSubset.where((n) => n.isActive).length;
 
@@ -1289,13 +1310,21 @@ class RemoteConfigPayload {
     final announcements = _parseAnnouncements(map['announcements']);
     final baseRouting = RemoteVpnRouting.fromJson(map['vpn_routing']);
 
+    final derivedRealityNodes = subset
+        .where((n) => n.isActive && n.isReality)
+        .map((n) => n.toEmergencyRescueNode())
+        .whereType<EmergencyRescueNode>()
+        .toList(growable: false);
+    final derivedCdnNodes = subset
+        .where((n) => n.isActive && n.isCdnFallback)
+        .map((n) => n.toEmergencyRescueNode())
+        .whereType<EmergencyRescueNode>()
+        .toList(growable: false);
     final derivedGlobalNodes = baseRouting.globalNodes.isNotEmpty
         ? baseRouting.globalNodes
-        : subset
-            .where((n) => n.isActive && n.isReality)
-            .map((n) => n.toEmergencyRescueNode())
-            .whereType<EmergencyRescueNode>()
-            .toList(growable: false);
+        : (derivedRealityNodes.isNotEmpty
+            ? derivedRealityNodes
+            : derivedCdnNodes);
 
     final effectiveRouting = RemoteVpnRouting(
       enginePriority: baseRouting.enginePriority,

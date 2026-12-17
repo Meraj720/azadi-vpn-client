@@ -106,7 +106,7 @@ abstract final class GlobalNodeLoader {
 
     void addUnique(Iterable<EmergencyRescueNode> nodes) {
       for (final node in nodes) {
-        if (!node.isVlessReality) continue;
+        if (!node.isVlessReality || node.weight <= 0) continue;
         final key =
             '${node.outboundConfig['server']}:${node.outboundConfig['server_port']}';
         if (seenEndpoints.add(key)) {
@@ -118,7 +118,7 @@ abstract final class GlobalNodeLoader {
     // 1. Ed25519-signed Global nodes always take highest priority, shuffled
     //    when multiple nodes exist so free-tier traffic distributes evenly.
     final signedGlobal = remoteConfig.vpnRouting.globalNodes
-        .where((n) => n.isVlessReality)
+        .where((n) => n.isVlessReality && n.weight > 0)
         .toList(growable: true);
     if (signedGlobal.length > 1) {
       signedGlobal.shuffle(random ?? Random.secure());
