@@ -69,7 +69,7 @@ class AppSettings {
     this.ipPreference = AetherIpPreference.v4,
     this.customMtu = 1280,
     this.upstreamProxyUrl = '',
-    this.lastSuccessfulMasqueVariant = 'h2',
+    this.lastSuccessfulMasqueVariant = 'quic',
     this.splitTunnelingEnabled = false,
     this.splitTunnelingMode = 'bypass',
     this.splitTunnelingApps = const <String>[],

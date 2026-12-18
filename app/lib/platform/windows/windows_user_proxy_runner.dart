@@ -96,6 +96,7 @@ class WindowsUserProxyRunner {
     required int mixedPort,
     required AppSettings settings,
     WarpProfileConfig warpProfile = const WarpProfileConfig(),
+    String? preferredMasqueVariant,
     required int connectTimeoutMs,
     required int probeTimeoutMs,
     required bool Function() isCancelled,
@@ -125,7 +126,12 @@ class WindowsUserProxyRunner {
     int? verifiedLatencyMs;
     String? succeededVariant;
     var activeSocksPort = socksPort;
-    _preferMasqueVariant = settings.lastSuccessfulMasqueVariant;
+    _preferMasqueVariant = preferredMasqueVariant ??
+        AetherLaunchBuilder.resolvePreferredMasqueVariant(
+          warpProfile: warpProfile,
+          networkPreferredVariant: settings.lastSuccessfulMasqueVariant,
+          forceGatewayRescan: forceGatewayRescan,
+        );
 
     final isDirectSingBox = engine == VpnCoreEngine.emergencyNodes ||
         engine == VpnCoreEngine.globalReality;
@@ -181,23 +187,19 @@ class WindowsUserProxyRunner {
           masqueVariant: variant,
           cleanWarpEndpoint: cleanWarpEndpoint,
           forceGatewayRescan: forceGatewayRescan,
+          hasWarmCache: hasLastConn,
         );
         if (launch == null) {
           continue;
         }
 
-        final baseWaitMs = effProto == AetherProtocol.mim
-            ? 40000
-            : (variant == 'h2_frag'
-                ? 40000
-                : (variant == 'h2'
-                    ? 35000
-                    : (effProto == AetherProtocol.wireguard ? 32000 : 30000)));
-        final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
-            ? baseWaitMs.clamp(4500, connectTimeoutMs)
-            : (baseWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000
-                ? connectTimeoutMs
-                : baseWaitMs);
+        final variantWaitMs = AetherLaunchBuilder.resolveVariantWaitBudgetMs(
+          protocol: effProto,
+          variant: variant,
+          warpProfile: warpProfile,
+          isWarmQuickAttempt: isWarmQuickAttempt,
+          connectTimeoutMs: connectTimeoutMs,
+        );
 
         final proc = await Process.start(
           launch.exePath,
@@ -251,15 +253,29 @@ class WindowsUserProxyRunner {
           ]);
         }
 
-        if (!upstreamExited && !isCancelled()) {
-          final probeVerifyBudgetMs =
-              isWarmQuickAttempt && connectTimeoutMs <= 20000
+        final isFastFailoverQuic = variant == 'quic' &&
+            effProto == AetherProtocol.masqueAuto &&
+            warpProfile.enableH2Fallback;
+        final socksPortReady = socksListeningCompleter.isCompleted ||
+            (!upstreamExited &&
+                await Socks5HealthProber.waitForTcpPort(
+                  port: activeSocksPort,
+                  hostTimeoutMs: 250,
+                  isProcessAlive: () => !upstreamExited,
+                  isCancelled: isCancelled,
+                ));
+        if (socksPortReady && !upstreamExited && !isCancelled()) {
+          final probeVerifyBudgetMs = isFastFailoverQuic
+              ? 4500
+              : (isWarmQuickAttempt && connectTimeoutMs <= 20000
                   ? connectTimeoutMs.clamp(4500, 10000)
-                  : 10000;
+                  : 10000);
           verifiedLatencyMs = await Socks5HealthProber.waitForSocks5Ready(
             socksPort: activeSocksPort,
             timeoutMs: probeVerifyBudgetMs,
-            perAttemptTimeoutMs: probeTimeoutMs.clamp(7000, 9000),
+            perAttemptTimeoutMs: isFastFailoverQuic
+                ? 3500
+                : probeTimeoutMs.clamp(7000, 9000),
             isProcessAlive: () => !upstreamExited,
             isCancelled: isCancelled,
           );
@@ -500,6 +516,7 @@ class WindowsUserProxyRunner {
     String masqueVariant = 'quic',
     String? cleanWarpEndpoint,
     bool forceGatewayRescan = false,
+    bool hasWarmCache = false,
   }) {
     if (engine == VpnCoreEngine.emergencyNodes ||
         engine == VpnCoreEngine.globalReality) {
@@ -531,6 +548,7 @@ class WindowsUserProxyRunner {
       masqueVariant: masqueVariant,
       cleanWarpEndpoint: cleanWarpEndpoint,
       forceFullScan: forceGatewayRescan,
+      hasWarmCache: hasWarmCache,
       isAndroid: false,
     );
 

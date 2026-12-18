@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.DnsResolver
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -16,6 +17,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
@@ -61,6 +63,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 data class CoreStartPayload(
@@ -183,6 +186,11 @@ object VpnSessionCoordinator {
 
     @Volatile
     private var lastDiagnosticMessage: String? = null
+
+    @Volatile
+    private var lastStartPayload: CoreStartPayload? = null
+
+    fun hasAttachedEventSink(): Boolean = eventSink != null
 
     fun runOnPipelineExecutor(task: () -> Unit) {
         pipelineExecutor.execute(task)
@@ -318,6 +326,7 @@ object VpnSessionCoordinator {
     fun cancelInFlight(context: Context) {
         cancelled.set(true)
         pipelineStarting = false
+        lastStartPayload = null
         ensureCoreManager(context).stopActiveProcess()
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
@@ -518,6 +527,7 @@ object VpnSessionCoordinator {
             }
 
             val finalLatency = upstreamLatency ?: serviceResult.latencyMs ?: 1
+            lastStartPayload = payload
             synchronized(statusLock) {
                 currentStatus = "connected"
                 lastEngineKey = payload.engineKey
@@ -549,6 +559,7 @@ object VpnSessionCoordinator {
     fun disconnect(context: Context) {
         cancelled.set(true)
         pipelineStarting = false
+        lastStartPayload = null
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
         synchronized(statusLock) {
@@ -556,6 +567,48 @@ object VpnSessionCoordinator {
         }
         activeService?.teardownAndStop(emitIdleEvent = false)
             ?: ensureCoreManager(context).stopActiveProcess()
+    }
+
+    /**
+     * Single-shot native reconnect fallback used ONLY when a live network handoff
+     * 204 probe fails while the Flutter UI Activity is detached (`eventSink == null`).
+     * Never loops when offline.
+     */
+    internal fun triggerHeadlessHandoffReconnect(context: Context) {
+        val appContext = context.applicationContext
+        val payload = lastStartPayload ?: return
+        if (pipelineStarting || cancelled.get()) return
+        pipelineExecutor.execute {
+            if (pipelineStarting || cancelled.get() || lastStartPayload == null) {
+                return@execute
+            }
+            emitStatusEvent(
+                status = "connecting",
+                isReconnecting = true,
+            )
+            try {
+                val outcome = startPipeline(
+                    context = appContext,
+                    payload = payload.copy(forceGatewayRescan = true),
+                )
+                emitStatusEvent(
+                    status = "connected",
+                    engineKey = outcome.engineKey,
+                    transportLabel = outcome.transportLabel,
+                    latencyMs = outcome.latencyMs,
+                    isReconnecting = false,
+                )
+            } catch (e: Exception) {
+                if (!cancelled.get()) {
+                    emitStatusEvent(
+                        status = "error",
+                        errorCode = "NETWORK_HANDOFF_FAILED",
+                        isReconnecting = false,
+                        diagnosticMessage = lastDiagnosticMessage ?: e.message,
+                    )
+                }
+            }
+        }
     }
 
     internal fun attachService(service: AzadiVpnService) {
@@ -566,7 +619,10 @@ object VpnSessionCoordinator {
         if (activeService === service) {
             activeService = null
             val shouldEmitIdle = synchronized(statusLock) {
-                if (currentStatus == "connected" || currentStatus == "connecting") {
+                if (!pipelineStarting &&
+                    pendingServiceStart == null &&
+                    (currentStatus == "connected" || currentStatus == "connecting")
+                ) {
                     resetStateToIdleLocked()
                     true
                 } else {
@@ -763,19 +819,28 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
         private const val NOTIFICATION_CHANNEL_ID = "azadi_vpn_tunnel"
         private const val NOTIFICATION_ID = 1001
+        private const val HANDOFF_DEBOUNCE_MS = 350L
+        private const val HANDOFF_PROBE_TIMEOUT_MS = 5000
+        private const val HANDOFF_PROBE_PER_ATTEMPT_MS = 2500
 
         @Volatile
         private var libboxInitialized = false
     }
 
     private val lifecycleLock = Any()
+    private val networkLock = Any()
     private val serviceExecutor = Executors.newSingleThreadExecutor()
+    private val handoffExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "azadi-vpn-handoff").apply { isDaemon = true }
+    }
     private val dnsExecutor = Executors.newCachedThreadPool()
 
     private var commandServer: CommandServer? = null
     private var tunInterfacePfd: ParcelFileDescriptor? = null
     private var hevRunning = false
     private val isStopping = AtomicBoolean(false)
+    private val tunnelEstablished = AtomicBoolean(false)
+    private val handoffSeq = AtomicInteger(0)
 
     private var activeMtu: Int = 1280
     private var activeAllowIpv6: Boolean = false
@@ -785,14 +850,24 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var activeSplitTunnelingMode: String = "bypass"
     private var activeSplitTunnelingApps: List<String> = emptyList()
 
+    @Volatile
+    private var activeLoopbackProxyPort: Int = 0
+
     private val connectivityManager: ConnectivityManager by lazy {
         getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     }
 
     @Volatile
     private var underlyingNetwork: Network? = null
+    private var lastAppliedNetworkHandle: Long? = null
+    private var lastAppliedIfaceName: String = ""
+    private var lastAppliedIfaceIndex: Int = -1
+    private var networkLostPendingRecovery: Boolean = false
     private var interfaceListener: InterfaceUpdateListener? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkMonitorThread: HandlerThread? = null
+    private var networkMonitorHandler: Handler? = null
+    private var pendingHandoffRunnable: Runnable? = null
     private var processWatchdogThread: Thread? = null
 
     override fun onCreate() {
@@ -870,6 +945,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         teardownInternal(emitIdleEvent = false, stopSelfAfter = false)
         VpnSessionCoordinator.detachService(this)
         serviceExecutor.shutdownNow()
+        handoffExecutor.shutdownNow()
         dnsExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -883,6 +959,11 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             if (stopSelfAfter) stopSelf()
             return
         }
+
+        tunnelEstablished.set(false)
+        activeLoopbackProxyPort = 0
+        handoffSeq.incrementAndGet()
+        HealthProber.cancelActiveProbe()
 
         processWatchdogThread?.interrupt()
         processWatchdogThread = null
@@ -942,6 +1023,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         connectTimeoutMs: Int,
         probeTimeoutMs: Int,
     ) {
+        tunnelEstablished.set(false)
         val isDirectSingBox = activeEngineKey == "emergency_nodes" ||
             activeEngineKey == "global_reality"
 
@@ -951,6 +1033,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             18192,
             exclude = excludePorts + clashApiPort,
         )
+        activeLoopbackProxyPort = loopbackProxyPort
 
         val patchedConfig = patchSingBoxConfig(
             rawJson = configJson,
@@ -1023,6 +1106,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 return
             }
 
+            tunnelEstablished.set(true)
             startCoreWatchdogIfNeeded()
             VpnSessionCoordinator.completeServiceStart(
                 success = true,
@@ -1047,6 +1131,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 hevYaml.isNotBlank() &&
                 tryStartHevFallback(hevYaml)
             ) {
+                activeLoopbackProxyPort = socksPort
+                tunnelEstablished.set(true)
                 startCoreWatchdogIfNeeded()
                 VpnSessionCoordinator.completeServiceStart(
                     success = true,
@@ -1517,7 +1603,25 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-        interfaceListener = listener
+        unregisterNetworkCallback()
+
+        val monitorThread = HandlerThread("azadi-net-monitor").apply {
+            isDaemon = true
+            start()
+        }
+        val monitorHandler = Handler(monitorThread.looper)
+
+        synchronized(networkLock) {
+            interfaceListener = listener
+            networkMonitorThread = monitorThread
+            networkMonitorHandler = monitorHandler
+            lastAppliedNetworkHandle = null
+            lastAppliedIfaceName = ""
+            lastAppliedIfaceIndex = -1
+            networkLostPendingRecovery = false
+            pendingHandoffRunnable = null
+        }
+
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -1525,97 +1629,396 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
         val initialNet = connectivityManager.activeNetwork
         if (initialNet != null) {
-            updateUnderlyingNetwork(initialNet, notifyReconnect = false)
+            handleNonVpnNetworkUpdate(
+                network = initialNet,
+                overrideCaps = null,
+                overrideLinkProps = null,
+            )
         }
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val changed = underlyingNetwork != null && underlyingNetwork != network
-                updateUnderlyingNetwork(network, notifyReconnect = changed)
+                handleNonVpnNetworkUpdate(
+                    network = network,
+                    overrideCaps = null,
+                    overrideLinkProps = null,
+                )
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
             ) {
-                if (network == underlyingNetwork) {
-                    updateUnderlyingNetwork(network, notifyReconnect = false)
-                }
+                handleNonVpnNetworkUpdate(
+                    network = network,
+                    overrideCaps = networkCapabilities,
+                    overrideLinkProps = null,
+                )
+            }
+
+            override fun onLinkPropertiesChanged(
+                network: Network,
+                linkProperties: LinkProperties,
+            ) {
+                handleNonVpnNetworkUpdate(
+                    network = network,
+                    overrideCaps = null,
+                    overrideLinkProps = linkProperties,
+                )
             }
 
             override fun onLost(network: Network) {
-                if (network == underlyingNetwork) {
-                    underlyingNetwork = null
-                    interfaceListener?.updateDefaultInterface("", -1, false, false)
-                    if (!isStopping.get()) {
-                        VpnSessionCoordinator.emitStatusEvent(
-                            status = "connecting",
-                            isReconnecting = true,
-                        )
-                    }
-                }
+                handleNetworkLost(network)
             }
         }
-        networkCallback = callback
-        connectivityManager.registerNetworkCallback(request, callback)
+
+        synchronized(networkLock) {
+            networkCallback = callback
+        }
+
+        registerBestUnderlyingNetworkCallback(request, callback, monitorHandler)
     }
 
-    private fun updateUnderlyingNetwork(network: Network, notifyReconnect: Boolean) {
-        val caps = connectivityManager.getNetworkCapabilities(network)
-        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
+    private fun registerBestUnderlyingNetworkCallback(
+        request: NetworkRequest,
+        callback: ConnectivityManager.NetworkCallback,
+        handler: Handler,
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                connectivityManager.registerBestMatchingNetworkCallback(request, callback, handler)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                connectivityManager.registerDefaultNetworkCallback(callback, handler)
+                return
+            }
+        } catch (_: Exception) {
+            // Fall back to capability-filtered NetworkCallback on restricted OEM ROMs.
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            connectivityManager.registerNetworkCallback(request, callback, handler)
+        } else {
+            connectivityManager.registerNetworkCallback(request, callback)
+        }
+    }
+
+    private fun handleNetworkLost(network: Network) {
+        val listenerToNotify: InterfaceUpdateListener?
+        val shouldEmitReconnecting: Boolean
+        synchronized(networkLock) {
+            if (underlyingNetwork?.networkHandle != network.networkHandle) {
+                return
+            }
+            pendingHandoffRunnable?.let { networkMonitorHandler?.removeCallbacks(it) }
+            pendingHandoffRunnable = null
+            handoffSeq.incrementAndGet()
+            underlyingNetwork = null
+            lastAppliedIfaceName = ""
+            lastAppliedIfaceIndex = -1
+            networkLostPendingRecovery = true
+            listenerToNotify = interfaceListener
+            shouldEmitReconnecting = tunnelEstablished.get() && !isStopping.get()
+        }
+
+        HealthProber.cancelActiveProbe()
+        // Keep TUN active (zero IP leak) while informing Android no underlying network exists.
+        safeSetUnderlyingNetworks(emptyArray())
+        listenerToNotify?.updateDefaultInterface("", -1, false, false)
+
+        // Stay cleanly idle/waiting in `connecting` while offline — ZERO polling or reconnect loops.
+        if (shouldEmitReconnecting) {
+            VpnSessionCoordinator.emitStatusEvent(
+                status = "connecting",
+                isReconnecting = true,
+            )
+        }
+    }
+
+    private fun handleNonVpnNetworkUpdate(
+        network: Network,
+        overrideCaps: NetworkCapabilities?,
+        overrideLinkProps: LinkProperties?,
+    ) {
+        if (isStopping.get()) return
+        val caps = overrideCaps ?: connectivityManager.getNetworkCapabilities(network) ?: return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        ) {
             return
         }
-        underlyingNetwork = network
-        val linkProps = connectivityManager.getLinkProperties(network)
-        val ifaceName = linkProps?.interfaceName ?: ""
-        val ifaceIndex = if (ifaceName.isNotBlank()) {
-            try {
-                java.net.NetworkInterface.getByName(ifaceName)?.index ?: -1
-            } catch (_: Exception) {
-                -1
-            }
-        } else {
-            -1
-        }
+
+        val linkProps = overrideLinkProps ?: connectivityManager.getLinkProperties(network)
+        val ifaceName = linkProps?.interfaceName?.trim().orEmpty()
+        val ifaceIndex = resolveInterfaceIndex(ifaceName)
         val isExpensive = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         val isConstrained = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
         } else {
             false
         }
+        val handle = network.networkHandle
 
-        if (notifyReconnect && !isStopping.get()) {
-            // Invalidate cached WARP gateway on OS network/carrier transition (`docs/08` §3).
-            VpnSessionCoordinator.invalidateAetherCache(this)
-            VpnSessionCoordinator.emitStatusEvent(
-                status = "connecting",
-                isReconnecting = true,
+        val shouldTriggerHandoff: Boolean
+        val shouldUpdateInterfaceNow: Boolean
+        val listenerToNotify: InterfaceUpdateListener?
+
+        synchronized(networkLock) {
+            // Remember the candidate network even if LinkProperties/interfaceIndex are not
+            // populated yet so subsequent onLinkPropertiesChanged / onCapabilitiesChanged match.
+            underlyingNetwork = network
+
+            if (ifaceIndex <= 0) {
+                return
+            }
+
+            val established = tunnelEstablished.get()
+            val networkChanged = lastAppliedNetworkHandle != null && lastAppliedNetworkHandle != handle
+            val ifaceChanged = lastAppliedIfaceIndex > 0 && lastAppliedIfaceIndex != ifaceIndex
+
+            shouldTriggerHandoff = established && (
+                networkLostPendingRecovery || networkChanged || ifaceChanged
+            )
+            shouldUpdateInterfaceNow = !shouldTriggerHandoff && (
+                lastAppliedNetworkHandle != handle ||
+                    lastAppliedIfaceIndex != ifaceIndex ||
+                    lastAppliedIfaceName != ifaceName
+            )
+
+            lastAppliedNetworkHandle = handle
+            lastAppliedIfaceName = ifaceName
+            lastAppliedIfaceIndex = ifaceIndex
+            if (shouldTriggerHandoff || !established) {
+                networkLostPendingRecovery = false
+            }
+            listenerToNotify = interfaceListener
+        }
+
+        safeSetUnderlyingNetworks(arrayOf(network))
+
+        if (shouldTriggerHandoff) {
+            scheduleHandoffRecovery(
+                network = network,
+                ifaceName = ifaceName,
+                ifaceIndex = ifaceIndex,
+                isExpensive = isExpensive,
+                isConstrained = isConstrained,
+            )
+        } else if (shouldUpdateInterfaceNow) {
+            listenerToNotify?.updateDefaultInterface(
+                ifaceName,
+                ifaceIndex,
+                isExpensive,
+                isConstrained,
             )
         }
-        interfaceListener?.updateDefaultInterface(
+    }
+
+    private fun scheduleHandoffRecovery(
+        network: Network,
+        ifaceName: String,
+        ifaceIndex: Int,
+        isExpensive: Boolean,
+        isConstrained: Boolean,
+    ) {
+        if (isStopping.get() || !tunnelEstablished.get()) return
+        val seq = handoffSeq.incrementAndGet()
+        HealthProber.cancelActiveProbe()
+
+        VpnSessionCoordinator.emitStatusEvent(
+            status = "connecting",
+            isReconnecting = true,
+        )
+
+        val runnable = Runnable {
+            if (isStopping.get() || !tunnelEstablished.get() || handoffSeq.get() != seq) {
+                return@Runnable
+            }
+            handoffExecutor.execute {
+                executeHandoffRecovery(
+                    seq = seq,
+                    network = network,
+                    ifaceName = ifaceName,
+                    ifaceIndex = ifaceIndex,
+                    isExpensive = isExpensive,
+                    isConstrained = isConstrained,
+                )
+            }
+        }
+
+        val handler: Handler?
+        synchronized(networkLock) {
+            pendingHandoffRunnable?.let { networkMonitorHandler?.removeCallbacks(it) }
+            pendingHandoffRunnable = runnable
+            handler = networkMonitorHandler
+        }
+
+        if (handler != null) {
+            handler.postDelayed(runnable, HANDOFF_DEBOUNCE_MS)
+        } else {
+            runnable.run()
+        }
+    }
+
+    private fun executeHandoffRecovery(
+        seq: Int,
+        network: Network,
+        ifaceName: String,
+        ifaceIndex: Int,
+        isExpensive: Boolean,
+        isConstrained: Boolean,
+    ) {
+        if (isStopping.get() || !tunnelEstablished.get() || handoffSeq.get() != seq) {
+            return
+        }
+        val listener = synchronized(networkLock) {
+            if (underlyingNetwork?.networkHandle != network.networkHandle) {
+                return
+            }
+            interfaceListener
+        }
+
+        safeSetUnderlyingNetworks(arrayOf(network))
+        listener?.updateDefaultInterface(
             ifaceName,
             ifaceIndex,
             isExpensive,
             isConstrained,
         )
-        if (notifyReconnect && !isStopping.get()) {
-            try {
-                commandServer?.resetNetwork()
-            } catch (_: Exception) {
-            }
+
+        // Invalidate cached WARP gateway on OS network/carrier transition (`docs/08` §3).
+        VpnSessionCoordinator.invalidateAetherCache(this)
+        try {
+            commandServer?.resetNetwork()
+        } catch (_: Exception) {
+        }
+
+        if (isStopping.get() || !tunnelEstablished.get() || handoffSeq.get() != seq) {
+            return
+        }
+
+        VpnSessionCoordinator.emitDiagnosticEvent(
+            "Network handoff detected (iface=$ifaceName); verifying tunnel...",
+            level = "info",
+        )
+
+        val probePort = activeLoopbackProxyPort
+        val isDirectSingBox = activeEngineKey == "emergency_nodes" ||
+            activeEngineKey == "global_reality"
+
+        val probeLatency = if (probePort in 1024..65535) {
+            HealthProber.waitForSocks5Ready(
+                host = "127.0.0.1",
+                port = probePort,
+                timeoutMs = HANDOFF_PROBE_TIMEOUT_MS,
+                perAttemptTimeoutMs = HANDOFF_PROBE_PER_ATTEMPT_MS,
+                tcpGraceExtensionMs = 0,
+                isProcessAlive = {
+                    !isStopping.get() &&
+                        tunnelEstablished.get() &&
+                        handoffSeq.get() == seq &&
+                        (commandServer != null || hevRunning) &&
+                        (isDirectSingBox || VpnSessionCoordinator.getCoreManager(this).isActiveProcessAlive())
+                },
+                isCancelled = {
+                    isStopping.get() ||
+                        !tunnelEstablished.get() ||
+                        handoffSeq.get() != seq
+                },
+            )
+        } else {
+            null
+        }
+
+        if (isStopping.get() || !tunnelEstablished.get() || handoffSeq.get() != seq) {
+            return
+        }
+
+        if (probeLatency != null) {
+            VpnSessionCoordinator.emitDiagnosticEvent(
+                "Network handoff verified on $ifaceName (${probeLatency}ms)",
+                level = "info",
+            )
             VpnSessionCoordinator.emitStatusEvent(
                 status = "connected",
+                latencyMs = probeLatency,
                 isReconnecting = false,
             )
+            return
+        }
+
+        // Only trigger clean reconnect if the new underlying network is still active
+        // (never loop when device went offline / Airplane Mode during the probe).
+        val stillHasActiveUnderlyingNetwork = synchronized(networkLock) {
+            underlyingNetwork?.networkHandle == network.networkHandle &&
+                !networkLostPendingRecovery
+        }
+        if (!stillHasActiveUnderlyingNetwork || isStopping.get() || handoffSeq.get() != seq) {
+            return
+        }
+
+        VpnSessionCoordinator.emitDiagnosticEvent(
+            "Tunnel 204 probe failed after network handoff ($ifaceName); triggering clean reconnect",
+            level = "warn",
+        )
+
+        if (VpnSessionCoordinator.hasAttachedEventSink()) {
+            // Keep TUN intact until Flutter's VpnController executes atomic disconnect + reconnect.
+            VpnSessionCoordinator.emitStatusEvent(
+                status = "error",
+                errorCode = "NETWORK_HANDOFF_FAILED",
+                isReconnecting = true,
+                diagnosticMessage = "Network handoff probe failed; triggering clean reconnect",
+            )
+        } else {
+            // Headless fallback when Activity was swiped from Recents: single clean restart.
+            VpnSessionCoordinator.triggerHeadlessHandoffReconnect(applicationContext)
+        }
+    }
+
+    private fun resolveInterfaceIndex(ifaceName: String): Int {
+        if (ifaceName.isBlank()) return -1
+        return try {
+            java.net.NetworkInterface.getByName(ifaceName)?.index ?: -1
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun safeSetUnderlyingNetworks(networks: Array<Network>?) {
+        try {
+            setUnderlyingNetworks(networks)
+        } catch (_: Exception) {
         }
     }
 
     private fun unregisterNetworkCallback() {
-        val cb = networkCallback ?: return
-        networkCallback = null
-        interfaceListener = null
+        val cb: ConnectivityManager.NetworkCallback?
+        val thread: HandlerThread?
+        synchronized(networkLock) {
+            handoffSeq.incrementAndGet()
+            pendingHandoffRunnable?.let { networkMonitorHandler?.removeCallbacks(it) }
+            pendingHandoffRunnable = null
+            cb = networkCallback
+            networkCallback = null
+            interfaceListener = null
+            underlyingNetwork = null
+            lastAppliedNetworkHandle = null
+            lastAppliedIfaceName = ""
+            lastAppliedIfaceIndex = -1
+            networkLostPendingRecovery = false
+            thread = networkMonitorThread
+            networkMonitorThread = null
+            networkMonitorHandler = null
+        }
+        if (cb != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(cb)
+            } catch (_: Exception) {
+            }
+        }
         try {
-            connectivityManager.unregisterNetworkCallback(cb)
+            thread?.quitSafely()
         } catch (_: Exception) {
         }
     }

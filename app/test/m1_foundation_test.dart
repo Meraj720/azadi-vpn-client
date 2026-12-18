@@ -335,6 +335,40 @@ void main() {
         ],
       );
     });
+
+    test(
+      'Android in-app audio routes exclusively to Media stream (USAGE_MEDIA / STREAM_MUSIC) without stealing audio focus',
+      () {
+        final soundMgr = File(
+          'android/app/src/main/kotlin/me/azadivpn/app/SoundEffectManager.kt',
+        ).readAsStringSync();
+        expect(soundMgr, contains('AudioAttributes.USAGE_MEDIA'));
+        expect(soundMgr, contains('AudioManager.STREAM_MUSIC'));
+        expect(soundMgr, contains('getStreamVolume(AudioManager.STREAM_MUSIC)'));
+        expect(soundMgr, contains('isStreamMute(AudioManager.STREAM_MUSIC)'));
+        expect(soundMgr.contains('USAGE_ASSISTANCE_SONIFICATION'), isFalse);
+        expect(soundMgr.contains('USAGE_NOTIFICATION'), isFalse);
+        expect(soundMgr.contains('STREAM_NOTIFICATION'), isFalse);
+        expect(soundMgr.contains('STREAM_RING'), isFalse);
+        // SoundPool must never call requestAudioFocus (keeps user music playing).
+        expect(soundMgr.contains('requestAudioFocus'), isFalse);
+
+        final mainActivity = File(
+          'android/app/src/main/kotlin/me/azadivpn/app/MainActivity.kt',
+        ).readAsStringSync();
+        expect(
+          mainActivity,
+          contains('volumeControlStream = AudioManager.STREAM_MUSIC'),
+        );
+
+        final videoModal =
+            File('lib/ui/widgets/remote/video_ad_modal.dart').readAsStringSync();
+        expect(
+          videoModal,
+          contains('VideoPlayerOptions(mixWithOthers: true)'),
+        );
+      },
+    );
   });
 
   group('AzadiFontLoader & Bilingual/Theme App Shell', () {

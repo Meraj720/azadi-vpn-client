@@ -88,6 +88,7 @@ class SmartConnectMemoryStore {
   final SettingsRepository? repository;
   final int maxEntries;
   final Map<String, String> _inMemory = <String, String>{};
+  final Map<String, String> _inMemoryMasqueVariants = <String, String>{};
 
   Map<String, String> _readAll() {
     final repo = repository;
@@ -95,6 +96,55 @@ class SmartConnectMemoryStore {
       return Map<String, String>.from(repo.loadSmartConnectWinners());
     }
     return Map<String, String>.from(_inMemory);
+  }
+
+  Map<String, String> _readAllMasqueVariants() {
+    final repo = repository;
+    if (repo != null) {
+      return Map<String, String>.from(repo.loadMasqueVariantsByNetwork());
+    }
+    return Map<String, String>.from(_inMemoryMasqueVariants);
+  }
+
+  static String? normalizeMasqueVariant(String? raw) {
+    final trimmed = raw?.trim().toLowerCase() ?? '';
+    return switch (trimmed) {
+      'quic' => 'quic',
+      'h2' || 'mim_h2' => 'h2',
+      'h2_frag' => 'h2_frag',
+      _ => null,
+    };
+  }
+
+  String? getMasqueVariant(String networkKey) {
+    final key = networkKey.trim();
+    if (key.isEmpty) return null;
+    return normalizeMasqueVariant(_readAllMasqueVariants()[key]);
+  }
+
+  Future<void> recordMasqueVariant(
+    String networkKey,
+    String variant,
+  ) async {
+    final key = networkKey.trim();
+    final normalized = normalizeMasqueVariant(variant);
+    if (key.isEmpty || normalized == null) return;
+
+    final map = _readAllMasqueVariants();
+    map.remove(key);
+    map[key] = normalized;
+    while (map.length > maxEntries) {
+      map.remove(map.keys.first);
+    }
+
+    final repo = repository;
+    if (repo != null) {
+      await repo.saveMasqueVariantsByNetwork(map);
+    } else {
+      _inMemoryMasqueVariants
+        ..clear()
+        ..addAll(map);
+    }
   }
 
   SmartConnectTransport? getWinner(String networkKey) {
@@ -152,6 +202,17 @@ class SmartConnectEngine {
   final Future<String> Function() _networkKeyReader;
 
   SmartConnectMemoryStore get memoryStore => _memoryStore;
+
+  Future<String> readCurrentNetworkKey() => _networkKeyReader();
+
+  String? getPreferredMasqueVariantForNetwork(String networkKey) =>
+      _memoryStore.getMasqueVariant(networkKey);
+
+  Future<void> recordWinningMasqueVariant({
+    required String networkKey,
+    required String variant,
+  }) =>
+      _memoryStore.recordMasqueVariant(networkKey, variant);
 
   /// Computes a strictly local SHA-256 network key from `(interface_type +
   /// local_network_identifier)` (never logged or transmitted externally).

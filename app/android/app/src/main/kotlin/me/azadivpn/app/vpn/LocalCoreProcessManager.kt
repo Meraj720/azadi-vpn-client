@@ -34,7 +34,7 @@ data class AetherStartOptions(
     val echEnabled: Boolean = false,
     val ipPreference: String = "v4",
     val upstreamProxyUrl: String = "",
-    val preferredMasqueVariant: String = "h2",
+    val preferredMasqueVariant: String = "quic",
     val forceGatewayRescan: Boolean = false,
     val masqueSni: String = "android.chat.openai.com,openai.com,chatgpt.com,grok.com,nodejs.org,hubspot.com",
     val enableQuicV2Opener: Boolean = true,
@@ -285,7 +285,11 @@ class LocalCoreProcessManager(private val context: Context) {
                 if (isWarmQuickAttempt) "quick_reconnecting" else "scanning_endpoints",
             )
 
-            val waitBudgetMs = resolveVariantWaitBudgetMs(effectiveOptions, variant)
+            val waitBudgetMs = resolveVariantWaitBudgetMs(
+                options = effectiveOptions,
+                variant = variant,
+                isWarmQuickAttempt = isWarmQuickAttempt,
+            )
             val activeSocksPort = findAvailableLoopbackPort(effectiveOptions.preferredSocksPort)
             Log.i(TAG, "attempt engine=${effectiveOptions.engineKey} variant=$variant index=$index/${variants.size}")
             onDiagnosticLog?.invoke("Trying $stageLabel [$variant] on port $activeSocksPort...")
@@ -324,27 +328,23 @@ class LocalCoreProcessManager(private val context: Context) {
         val autoMasque = options.engineKey == "aether_masque" &&
             effProto in setOf("masque_auto", "mim")
 
-        val pref = if (options.forceGatewayRescan) {
-            "h2"
-        } else {
-            options.preferredMasqueVariant.takeIf { it in setOf("quic", "h2", "h2_frag") }
-                ?: preferredMasqueVariant
-        }
+        val pref = options.preferredMasqueVariant.takeIf { it in setOf("quic", "h2", "h2_frag") }
+            ?: if (options.forceGatewayRescan) "quic" else preferredMasqueVariant
 
         if (!options.enableH2Fallback) {
             return listOf("quic")
         }
         if (autoMasque && effProto == "mim") {
-            return if (pref == "quic") listOf("quic", "h2") else listOf("h2", "quic")
+            return if (pref == "h2") listOf("h2", "quic") else listOf("quic", "h2")
         }
         if (autoMasque) {
             val hasIdentity = File(workRoot, "aether-masque.toml").isFile
             return when (pref) {
-                "quic" -> listOf("quic", "h2", "h2_frag")
+                "h2" -> listOf("h2", "h2_frag", "quic")
                 // Only start directly with fragmented TLS after an identity file already exists,
                 // avoiding TLS fragmentation stalls against WARP registration APIs on cold start.
                 "h2_frag" -> if (hasIdentity) listOf("h2_frag", "h2", "quic") else listOf("h2", "h2_frag", "quic")
-                else -> listOf("h2", "h2_frag", "quic")
+                else -> listOf("quic", "h2", "h2_frag")
             }
         }
         if (effProto == "masque_h2") {
@@ -370,12 +370,22 @@ class LocalCoreProcessManager(private val context: Context) {
         }
     }
 
-    private fun resolveVariantWaitBudgetMs(options: AetherStartOptions, variant: String): Int {
+    private fun resolveVariantWaitBudgetMs(
+        options: AetherStartOptions,
+        variant: String,
+        isWarmQuickAttempt: Boolean,
+    ): Int {
         if (options.aetherProtocol == "mim") {
             return 40000
         }
         if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
             return options.connectTimeoutMs.coerceIn(12000, 32000)
+        }
+        if (variant == "quic" &&
+            options.enableH2Fallback &&
+            options.aetherProtocol in setOf("masque_auto", "gool")
+        ) {
+            return if (isWarmQuickAttempt) 4500 else 9000
         }
         return when (variant) {
             "h2_frag" -> 40000
@@ -385,10 +395,10 @@ class LocalCoreProcessManager(private val context: Context) {
     }
 
     private fun loadPreferredMasqueVariant(): String {
-        val saved = hintsPrefs.getString(KEY_PREFERRED_MASQUE_VARIANT, "h2") ?: "h2"
+        val saved = hintsPrefs.getString(KEY_PREFERRED_MASQUE_VARIANT, "quic") ?: "quic"
         return when (saved) {
             "h2", "h2_frag", "quic" -> saved
-            else -> "h2"
+            else -> "quic"
         }
     }
 
@@ -412,6 +422,7 @@ class LocalCoreProcessManager(private val context: Context) {
             options = options,
             variant = variant,
             socksPort = socksPort,
+            isWarmQuickAttempt = isWarmQuickAttempt,
         ) ?: run {
             val diag = "${options.engineKey} [$variant] unavailable (SDK < 29 or libaether.so missing)"
             lastDiagnostic = diag
@@ -471,27 +482,41 @@ class LocalCoreProcessManager(private val context: Context) {
             start()
         }
 
-        // Phase 1: Wait up to waitTimeoutMs (30-40s cold start, or 4.5s warm quick-reconnect)
-        // for Aether's internal scan + validation to announce `socks5 server listening`.
+        // Phase 1: Wait up to scanBudgetMs (9s cold / 4.5s warm for auto-MASQUE QUIC,
+        // or 30-40s cold / 4.5s warm for H2) for Aether's internal scan + validation to
+        // announce `socks5 server listening`.
         val scanBudgetMs = if (isWarmQuickAttempt && options.connectTimeoutMs <= 20000) {
             options.connectTimeoutMs.coerceIn(4500, waitTimeoutMs)
         } else {
             waitTimeoutMs
         }
+        var socksReady = false
         val scanDeadline = System.currentTimeMillis() + scanBudgetMs
         while (System.currentTimeMillis() < scanDeadline) {
             if (isCancelled() || !isProcessAlive(proc)) break
             if (socksListeningLatch.await(250, TimeUnit.MILLISECONDS)) {
+                socksReady = isProcessAlive(proc)
                 break
             }
             if (HealthProber.isTcpPortOpenNow("127.0.0.1", socksPort)) {
+                socksReady = true
                 break
             }
         }
+        if (!socksReady && !isCancelled() && isProcessAlive(proc)) {
+            socksReady = HealthProber.isTcpPortOpenNow("127.0.0.1", socksPort)
+        }
 
-        // Phase 2: Give HealthProber its OWN fresh verification window (not starved by scan time).
-        val latencyMs = if (!isCancelled() && isProcessAlive(proc)) {
-            val verifyBudgetMs = if (isWarmQuickAttempt && options.connectTimeoutMs <= 20000) {
+        // Phase 2: Give HealthProber its OWN fresh verification window ONLY when Aether
+        // actually opened its local SOCKS5 listener (so a UDP-blocked QUIC timeout fails
+        // fast in ~8-9s and immediately falls back to H2 instead of waiting 10s more).
+        val isFastFailoverQuic = variant == "quic" &&
+            options.enableH2Fallback &&
+            options.aetherProtocol in setOf("masque_auto", "gool")
+        val latencyMs = if (socksReady && !isCancelled() && isProcessAlive(proc)) {
+            val verifyBudgetMs = if (isFastFailoverQuic) {
+                4500
+            } else if (isWarmQuickAttempt && options.connectTimeoutMs <= 20000) {
                 options.connectTimeoutMs.coerceIn(4500, 10000)
             } else {
                 10000
@@ -500,7 +525,12 @@ class LocalCoreProcessManager(private val context: Context) {
                 host = "127.0.0.1",
                 port = socksPort,
                 timeoutMs = verifyBudgetMs,
-                perAttemptTimeoutMs = options.probeTimeoutMs.coerceIn(7000, 9000),
+                perAttemptTimeoutMs = if (isFastFailoverQuic) {
+                    3500
+                } else {
+                    options.probeTimeoutMs.coerceIn(7000, 9000)
+                },
+                tcpGraceExtensionMs = if (isFastFailoverQuic) 0 else 5000,
                 isProcessAlive = { isProcessAlive(proc) },
                 isCancelled = isCancelled,
             )
@@ -586,6 +616,7 @@ class LocalCoreProcessManager(private val context: Context) {
         options: AetherStartOptions,
         variant: String,
         socksPort: Int,
+        isWarmQuickAttempt: Boolean,
     ): Pair<List<String>, Map<String, String>>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !hasBinary("libaether.so")) {
             return null
@@ -633,7 +664,21 @@ class LocalCoreProcessManager(private val context: Context) {
             else -> if (useH2) listOf("--masque", "--h2") else listOf("--masque")
         }
 
-        val scanArgs = if (scanMode == "turbo") listOf("--turbo") else listOf("--scan", scanMode)
+        // On Cold Scan (no lastconn.toml or forced rescan), upgrade default `--turbo`
+        // to `--scan balanced` ("collect a few, keep the fastest") so Aether locks onto
+        // the lowest-RTT nearest PoP (e.g. Dubai/Fujairah) and caches it for quick reconnect.
+        val isColdScan = !isWarmQuickAttempt
+        val scanArgs = if (scanMode == "turbo") {
+            if (isColdScan) listOf("--scan", "balanced") else listOf("--turbo")
+        } else {
+            listOf("--scan", scanMode)
+        }
+        val isFastFailoverQuic = !isWireguard &&
+            !useH2 &&
+            effProto == "masque_auto" &&
+            options.enableH2Fallback
+        val startupSecs = if (isFastFailoverQuic) "8" else "30"
+        val validateSecs = if (isFastFailoverQuic) "4" else "10"
 
         val exitCountry = options.exitCountryCode.trim().uppercase()
         val effExitCountry = if (exitCountry.isNotEmpty() && exitCountry != "AUTO") {
@@ -678,7 +723,7 @@ class LocalCoreProcessManager(private val context: Context) {
                     }
                 }
                 add("--startup-secs")
-                add("30")
+                add(startupSecs)
             }
             if (useFragment) {
                 add("--fragment")
@@ -710,7 +755,7 @@ class LocalCoreProcessManager(private val context: Context) {
             add(configToml.absolutePath)
             add(if (useQuick) "--quick-reconnect" else "--no-quick-reconnect")
             add("--validate-secs")
-            add("10")
+            add(validateSecs)
         }
 
         return cmd to emptyMap()

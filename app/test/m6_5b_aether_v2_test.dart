@@ -11,6 +11,7 @@ import 'package:azadi_vpn/core/remote_config/remote_config_models.dart';
 import 'package:azadi_vpn/core/vpn/aether_launch_config.dart';
 import 'package:azadi_vpn/core/vpn/aether_quick_reconnect_manager.dart';
 import 'package:azadi_vpn/core/vpn/singbox_config_builder.dart';
+import 'package:azadi_vpn/core/vpn/smart_connect_engine.dart';
 import 'package:azadi_vpn/core/vpn/socks5_health_prober.dart';
 import 'package:azadi_vpn/core/vpn/vpn_controller.dart';
 import 'package:azadi_vpn/core/vpn/vpn_state.dart';
@@ -277,7 +278,7 @@ void main() {
       expect(h2FragArgs, contains('--fragment'));
       expect(h2FragArgs, isNot(contains('--noize')));
 
-      // Default auto variant order starts with unfragmented H2 -> fragmented H2 -> QUIC
+      // Default auto variant order starts with fast UDP QUIC -> unfragmented H2 -> fragmented H2
       expect(
         AetherLaunchBuilder.resolveMasqueVariants(
           engine: VpnCoreEngine.aetherMasque,
@@ -285,7 +286,42 @@ void main() {
           warpProfile: profile,
           preferredVariant: defaultSettings.lastSuccessfulMasqueVariant,
         ),
-        const <String>['h2', 'h2_frag', 'quic'],
+        const <String>['quic', 'h2', 'h2_frag'],
+      );
+      expect(quicArgs, containsAllInOrder(<String>['--startup-secs', '8']));
+      expect(quicArgs, containsAllInOrder(<String>['--validate-secs', '4']));
+      // Cold Scan (no warm cache) upgrades default --turbo to --scan balanced for nearest PoP.
+      expect(quicArgs, containsAllInOrder(<String>['--scan', 'balanced']));
+      expect(quicArgs, isNot(contains('--turbo')));
+
+      final warmQuicArgs = AetherLaunchBuilder.buildArgs(
+        engine: VpnCoreEngine.aetherMasque,
+        settings: defaultSettings,
+        warpProfile: profile,
+        socksPort: 18190,
+        configFilePath: r'C:\runtime\aether-masque.toml',
+        masqueVariant: 'quic',
+        hasWarmCache: true,
+      );
+      expect(warmQuicArgs, contains('--quick-reconnect'));
+      expect(warmQuicArgs, contains('--turbo'));
+      expect(
+        AetherLaunchBuilder.resolveVariantWaitBudgetMs(
+          protocol: AetherProtocol.masqueAuto,
+          variant: 'quic',
+          warpProfile: profile,
+          isWarmQuickAttempt: false,
+        ),
+        9000,
+      );
+      expect(
+        AetherLaunchBuilder.resolveVariantWaitBudgetMs(
+          protocol: AetherProtocol.masqueAuto,
+          variant: 'quic',
+          warpProfile: profile,
+          isWarmQuickAttempt: true,
+        ),
+        4500,
       );
       expect(
         WarpProfileConfig.defaultMasqueSniList.startsWith('android.chat.openai.com'),
@@ -356,6 +392,119 @@ void main() {
       expect(restrictedArgs, isNot(contains('--fragment')));
       expect(restrictedArgs, contains('--no-quick-reconnect'));
     });
+
+    test(
+      'WarpProfileConfig.preferredTransport defaults to quic, supports remote h2 override, and per-network MASQUE memory isolates Wi-Fi vs Cellular',
+      () async {
+        // 1) Backward compatibility with rev=2026121604 (omits preferred_transport -> 'quic')
+        final legacyV2 = WarpProfileConfig.tryParse(<String, Object?>{
+          'engine': 'aether',
+          'min_version': '2.4.0',
+          'masque_sni': 'android.chat.openai.com,openai.com',
+          'enable_quic_v2_opener': true,
+          'enable_h2_fallback': true,
+          'enable_noize': true,
+          'mtu': 1280,
+          'quick_reconnect': true,
+          'gool': false,
+        });
+        expect(legacyV2, isNotNull);
+        expect(legacyV2!.preferredTransport, 'quic');
+
+        // 2) Remote emergency override: preferred_transport='h2' switches chain to H2-first
+        final remoteH2 = WarpProfileConfig.tryParse(<String, Object?>{
+          'engine': 'aether',
+          'min_version': '2.4.0',
+          'masque_sni': 'android.chat.openai.com',
+          'preferred_transport': 'h2',
+          'enable_h2_fallback': true,
+          'mtu': 1280,
+        });
+        expect(remoteH2, isNotNull);
+        expect(remoteH2!.preferredTransport, 'h2');
+        expect(
+          AetherLaunchBuilder.resolvePreferredMasqueVariant(
+            warpProfile: remoteH2,
+            networkPreferredVariant: 'quic',
+            forceGatewayRescan: true,
+          ),
+          'h2',
+        );
+        expect(
+          AetherLaunchBuilder.resolveMasqueVariants(
+            engine: VpnCoreEngine.aetherMasque,
+            protocol: AetherProtocol.masqueAuto,
+            warpProfile: remoteH2,
+            preferredVariant: 'quic',
+          ),
+          const <String>['h2', 'h2_frag', 'quic'],
+        );
+
+        // 3) Per-network MASQUE memory: UDP-blocked Wi-Fi remembers 'h2' while Cellular stays 'quic'
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+        final store = SmartConnectMemoryStore(repository: repo);
+
+        await store.recordMasqueVariant('wifi-net-hash', 'h2');
+        await store.recordMasqueVariant('cell-net-hash', 'quic');
+
+        expect(store.getMasqueVariant('wifi-net-hash'), 'h2');
+        expect(store.getMasqueVariant('cell-net-hash'), 'quic');
+        expect(store.getMasqueVariant('brand-new-net'), isNull);
+
+        expect(
+          AetherLaunchBuilder.resolvePreferredMasqueVariant(
+            warpProfile: legacyV2,
+            networkPreferredVariant: store.getMasqueVariant('wifi-net-hash'),
+          ),
+          'h2',
+        );
+        expect(
+          AetherLaunchBuilder.resolvePreferredMasqueVariant(
+            warpProfile: legacyV2,
+            networkPreferredVariant: store.getMasqueVariant('cell-net-hash'),
+          ),
+          'quic',
+        );
+        expect(
+          AetherLaunchBuilder.resolvePreferredMasqueVariant(
+            warpProfile: legacyV2,
+            networkPreferredVariant: store.getMasqueVariant('brand-new-net'),
+          ),
+          'quic',
+        );
+        // On forceGatewayRescan (network switch / manual rescan), starts fresh from 'quic'
+        expect(
+          AetherLaunchBuilder.resolvePreferredMasqueVariant(
+            warpProfile: legacyV2,
+            networkPreferredVariant: store.getMasqueVariant('wifi-net-hash'),
+            forceGatewayRescan: true,
+          ),
+          'quic',
+        );
+
+        // 4) Android Kotlin & Windows C++ parity contract checks
+        final kotlinCore = File(
+          'android/app/src/main/kotlin/me/azadivpn/app/vpn/LocalCoreProcessManager.kt',
+        ).readAsStringSync();
+        expect(kotlinCore, contains('listOf("quic", "h2", "h2_frag")'));
+        expect(kotlinCore, contains('if (isWarmQuickAttempt) 4500 else 9000'));
+        expect(kotlinCore, contains('listOf("--scan", "balanced")'));
+        expect(kotlinCore, contains('if (isFastFailoverQuic) "8" else "30"'));
+        expect(kotlinCore, contains('if (isFastFailoverQuic) "4" else "10"'));
+
+        final winRunner =
+            File('windows/service/core_runner.cpp').readAsStringSync();
+        expect(
+          winRunner,
+          contains('{MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag}'),
+        );
+        expect(winRunner, contains('--scan balanced'));
+        expect(winRunner, contains('--startup-secs 8'));
+        expect(winRunner, contains('is_cold_scan ? 9000 : 4500'));
+      },
+    );
 
     test('strictly forbids --gool under any AppSettings or assertNoGoolFlags check', () {
       const goolSettings = AppSettings(aetherProtocol: AetherProtocol.gool);

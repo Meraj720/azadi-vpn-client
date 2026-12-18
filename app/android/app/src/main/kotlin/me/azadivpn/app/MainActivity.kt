@@ -1,6 +1,7 @@
 package me.azadivpn.app
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.flutter.embedding.android.FlutterActivity
@@ -21,6 +22,8 @@ class MainActivity : FlutterActivity() {
         // Hand off immediately when Flutter renders frame 1 (no redundant OS hold).
         splashScreen.setKeepOnScreenCondition { false }
         super.onCreate(savedInstanceState)
+        // Bind hardware volume keys inside the app to the Media stream matching SoundEffectManager.
+        volumeControlStream = AudioManager.STREAM_MUSIC
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

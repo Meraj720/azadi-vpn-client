@@ -41,6 +41,7 @@ class VpnEngineStatusUpdate {
     this.errorCode = VpnErrorCode.none,
     this.warpStage = WarpConnectionStage.none,
     this.isReconnecting = false,
+    this.forceGatewayRescan = false,
     this.connectedSinceEpochMs,
     this.totalDownloadBytes = 0,
     this.totalUploadBytes = 0,
@@ -52,6 +53,7 @@ class VpnEngineStatusUpdate {
   final VpnErrorCode errorCode;
   final WarpConnectionStage warpStage;
   final bool isReconnecting;
+  final bool forceGatewayRescan;
   final int? connectedSinceEpochMs;
   final int totalDownloadBytes;
   final int totalUploadBytes;
@@ -841,6 +843,10 @@ class VpnController extends Notifier<VpnSessionState> {
         final adapter = ref.read(vpnEngineAdapterProvider);
         final supportsLiveWarmPing = adapter is LiveLatencyMeasurableAdapter;
         final alreadyConnected = state.isConnected;
+        final wasReconnecting = state.isConnecting && state.isReconnecting;
+        if (wasReconnecting) {
+          _consecutiveHealthFailures = 0;
+        }
         final resolvedTransport =
             update.activeTransport ?? state.activeTransport ?? 'Azadi VPN';
         final restoredAt = (update.connectedSinceEpochMs != null &&
@@ -904,18 +910,28 @@ class VpnController extends Notifier<VpnSessionState> {
             showInitialSpinner: showInitialWarmSpinner,
           );
         }
-        if (!alreadyConnected && !update.isReconnecting && !isReplayHydration) {
+        if (!alreadyConnected &&
+            !update.isReconnecting &&
+            !wasReconnecting &&
+            !isReplayHydration) {
           _playEffect(AzadiSoundEffect.connected);
         }
       case VpnConnectionStatus.error:
-        final wasConnected = state.isConnected;
+        final wasActiveOrReconnecting = state.isConnected ||
+            (state.isConnecting && state.isReconnecting);
         _cancelTimers();
-        if (wasConnected &&
+        if (wasActiveOrReconnecting &&
             !_cancelRequested &&
             !silentHydration &&
+            !_connectCallInFlight &&
             _consecutiveAutoReconnects < maxAutoReconnectAttempts) {
           unawaited(
-            _triggerSmartReconnect(reason: 'core process stopped unexpectedly'),
+            _triggerSmartReconnect(
+              reason: update.forceGatewayRescan
+                  ? 'network handoff recovery'
+                  : 'core process stopped unexpectedly',
+              forceGatewayRescan: update.forceGatewayRescan,
+            ),
           );
           return;
         }
@@ -1027,7 +1043,10 @@ class VpnController extends Notifier<VpnSessionState> {
     }
   }
 
-  Future<void> _triggerSmartReconnect({required String reason}) async {
+  Future<void> _triggerSmartReconnect({
+    required String reason,
+    bool forceGatewayRescan = false,
+  }) async {
     if (_disposed || _cancelRequested) return;
     if (_consecutiveAutoReconnects >= maxAutoReconnectAttempts) {
       _cancelTimers();
@@ -1062,6 +1081,9 @@ class VpnController extends Notifier<VpnSessionState> {
     );
 
     final adapter = ref.read(vpnEngineAdapterProvider);
+    if (forceGatewayRescan && adapter is SmartReconnectCapableAdapter) {
+      (adapter as SmartReconnectCapableAdapter).prepareGatewayRescan();
+    }
     try {
       if (adapter is KillSwitchCapableAdapter) {
         await (adapter as KillSwitchCapableAdapter).disconnectForReconnect();

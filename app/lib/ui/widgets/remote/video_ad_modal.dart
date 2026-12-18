@@ -70,6 +70,7 @@ class _VideoPopupAdModalState extends ConsumerState<VideoPopupAdModal> {
     try {
       final ctrl = VideoPlayerController.networkUrl(
         Uri.parse(widget.ad.videoUrl),
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       );
       _controller = ctrl;
       await ctrl.initialize().timeout(const Duration(seconds: 8));

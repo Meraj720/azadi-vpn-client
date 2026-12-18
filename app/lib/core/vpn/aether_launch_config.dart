@@ -206,7 +206,75 @@ abstract final class AetherLaunchBuilder {
     return settings.aetherProtocol;
   }
 
-  /// Computes the MASQUE fallback chain honoring `warpProfile.enableH2Fallback`.
+  /// Resolves the preferred MASQUE carrier (`quic` | `h2` | `h2_frag`) for the
+  /// current network:
+  /// 1. When `enableH2Fallback` is false -> strictly `'quic'`.
+  /// 2. When remote `warpProfile.preferredTransport == 'h2'` -> `'h2'` (emergency override).
+  /// 3. On `forceGatewayRescan` (network/carrier switch or manual rescan) -> `'quic'`.
+  /// 4. Per-network memorized winner (`networkPreferredVariant`) if available.
+  /// 5. Otherwise `warpProfile.preferredTransport` (defaults to `'quic'`).
+  static String resolvePreferredMasqueVariant({
+    required WarpProfileConfig warpProfile,
+    String? networkPreferredVariant,
+    bool forceGatewayRescan = false,
+  }) {
+    if (!warpProfile.enableH2Fallback) {
+      return 'quic';
+    }
+    if (warpProfile.preferredTransport == 'h2') {
+      return 'h2';
+    }
+    if (forceGatewayRescan) {
+      return 'quic';
+    }
+    final normalizedNet = networkPreferredVariant?.trim().toLowerCase() ?? '';
+    if (normalizedNet == 'quic' ||
+        normalizedNet == 'h2' ||
+        normalizedNet == 'h2_frag') {
+      return normalizedNet;
+    }
+    return WarpProfileConfig.normalizePreferredTransport(
+      warpProfile.preferredTransport,
+    );
+  }
+
+  /// Resolves the per-variant startup/scan wait budget in milliseconds.
+  /// Auto-MASQUE `quic` gets a tight `~9s` Cold Start (`4.5s` Warm) budget so
+  /// UDP-open networks connect at full speed while UDP-blocked ISPs fall back
+  /// rapidly to TCP HTTP/2 (`h2`) without 30s stalls.
+  static int resolveVariantWaitBudgetMs({
+    required AetherProtocol protocol,
+    required String variant,
+    required WarpProfileConfig warpProfile,
+    required bool isWarmQuickAttempt,
+    int connectTimeoutMs = 20000,
+  }) {
+    final safeProto =
+        protocol == AetherProtocol.gool ? AetherProtocol.masqueAuto : protocol;
+    if (safeProto == AetherProtocol.mim) {
+      return 40000;
+    }
+    if (safeProto == AetherProtocol.wireguard) {
+      return connectTimeoutMs.clamp(12000, 32000);
+    }
+    if (variant == 'quic' &&
+        safeProto == AetherProtocol.masqueAuto &&
+        warpProfile.enableH2Fallback) {
+      return isWarmQuickAttempt ? 4500 : 9000;
+    }
+    final baseWaitMs = switch (variant) {
+      'h2_frag' => 40000,
+      'h2' => 35000,
+      _ => 30000,
+    };
+    if (isWarmQuickAttempt && connectTimeoutMs <= 20000) {
+      return baseWaitMs.clamp(4500, connectTimeoutMs);
+    }
+    return baseWaitMs;
+  }
+
+  /// Computes the MASQUE fallback chain honoring `warpProfile.enableH2Fallback`
+  /// and `warpProfile.preferredTransport`.
   static List<String> resolveMasqueVariants({
     required VpnCoreEngine engine,
     required AetherProtocol protocol,
@@ -224,9 +292,9 @@ abstract final class AetherLaunchBuilder {
 
     if (safeProto == AetherProtocol.mim) {
       if (!warpProfile.enableH2Fallback) return const <String>['quic'];
-      return preferredVariant == 'quic'
-          ? const <String>['quic', 'h2']
-          : const <String>['h2', 'quic'];
+      return preferredVariant == 'h2'
+          ? const <String>['h2', 'quic']
+          : const <String>['quic', 'h2'];
     }
 
     if (safeProto == AetherProtocol.masqueH3) {
@@ -239,16 +307,22 @@ abstract final class AetherLaunchBuilder {
           : const <String>['quic'];
     }
 
-    // masqueAuto: prefer unfragmented TCP HTTP/2 first (Iran ISP reliability),
-    // then fragmented HTTP/2, then HTTP/3 QUIC unless QUIC previously won.
+    // masqueAuto: prefer fast UDP HTTP/3 QUIC first (lowest latency & no TCP-over-TCP),
+    // falling back rapidly to unfragmented TCP HTTP/2 -> fragmented HTTP/2, unless
+    // remote `warp_profile.preferred_transport == 'h2'` or per-network memory selects H2.
     if (!warpProfile.enableH2Fallback) {
       return const <String>['quic'];
     }
-    return switch (preferredVariant) {
-      'quic' => const <String>['quic', 'h2', 'h2_frag'],
+    final effectivePref = warpProfile.preferredTransport == 'h2' &&
+            preferredVariant != 'h2_frag'
+        ? 'h2'
+        : preferredVariant;
+    return switch (effectivePref) {
+      'h2' => const <String>['h2', 'h2_frag', 'quic'],
       'h2_frag' when hasMasqueIdentity =>
         const <String>['h2_frag', 'h2', 'quic'],
-      _ => const <String>['h2', 'h2_frag', 'quic'],
+      'h2_frag' => const <String>['h2', 'h2_frag', 'quic'],
+      _ => const <String>['quic', 'h2', 'h2_frag'],
     };
   }
 
@@ -259,9 +333,10 @@ abstract final class AetherLaunchBuilder {
     required WarpProfileConfig warpProfile,
     required int socksPort,
     required String configFilePath,
-    String masqueVariant = 'h2',
+    String masqueVariant = 'quic',
     String? cleanWarpEndpoint,
     bool forceFullScan = false,
+    bool hasWarmCache = false,
     bool isAndroid = false,
   }) {
     if (engine == VpnCoreEngine.globalReality ||
@@ -330,8 +405,18 @@ abstract final class AetherLaunchBuilder {
         <String>['--masque', if (useH2) '--h2'],
     };
 
+    final useQuickReconnect = warpProfile.quickReconnect &&
+        !forceFullScan &&
+        masqueVariant != 'h2_frag';
+    final isColdScan = !useQuickReconnect || !hasWarmCache;
+
+    // On Cold Scan (no lastconn.toml or forced rescan), upgrade default `--turbo`
+    // ("stop at first answer") to `--scan balanced` ("collect a few, keep the fastest")
+    // so Aether locks onto the lowest-RTT nearest PoP (e.g. Dubai/Fujairah) and caches it.
     final scanArgs = settings.aetherScanMode == AetherScanMode.turbo
-        ? const <String>['--turbo']
+        ? (isColdScan
+            ? const <String>['--scan', 'balanced']
+            : const <String>['--turbo'])
         : <String>['--scan', settings.aetherScanMode.cliValue];
 
     final safeMasqueSni = sanitizeMasqueSni(warpProfile.masqueSni);
@@ -346,12 +431,13 @@ abstract final class AetherLaunchBuilder {
         : (effProto == AetherProtocol.mim ? AzadiCountries.nonIranSpec : 'auto');
     final upstreamUrl =
         VpnOptionValidators.sanitizeUpstreamProxyUrl(settings.upstreamProxyUrl);
-    final useQuickReconnect = warpProfile.quickReconnect &&
-        !forceFullScan &&
-        masqueVariant != 'h2_frag';
 
-    const startupSecs = '30';
-    const validateSecs = '10';
+    final isFastFailoverQuic = !isWireguard &&
+        !useH2 &&
+        effProto == AetherProtocol.masqueAuto &&
+        warpProfile.enableH2Fallback;
+    final startupSecs = isFastFailoverQuic ? '8' : '30';
+    final validateSecs = isFastFailoverQuic ? '4' : '10';
 
     final args = <String>[
       ...protoArgs,

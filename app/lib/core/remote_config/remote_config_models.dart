@@ -694,6 +694,15 @@ class TlsFragmentSpec {
 class WarpProfileConfig {
   static const String defaultMasqueSniList =
       'android.chat.openai.com,openai.com,chatgpt.com,grok.com,nodejs.org,hubspot.com';
+  static const String defaultPreferredTransport = 'quic';
+
+  /// Normalizes remote `preferred_transport` (`"quic"` | `"h2"`), defaulting
+  /// missing/unknown values to `"quic"` for backward compatibility with v2
+  /// configs that omit the field (such as `rev=2026121604`).
+  static String normalizePreferredTransport(String? raw) {
+    final normalized = raw?.trim().toLowerCase() ?? '';
+    return normalized == 'h2' ? 'h2' : defaultPreferredTransport;
+  }
 
   static final RegExp _sniHostPattern = RegExp(
     r'^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?)*$',
@@ -731,6 +740,7 @@ class WarpProfileConfig {
     this.engine = 'aether',
     this.minVersion = '2.4.0',
     this.masqueSni = defaultMasqueSniList,
+    this.preferredTransport = defaultPreferredTransport,
     this.enableQuicV2Opener = true,
     this.enableH2Fallback = true,
     this.enableNoize = true,
@@ -743,6 +753,7 @@ class WarpProfileConfig {
   final String engine;
   final String minVersion;
   final String masqueSni;
+  final String preferredTransport;
   final bool enableQuicV2Opener;
   final bool enableH2Fallback;
   final bool enableNoize;
@@ -770,6 +781,9 @@ class WarpProfileConfig {
       engine: 'aether',
       minVersion: minVersion.isEmpty ? '2.4.0' : minVersion,
       masqueSni: masqueSni,
+      preferredTransport: normalizePreferredTransport(
+        raw['preferred_transport']?.toString(),
+      ),
       enableQuicV2Opener: raw['enable_quic_v2_opener'] != false,
       enableH2Fallback: raw['enable_h2_fallback'] != false,
       enableNoize: raw['enable_noize'] != false,
@@ -782,11 +796,15 @@ class WarpProfileConfig {
 
   WarpProfileConfig copyWith({
     String? masqueSni,
+    String? preferredTransport,
   }) =>
       WarpProfileConfig(
         engine: engine,
         minVersion: minVersion,
         masqueSni: masqueSni ?? this.masqueSni,
+        preferredTransport: preferredTransport != null
+            ? normalizePreferredTransport(preferredTransport)
+            : this.preferredTransport,
         enableQuicV2Opener: enableQuicV2Opener,
         enableH2Fallback: enableH2Fallback,
         enableNoize: enableNoize,
@@ -800,6 +818,7 @@ class WarpProfileConfig {
         'engine': engine,
         'min_version': minVersion,
         'masque_sni': masqueSni,
+        'preferred_transport': preferredTransport,
         'enable_quic_v2_opener': enableQuicV2Opener,
         'enable_h2_fallback': enableH2Fallback,
         'enable_noize': enableNoize,

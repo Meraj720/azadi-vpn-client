@@ -123,6 +123,7 @@ class AndroidVpnEngineAdapter
       _activeLoopbackProxyPort = null;
       onLoopbackProxyPort?.call(null);
     }
+    final isHandoffFailure = event.errorCode == 'NETWORK_HANDOFF_FAILED';
     final errorCode = _mapNativeErrorCode(event.errorCode);
     final warpStage = _mapNativeWarpStage(event.warpStage, status);
     return VpnEngineStatusUpdate(
@@ -132,6 +133,7 @@ class AndroidVpnEngineAdapter
       errorCode: errorCode,
       warpStage: warpStage,
       isReconnecting: event.isReconnecting,
+      forceGatewayRescan: isHandoffFailure,
       connectedSinceEpochMs: event.connectedSinceEpochMs,
       totalDownloadBytes: event.totalDownloadBytes,
       totalUploadBytes: event.totalUploadBytes,
@@ -330,13 +332,18 @@ class AndroidVpnEngineAdapter
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
 
+      final currentNetworkKey =
+          smartPlan?.networkKey ?? await _smartConnectEngine.readCurrentNetworkKey();
       final allowIpv6 = settings.ipPreference != AetherIpPreference.v4;
       final sanitizedAndroidApps = VpnOptionValidators.sanitizeAndroidPackageNames(
         settings.splitTunnelingApps,
       );
-      final preferredVariant = effectiveForceRescan
-          ? 'h2'
-          : settings.lastSuccessfulMasqueVariant;
+      final preferredVariant = AetherLaunchBuilder.resolvePreferredMasqueVariant(
+        warpProfile: warpProfile,
+        networkPreferredVariant: _smartConnectEngine
+            .getPreferredMasqueVariantForNetwork(currentNetworkKey),
+        forceGatewayRescan: effectiveForceRescan,
+      );
       final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
         settings: settings,
         warpProfile: warpProfile,
@@ -358,7 +365,7 @@ class AndroidVpnEngineAdapter
           AetherLaunchBuilder.sanitizeMasqueSni(warpProfile.masqueSni);
 
       onInfoLog?.call(
-        'Android connect plan: mode=${settings.routeMode.storageKey}, chain=${resolvedPriority.join("->")}, mtu=$effectiveMtu, sni=$effectiveSni, dns=${routing.dnsServer}, ipv6=$allowIpv6, rules=${resolvedRules.usedUpdated ? "updated" : "bundled"}',
+        'Android connect plan: mode=${settings.routeMode.storageKey}, chain=${resolvedPriority.join("->")}, masquePref=$preferredVariant, mtu=$effectiveMtu, sni=$effectiveSni, dns=${routing.dnsServer}, ipv6=$allowIpv6, rules=${resolvedRules.usedUpdated ? "updated" : "bundled"}',
       );
 
       final outcome = await _orchestrator.connectWithFallback(
@@ -450,9 +457,13 @@ class AndroidVpnEngineAdapter
             if (activeVariant != null &&
                 activeVariant.isNotEmpty &&
                 engine == VpnCoreEngine.aetherMasque) {
-              onMasqueVariantSucceeded?.call(
-                activeVariant == 'mim_h2' ? 'h2' : activeVariant,
+              final normalizedVariant =
+                  activeVariant == 'mim_h2' ? 'h2' : activeVariant;
+              await _smartConnectEngine.recordWinningMasqueVariant(
+                networkKey: currentNetworkKey,
+                variant: normalizedVariant,
               );
+              onMasqueVariantSucceeded?.call(normalizedVariant);
             }
             if (result.clashApiPort > 0) {
               onClashApiPort?.call(result.clashApiPort);
@@ -564,7 +575,10 @@ class AndroidVpnEngineAdapter
       'PERMISSION_DENIED' => VpnErrorCode.vpnPermissionDenied,
       'NETWORK_UNAVAILABLE' => VpnErrorCode.networkUnavailable,
       'CORE_UNAVAILABLE' => VpnErrorCode.coreEngineNotConnected,
-      'HANDSHAKE_TIMEOUT' || 'PROBE_TIMEOUT' => VpnErrorCode.handshakeTimeout,
+      'NETWORK_HANDOFF_FAILED' ||
+      'HANDSHAKE_TIMEOUT' ||
+      'PROBE_TIMEOUT' =>
+        VpnErrorCode.handshakeTimeout,
       _ => VpnErrorCode.handshakeTimeout,
     };
   }

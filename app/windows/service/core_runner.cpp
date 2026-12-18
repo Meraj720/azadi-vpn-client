@@ -1375,13 +1375,17 @@ bool CoreRunner::StartUpstreamCoreLocked(
                    ? std::vector<MasqueVariant>{MasqueVariant::kH2, MasqueVariant::kQuic}
                    : std::vector<MasqueVariant>{MasqueVariant::kQuic, MasqueVariant::kH2};
   } else {
-    variants = {MasqueVariant::kH2, MasqueVariant::kH2Frag, MasqueVariant::kQuic};
+    variants = {MasqueVariant::kQuic, MasqueVariant::kH2, MasqueVariant::kH2Frag};
   }
 
   const std::wstring ip_flag =
       ip_pref == "both" ? L" --dual" : (ip_pref == "v6" ? L" -6" : L" -4");
+  const bool has_warm_cache = HasQuickReconnectCacheLocked();
+  const bool is_cold_scan = no_quick_reconnect || !has_warm_cache;
   const std::wstring scan_flag =
-      (scan_mode == "turbo") ? L" --turbo" : (L" --scan " + Utf8ToWide(scan_mode));
+      (scan_mode == "turbo")
+          ? (is_cold_scan ? L" --scan balanced" : L" --turbo")
+          : (L" --scan " + Utf8ToWide(scan_mode));
 
   for (MasqueVariant variant : variants) {
     if (HANDLE wd = StopProcessesLocked()) {
@@ -1446,12 +1450,19 @@ bool CoreRunner::StartUpstreamCoreLocked(
             ? L""
             : (use_h2 ? L" --h2-peer \"" + clean_ep_wide + L"\""
                       : L" --peer \"" + clean_ep_wide + L"\"");
+    const bool is_fast_failover_quic =
+        (step_proto == "masque_auto") && !use_h2 && enable_h2_fallback;
+    const std::wstring validate_secs =
+        is_fast_failover_quic ? L"4" : L"10";
     const std::wstring reconnect_flag =
         (no_quick_reconnect || variant == MasqueVariant::kH2Frag)
-            ? L" --no-quick-reconnect --validate-secs 10"
-            : L" --quick-reconnect --validate-secs 10";
+            ? (L" --no-quick-reconnect --validate-secs " + validate_secs)
+            : (L" --quick-reconnect --validate-secs " + validate_secs);
     const std::wstring startup_flag =
-        (step_proto == "wireguard") ? L"" : L" --startup-secs 30";
+        (step_proto == "wireguard")
+            ? L""
+            : (is_fast_failover_quic ? L" --startup-secs 8"
+                                     : L" --startup-secs 30");
 
     const std::wstring bind_flag =
         L" --bind 127.0.0.1:" + std::to_wstring(attempt_socks_port);
@@ -1479,7 +1490,11 @@ bool CoreRunner::StartUpstreamCoreLocked(
                    ? 40000
                    : (use_h2
                           ? 35000
-                          : (step_proto == "wireguard" ? 32000 : 30000)));
+                          : (step_proto == "wireguard"
+                                 ? 32000
+                                 : (is_fast_failover_quic
+                                        ? (is_cold_scan ? 9000 : 4500)
+                                        : 30000))));
 
     upstream_job_ = CreateKillOnCloseJob();
     if (!LaunchBackgroundChild(exe_path, cmd_line, runtime_dir_, {},

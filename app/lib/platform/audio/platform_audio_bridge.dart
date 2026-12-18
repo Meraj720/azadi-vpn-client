@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 import '../../core/audio/sound_effect.dart';
 
 /// OS-specific audio implementation:
-/// - Android: native Kotlin `SoundPool` (`res/raw/azadi_*.ogg`) with
-///   `AUDIOFOCUS_NONE` and Silent/DND checks via `MethodChannel`.
+/// - Android: native Kotlin `SoundPool` (`res/raw/azadi_*.ogg`) on
+///   `USAGE_MEDIA` (`STREAM_MUSIC`) with `AUDIOFOCUS_NONE` and Media-volume /
+///   Silent / DND checks via `MethodChannel`.
 /// - Windows: `audioplayers` low-latency WAV playback gated by native C++
 ///   Windows Focus Assist / Quiet Hours / Mute checks via `MethodChannel`.
 class PlatformAudioBridge {

@@ -5,11 +5,12 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
-import android.os.Build
 
 /**
- * Plays Azadi VPN's 6 harmonic sound effects using Android SoundPool without
- * requesting audio focus (AUDIOFOCUS_NONE) so user music/podcasts continue uninterrupted.
+ * Plays Azadi VPN's 6 harmonic sound effects using Android SoundPool routed
+ * strictly to the Media stream (`USAGE_MEDIA` / `STREAM_MUSIC`) without
+ * requesting audio focus (`AUDIOFOCUS_NONE`) so user music/podcasts continue
+ * uninterrupted and Media volume is always respected.
  */
 class SoundEffectManager(context: Context) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -23,7 +24,7 @@ class SoundEffectManager(context: Context) {
         .setMaxStreams(4)
         .setAudioAttributes(
             AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
         )
@@ -69,14 +70,17 @@ class SoundEffectManager(context: Context) {
     fun isOsAudioAllowed(): Boolean = shouldPlayUnderOsAudioPolicy()
 
     private fun shouldPlayUnderOsAudioPolicy(): Boolean {
+        if (audioManager.isStreamMute(AudioManager.STREAM_MUSIC) ||
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) <= 0
+        ) {
+            return false
+        }
         if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
             return false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val filter = notificationManager.currentInterruptionFilter
-            if (filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
-                return false
-            }
+        val filter = notificationManager.currentInterruptionFilter
+        if (filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+            return false
         }
         return true
     }

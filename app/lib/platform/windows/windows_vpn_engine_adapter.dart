@@ -237,9 +237,6 @@ class WindowsVpnEngineAdapter
       final settings = readSettings();
       final forceRescan = _forceGatewayRescan;
       _forceGatewayRescan = false;
-      _preferMasqueVariant = forceRescan
-          ? 'h2'
-          : settings.lastSuccessfulMasqueVariant;
       final mode = settings.windowsConnectionMode;
 
       // Clear any stale WinINET proxy / user-proxy cores before connecting.
@@ -363,6 +360,14 @@ class WindowsVpnEngineAdapter
             );
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
+      final currentNetworkKey = smartPlan?.networkKey ??
+          await _smartConnectEngine.readCurrentNetworkKey();
+      _preferMasqueVariant = AetherLaunchBuilder.resolvePreferredMasqueVariant(
+        warpProfile: effectiveWarpProfile,
+        networkPreferredVariant: _smartConnectEngine
+            .getPreferredMasqueVariantForNetwork(currentNetworkKey),
+        forceGatewayRescan: effectiveForceRescan,
+      );
 
       final effectiveMtu = AetherLaunchBuilder.resolveEffectiveMtu(
         settings: settings,
@@ -443,6 +448,7 @@ class WindowsVpnEngineAdapter
                 mtu: mtu,
                 settings: settings,
                 warpProfile: effectiveWarpProfile,
+                networkKey: currentNetworkKey,
                 smartRouteEnabled: routing.smartRouteEnabled,
                 dnsServer: routing.dnsServer,
                 connectTimeoutMs: connectTimeoutMs,
@@ -464,12 +470,19 @@ class WindowsVpnEngineAdapter
               mixedPort: EndpointConstants.windowsMixedProxyPort,
               settings: settings,
               warpProfile: effectiveWarpProfile,
+              preferredMasqueVariant: _preferMasqueVariant,
               connectTimeoutMs: connectTimeoutMs,
               probeTimeoutMs: EndpointConstants.healthProbeTimeoutMs,
               isCancelled: () => _orchestrator.isCancelled || _isStopping,
               forceGatewayRescan: effectiveForceRescan,
               onMasqueVariantSucceeded: (variant) {
                 _preferMasqueVariant = variant;
+                unawaited(
+                  _smartConnectEngine.recordWinningMasqueVariant(
+                    networkKey: currentNetworkKey,
+                    variant: variant,
+                  ),
+                );
                 onMasqueVariantSucceeded?.call(variant);
               },
               onWarpStage: isWarpEngine
@@ -603,6 +616,7 @@ class WindowsVpnEngineAdapter
     required int mtu,
     required AppSettings settings,
     required WarpProfileConfig warpProfile,
+    required String networkKey,
     required bool smartRouteEnabled,
     required String dnsServer,
     required int connectTimeoutMs,
@@ -668,18 +682,18 @@ class WindowsVpnEngineAdapter
               : WarpConnectionStage.scanningEndpoints,
         );
 
-        final baseVariantWaitMs = effProto == AetherProtocol.mim
-            ? 40000
-            : (variant == 'h2_frag'
-                ? 40000
-                : (variant == 'h2'
-                    ? 35000
-                    : (effProto == AetherProtocol.wireguard ? 32000 : 30000)));
-        final variantWaitMs = isWarmQuickAttempt && connectTimeoutMs <= 20000
-            ? baseVariantWaitMs.clamp(4500, connectTimeoutMs)
-            : (baseVariantWaitMs < connectTimeoutMs && connectTimeoutMs >= 20000
-                ? connectTimeoutMs
-                : baseVariantWaitMs);
+        final variantWaitMs = AetherLaunchBuilder.resolveVariantWaitBudgetMs(
+          protocol: effProto,
+          variant: variant,
+          warpProfile: warpProfile,
+          isWarmQuickAttempt: isWarmQuickAttempt,
+          connectTimeoutMs: connectTimeoutMs,
+        );
+        final isColdScan = !isWarmQuickAttempt;
+        final effectiveScanMode =
+            settings.aetherScanMode == AetherScanMode.turbo && isColdScan
+                ? 'balanced'
+                : settings.aetherScanMode.cliValue;
         final coreStartRes = await pipeClient.sendCommand(<String, Object?>{
           'op': 'start_core',
           'engineKey': engine.remoteKey,
@@ -701,7 +715,7 @@ class WindowsVpnEngineAdapter
                   ? AzadiCountries.nonIranSpec
                   : AzadiCountries.normalizeCode(settings.exitCountryCode))
               : AzadiCountries.normalizeCode(settings.exitCountryCode),
-          'scanMode': settings.aetherScanMode.cliValue,
+          'scanMode': effectiveScanMode,
           'dpiNoise': warpProfile.enableNoize
               ? settings.dpiNoise.cliValue
               : 'off',
@@ -753,6 +767,10 @@ class WindowsVpnEngineAdapter
           if (autoMasque) {
             final normalizedHint = variant == 'mim_h2' ? 'h2' : variant;
             _preferMasqueVariant = normalizedHint;
+            await _smartConnectEngine.recordWinningMasqueVariant(
+              networkKey: networkKey,
+              variant: normalizedHint,
+            );
             onMasqueVariantSucceeded?.call(normalizedHint);
           }
           break;
