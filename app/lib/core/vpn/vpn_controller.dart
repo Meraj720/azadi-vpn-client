@@ -158,6 +158,9 @@ final vpnEngineAdapterProvider = Provider<VpnEngineAdapter>((ref) {
             module: 'route',
             message: msg,
           ),
+      onTileConnectRequested: () => unawaited(
+        ref.read(vpnControllerProvider.notifier).connectIfIdle(),
+      ),
       onDiagnosticLog: (msg) => ref.read(inMemoryLogStoreProvider.notifier).add(
             level: AzadiLogLevel.error,
             module: 'core',
@@ -206,22 +209,38 @@ class VpnController extends Notifier<VpnSessionState> {
   @visibleForTesting
   static const Duration warmLatencyRefreshInterval = Duration(seconds: 20);
 
+  /// Brief coalescing window before launching heavy native VPN processes on UI
+  /// taps so rapid `Connect -> Cancel -> Connect` bursts feel instant (0ms UI
+  /// response) while spawning at most ONE native engine operation.
+  @visibleForTesting
+  static const Duration uiConnectSettleDelay = Duration(milliseconds: 80);
+
   final List<Timer> _pendingTimers = <Timer>[];
   Timer? _healthWatchdogTimer;
   Timer? _initialWarmLatencyTimer;
   Timer? _warmLatencyTimer;
+  Timer? _connectSettleTimer;
+  Completer<void>? _connectSettleCompleter;
   DateTime Function() _clock = DateTime.now;
   bool _disposed = false;
   bool _cancelRequested = false;
   int _connectAttemptSeq = 0;
+  int _activeConnectAttemptId = 0;
   int _consecutiveHealthFailures = 0;
   int _consecutiveAutoReconnects = 0;
   bool _healthCheckInFlight = false;
   bool _warmLatencyInFlight = false;
   bool _connectCallInFlight = false;
+  bool _adapterConnectStarted = false;
+  Future<void>? _activeAdapterConnectFuture;
+  Future<void>? _teardownInFlight;
   Future<void>? _syncNativeStatusInFlight;
   DateTime? _lastManualLatencyRefreshAt;
   StreamSubscription<VpnEngineStatusUpdate>? _statusSubscription;
+
+  /// True while a native cancel/disconnect teardown is finishing in the
+  /// background (UI remains 100% responsive and queues the latest user intent).
+  bool get isTeardownInFlight => _teardownInFlight != null;
 
   @override
   VpnSessionState build() {
@@ -271,6 +290,7 @@ class VpnController extends Notifier<VpnSessionState> {
 
     ref.onDispose(() {
       _disposed = true;
+      _cancelConnectSettle();
       _cancelTimers();
       _statusSubscription?.cancel();
       _statusSubscription = null;
@@ -350,27 +370,92 @@ class VpnController extends Notifier<VpnSessionState> {
     }
   }
 
-  /// Handles tapping the primary Squircle Connect button.
-  Future<void> handlePrimaryTap() async {
-    _playEffect(AzadiSoundEffect.tap);
+  /// Handles tapping the primary Squircle Connect button with optimistic 0ms UI
+  /// responsiveness and latest-intent reconciliation:
+  /// - Never drops or ignores user clicks, even while a prior cancel/disconnect
+  ///   teardown is still finishing in the background.
+  /// - Coalesces rapid UI bursts (`fromUiTap: true`) via [uiConnectSettleDelay]
+  ///   and strictly serializes native adapter operations so two native
+  ///   connect/teardown calls never overlap or freeze the UI.
+  Future<void> handlePrimaryTap({bool fromUiTap = false}) async {
+    if (_disposed) return;
 
     switch (state.status) {
       case VpnConnectionStatus.idle:
       case VpnConnectionStatus.error:
+        _playEffect(AzadiSoundEffect.tap);
         _consecutiveAutoReconnects = 0;
         _consecutiveHealthFailures = 0;
-        await _initiateConnect();
+        await _initiateConnect(fromUiTap: fromUiTap);
       case VpnConnectionStatus.connecting:
         // Cancel handshake in flight: play ONLY tap (never disconnected cue).
+        _playEffect(AzadiSoundEffect.tap);
         _cancelRequested = true;
         _consecutiveAutoReconnects = 0;
         _consecutiveHealthFailures = 0;
         ++_connectAttemptSeq;
         _cancelTimers();
+        _cancelConnectSettle();
         _transitionTo(VpnConnectionStatus.idle);
-        await ref.read(vpnEngineAdapterProvider).cancelConnect();
+        final needsNativeCancel = _adapterConnectStarted ||
+            _connectCallInFlight ||
+            _activeAdapterConnectFuture != null;
+        _adapterConnectStarted = false;
+        if (needsNativeCancel) {
+          await _runSerializedTeardown(
+            () => ref.read(vpnEngineAdapterProvider).cancelConnect(),
+          );
+        }
       case VpnConnectionStatus.connected:
+        _playEffect(AzadiSoundEffect.tap);
         await disconnect();
+    }
+  }
+
+  Future<void> _awaitConnectSettle(Duration delay) async {
+    _cancelConnectSettle();
+    if (delay <= Duration.zero || _disposed) return;
+    final completer = Completer<void>();
+    _connectSettleCompleter = completer;
+    _connectSettleTimer = Timer(delay, () {
+      _connectSettleTimer = null;
+      if (identical(_connectSettleCompleter, completer)) {
+        _connectSettleCompleter = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    await completer.future;
+  }
+
+  void _cancelConnectSettle() {
+    _connectSettleTimer?.cancel();
+    _connectSettleTimer = null;
+    final completer = _connectSettleCompleter;
+    _connectSettleCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
+  Future<void> _runSerializedTeardown(Future<void> Function() action) async {
+    final existing = _teardownInFlight;
+    if (existing != null) {
+      await existing;
+      return;
+    }
+    final completer = Completer<void>();
+    _teardownInFlight = completer.future;
+    try {
+      await action();
+    } finally {
+      if (identical(_teardownInFlight, completer.future)) {
+        _teardownInFlight = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
     }
   }
 
@@ -558,8 +643,10 @@ class VpnController extends Notifier<VpnSessionState> {
   Future<void> _initiateConnect({
     bool isReconnect = false,
     int? existingAttemptId,
+    bool fromUiTap = false,
   }) async {
     _cancelTimers();
+    _cancelConnectSettle();
     _cancelRequested = false;
     _consecutiveHealthFailures = 0;
     final attemptId = existingAttemptId ?? ++_connectAttemptSeq;
@@ -586,8 +673,8 @@ class VpnController extends Notifier<VpnSessionState> {
     final stopwatch = Stopwatch()..start();
     final initialTransport = _resolveInitialConnectingTransport();
     var lastAttemptedStage = initialTransport;
-    _connectCallInFlight = true;
 
+    // Optimistic 0ms UI transition so every tap responds immediately.
     _transitionTo(
       VpnConnectionStatus.connecting,
       activeTransport: initialTransport,
@@ -595,6 +682,47 @@ class VpnController extends Notifier<VpnSessionState> {
           isReconnect ? 'Reconnecting Tunnel...' : initialTransport,
       isReconnecting: isReconnect,
     );
+
+    // Phase A: Brief UI coalescing window so rapid Connect->Cancel->Connect
+    // bursts settle to the latest intent before spawning native cores/pipes.
+    if (fromUiTap && !isReconnect && uiConnectSettleDelay > Duration.zero) {
+      await _awaitConnectSettle(uiConnectSettleDelay);
+      if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+        return;
+      }
+    }
+
+    // Phase B: Seamlessly drain any in-flight teardown or prior cancelled
+    // adapter connect in the background while keeping UI smoothly animating.
+    while (_teardownInFlight != null || _activeAdapterConnectFuture != null) {
+      final pendingTeardown = _teardownInFlight;
+      if (pendingTeardown != null) {
+        try {
+          await pendingTeardown;
+        } on Object {
+          // Proceed cleanly once previous teardown finishes.
+        }
+      } else {
+        final pendingConnect = _activeAdapterConnectFuture;
+        if (pendingConnect != null) {
+          try {
+            await pendingConnect.timeout(const Duration(seconds: 4));
+          } on Object {
+            // Prior cancelled connect timed out or errored; safe to proceed.
+          }
+        }
+      }
+      if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+        return;
+      }
+    }
+
+    final connectDoneCompleter = Completer<void>();
+    _activeAdapterConnectFuture = connectDoneCompleter.future;
+    _connectCallInFlight = true;
+    _adapterConnectStarted = true;
+    _activeConnectAttemptId = attemptId;
+
     _addLog(
       AzadiLogLevel.info,
       'core',
@@ -655,6 +783,13 @@ class VpnController extends Notifier<VpnSessionState> {
       );
       stopwatch.stop();
       if (_disposed || _cancelRequested || attemptId != _connectAttemptSeq) {
+        // Tunnel finished connecting right after user cancelled; ensure no
+        // orphan tunnel remains active if teardown wasn't already dispatched.
+        if (!_disposed && _cancelRequested && _teardownInFlight == null) {
+          unawaited(
+            _runSerializedTeardown(() => adapter.disconnect()),
+          );
+        }
         return;
       }
       _consecutiveHealthFailures = 0;
@@ -756,7 +891,16 @@ class VpnController extends Notifier<VpnSessionState> {
             ),
       );
     } finally {
-      _connectCallInFlight = false;
+      if (_activeConnectAttemptId == attemptId) {
+        _connectCallInFlight = false;
+        _adapterConnectStarted = false;
+      }
+      if (identical(_activeAdapterConnectFuture, connectDoneCompleter.future)) {
+        _activeAdapterConnectFuture = null;
+      }
+      if (!connectDoneCompleter.isCompleted) {
+        connectDoneCompleter.complete();
+      }
     }
   }
 
@@ -840,6 +984,10 @@ class VpnController extends Notifier<VpnSessionState> {
           isReconnecting: update.isReconnecting,
         );
       case VpnConnectionStatus.connected:
+        if (_cancelRequested && !silentHydration) {
+          // Ignore late connected notices emitted right after user Cancel/Disconnect.
+          return;
+        }
         final adapter = ref.read(vpnEngineAdapterProvider);
         final supportsLiveWarmPing = adapter is LiveLatencyMeasurableAdapter;
         final alreadyConnected = state.isConnected;
@@ -917,6 +1065,15 @@ class VpnController extends Notifier<VpnSessionState> {
           _playEffect(AzadiSoundEffect.connected);
         }
       case VpnConnectionStatus.error:
+        if (state.isConnecting &&
+            !state.isReconnecting &&
+            (_connectCallInFlight ||
+                _teardownInFlight != null ||
+                _connectSettleTimer != null)) {
+          // Ignore stale teardown error notices while a newer connect intent is
+          // active or draining the previous attempt.
+          return;
+        }
         final wasActiveOrReconnecting = state.isConnected ||
             (state.isConnecting && state.isReconnecting);
         _cancelTimers();
@@ -1101,12 +1258,17 @@ class VpnController extends Notifier<VpnSessionState> {
 
   /// Terminates an active session and triggers the disconnected chime.
   Future<void> disconnect() async {
+    if (_disposed) return;
     final wasConnected = state.isConnected;
     _cancelRequested = true;
     ++_connectAttemptSeq;
     _cancelTimers();
-    await ref.read(vpnEngineAdapterProvider).disconnect();
-    _transitionTo(VpnConnectionStatus.idle);
+    _cancelConnectSettle();
+    _adapterConnectStarted = false;
+    // Optimistic 0ms UI transition to idle so subsequent taps respond instantly.
+    if (!state.isIdle) {
+      _transitionTo(VpnConnectionStatus.idle);
+    }
     _addLog(
       AzadiLogLevel.info,
       'tun',
@@ -1115,6 +1277,9 @@ class VpnController extends Notifier<VpnSessionState> {
     if (wasConnected) {
       _playEffect(AzadiSoundEffect.disconnected);
     }
+    await _runSerializedTeardown(
+      () => ref.read(vpnEngineAdapterProvider).disconnect(),
+    );
   }
 
   void _addLog(AzadiLogLevel level, String module, String message) {

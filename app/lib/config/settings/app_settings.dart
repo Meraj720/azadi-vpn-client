@@ -47,6 +47,7 @@ class AppSettings {
     this.skipSplashScreen = false,
     this.smartRouteEnabled = true,
     this.vpnDisclosureAccepted = false,
+    this.quickSettingsTilePromptShown = false,
     this.windowsConnectionMode = WindowsConnectionMode.tun,
     this.closeButtonBehavior = CloseButtonBehavior.askEveryTime,
     this.launchOnStartup = false,
@@ -101,6 +102,10 @@ class AppSettings {
 
   /// Tracks explicit acceptance of the Google Play prominent VPN disclosure.
   final bool vpnDisclosureAccepted;
+
+  /// True once the Android post-first-connect Quick Settings Tile prompt has
+  /// been displayed (or skipped because the tile was already added).
+  final bool quickSettingsTilePromptShown;
 
   /// Windows traffic capture mode: TUN (default), System Proxy, or Local Proxy.
   final WindowsConnectionMode windowsConnectionMode;
@@ -236,6 +241,7 @@ class AppSettings {
     bool? skipSplashScreen,
     bool? smartRouteEnabled,
     bool? vpnDisclosureAccepted,
+    bool? quickSettingsTilePromptShown,
     WindowsConnectionMode? windowsConnectionMode,
     CloseButtonBehavior? closeButtonBehavior,
     bool? launchOnStartup,
@@ -278,6 +284,8 @@ class AppSettings {
       smartRouteEnabled: smartRouteEnabled ?? this.smartRouteEnabled,
       vpnDisclosureAccepted:
           vpnDisclosureAccepted ?? this.vpnDisclosureAccepted,
+      quickSettingsTilePromptShown:
+          quickSettingsTilePromptShown ?? this.quickSettingsTilePromptShown,
       windowsConnectionMode:
           windowsConnectionMode ?? this.windowsConnectionMode,
       closeButtonBehavior: closeButtonBehavior ?? this.closeButtonBehavior,
@@ -329,6 +337,7 @@ class AppSettings {
             other.skipSplashScreen == skipSplashScreen &&
             other.smartRouteEnabled == smartRouteEnabled &&
             other.vpnDisclosureAccepted == vpnDisclosureAccepted &&
+            other.quickSettingsTilePromptShown == quickSettingsTilePromptShown &&
             other.windowsConnectionMode == windowsConnectionMode &&
             other.closeButtonBehavior == closeButtonBehavior &&
             other.launchOnStartup == launchOnStartup &&
@@ -371,6 +380,7 @@ class AppSettings {
         skipSplashScreen,
         smartRouteEnabled,
         vpnDisclosureAccepted,
+        quickSettingsTilePromptShown,
         windowsConnectionMode,
         closeButtonBehavior,
         launchOnStartup,

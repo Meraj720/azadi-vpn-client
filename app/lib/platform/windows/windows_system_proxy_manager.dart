@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -121,7 +122,7 @@ class WindowsSystemProxyManager {
         RegCloseKey(hKey);
       }
     });
-    notifySystemProxyChanged();
+    await notifySystemProxyChangedAsync();
   }
 
   /// Restores any pre-existing proxy snapshot saved before Azadi connected
@@ -181,7 +182,7 @@ class WindowsSystemProxyManager {
       }
     });
 
-    notifySystemProxyChanged();
+    await notifySystemProxyChangedAsync();
     try {
       await file.delete();
     } on Object {
@@ -191,7 +192,8 @@ class WindowsSystemProxyManager {
   }
 
   /// Ensures any stale Azadi loopback proxy left after `sing-box` exit or crash
-  /// is cleaned up even if `proxy_backup.json` was missing, and refreshes WinINET.
+  /// is cleaned up even if `proxy_backup.json` was missing, and refreshes WinINET
+  /// only when the registry actually changed.
   Future<void> clearStaleAzadiProxyIfMatching({required int port}) async {
     if (kIsWeb || !Platform.isWindows) return;
     final restored = await restoreBackupIfPresent();
@@ -221,14 +223,25 @@ class WindowsSystemProxyManager {
           RegCloseKey(hKey);
         }
       });
+      await notifySystemProxyChangedAsync();
     }
-    notifySystemProxyChanged();
   }
 
-  /// Ensures any stale Azadi loopback proxy left after `sing-box` exit or crash
-  /// is cleaned up and WinINET refreshes immediately.
+  /// Runs `InternetSetOptionW` off the Flutter UI thread so synchronous Win32
+  /// `WM_SETTINGCHANGE` broadcasts never stall the UI message loop.
+  Future<void> notifySystemProxyChangedAsync() async {
+    if (kIsWeb || !Platform.isWindows) return;
+    await Isolate.run(_notifySystemProxyChangedSync);
+  }
+
+  /// Synchronous WinINET refresh helper (prefer [notifySystemProxyChangedAsync]
+  /// on UI paths).
   void notifySystemProxyChanged() {
     if (kIsWeb || !Platform.isWindows) return;
+    _notifySystemProxyChangedSync();
+  }
+
+  static void _notifySystemProxyChangedSync() {
     final fn = _internetSetOptionW;
     if (fn == null) return;
     fn(nullptr, _internetOptionSettingsChanged, nullptr, 0);

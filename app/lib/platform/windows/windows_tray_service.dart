@@ -83,6 +83,9 @@ class WindowsTrayService {
   AppSettings _lastSettings = const AppSettings();
   bool _isTaskbarLight = false;
   String? _currentIconAsset;
+  String? _lastAppliedSignature;
+  Timer? _coalesceTimer;
+  bool _disposed = false;
 
   bool get isTaskbarLight => _isTaskbarLight;
   String? get currentIconAsset => _currentIconAsset;
@@ -139,15 +142,35 @@ class WindowsTrayService {
   }) async {
     _lastVpnState = vpnState;
     _lastSettings = settings;
-    await _applyVisualAndMenu();
+    if (!_canRunNativeTray) {
+      await _applyVisualAndMenu();
+      return;
+    }
+    _scheduleApplyVisualAndMenu();
   }
 
   Future<void> applyTaskbarLightTheme(bool isLight) async {
     _isTaskbarLight = isLight;
-    await _applyVisualAndMenu();
+    if (!_canRunNativeTray) {
+      await _applyVisualAndMenu();
+      return;
+    }
+    _scheduleApplyVisualAndMenu();
+  }
+
+  void _scheduleApplyVisualAndMenu() {
+    if (_disposed) return;
+    _coalesceTimer?.cancel();
+    _coalesceTimer = Timer(const Duration(milliseconds: 90), () {
+      _coalesceTimer = null;
+      if (!_disposed) {
+        unawaited(_applyVisualAndMenu());
+      }
+    });
   }
 
   Future<void> _applyVisualAndMenu() async {
+    if (_disposed) return;
     final assetPath = AzadiTrayVisuals.resolvePngAsset(
       status: _lastVpnState.status,
       isTaskbarLight: _isTaskbarLight,
@@ -157,13 +180,21 @@ class WindowsTrayService {
     final tray = _trayIcon;
     if (tray == null || !_canRunNativeTray) return;
 
+    final isFa = _lastSettings.isPersian;
+    final tooltip = _buildTooltip(isFa);
+    final signature =
+        '$assetPath|$tooltip|${_lastVpnState.status.name}|${_lastSettings.windowsConnectionMode.name}|$isFa';
+    if (signature == _lastAppliedSignature) {
+      return;
+    }
+    _lastAppliedSignature = signature;
+
     final image = ImageAsset.fromAsset(assetPath);
     if (image != null) {
       tray.icon = image;
     }
 
-    final isFa = _lastSettings.isPersian;
-    tray.setTooltip(_buildTooltip(isFa));
+    tray.setTooltip(tooltip);
     _rebuildMenu(tray, isFa);
   }
 
@@ -375,6 +406,9 @@ class WindowsTrayService {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
+    _coalesceTimer?.cancel();
+    _coalesceTimer = null;
     try {
       await _taskbarThemeSub?.cancel();
     } on Object {

@@ -28,6 +28,8 @@ class SettingsRepository {
   static const String _keySkipSplashScreen = 'appearance.skipSplashScreen';
   static const String _keySmartRouteEnabled = 'vpn.smartRouteEnabled';
   static const String _keyVpnDisclosureAccepted = 'vpn.disclosureAccepted';
+  static const String _keyQuickSettingsTilePromptShown =
+      'android.quickSettingsTilePromptShown';
   static const String _keyWindowsConnectionMode = 'windows.connectionMode';
   static const String _keyCloseButtonBehavior = 'windows.closeButtonBehavior';
   static const String _keyLaunchOnStartup = 'windows.launchOnStartup';
@@ -159,6 +161,8 @@ class SettingsRepository {
       skipSplashScreen: _prefs.getBool(_keySkipSplashScreen) ?? false,
       smartRouteEnabled: _prefs.getBool(_keySmartRouteEnabled) ?? true,
       vpnDisclosureAccepted: _prefs.getBool(_keyVpnDisclosureAccepted) ?? false,
+      quickSettingsTilePromptShown:
+          _prefs.getBool(_keyQuickSettingsTilePromptShown) ?? false,
       windowsConnectionMode: windowsConnectionMode,
       closeButtonBehavior: closeButtonBehavior,
       launchOnStartup: _prefs.getBool(_keyLaunchOnStartup) ?? false,
@@ -265,6 +269,10 @@ class SettingsRepository {
 
   Future<void> saveSmartRouteEnabled(bool enabled) async {
     await _prefs.setBool(_keySmartRouteEnabled, enabled);
+  }
+
+  Future<void> saveQuickSettingsTilePromptShown(bool shown) async {
+    await _prefs.setBool(_keyQuickSettingsTilePromptShown, shown);
   }
 
   /// Zero-PII map of SHA-256 network keys -> last winning Smart Connect transport.

@@ -84,6 +84,7 @@ class WindowsVpnEngineAdapter
   Timer? _tunWatchdogTimer;
   bool _isStopping = false;
   bool _inConnect = false;
+  int _connectGeneration = 0;
   bool _connectedInUserProxy = false;
   bool _connectedInTun = false;
   bool _connectedGlobalIsCdn = false;
@@ -225,7 +226,9 @@ class WindowsVpnEngineAdapter
   Future<VpnConnectResult> connect({
     void Function(String transportLabel)? onProgress,
   }) async {
+    final myGen = ++_connectGeneration;
     _isStopping = false;
+    _orchestrator.resetCancellation();
     _inConnect = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
@@ -233,17 +236,32 @@ class WindowsVpnEngineAdapter
     _connectedMixedPort = null;
     _connectedClashApiPort = 0;
     _stopTunWatchdog();
+    bool isStale() =>
+        _connectGeneration != myGen || _orchestrator.isCancelled || _isStopping;
     try {
       final settings = readSettings();
       final forceRescan = _forceGatewayRescan;
       _forceGatewayRescan = false;
       final mode = settings.windowsConnectionMode;
 
-      // Clear any stale WinINET proxy / user-proxy cores before connecting.
-      await _userProxyRunner.stopAll();
+      // Clear any stale WinINET proxy / user-proxy cores before connecting
+      // without performing redundant full-OS process sweeps in pure TUN mode.
+      final needsUserCleanup = mode != WindowsConnectionMode.tun ||
+          _userProxyRunner.hasActiveState;
+      if (needsUserCleanup) {
+        await _userProxyRunner.stopAll(
+          sweepOrphans: mode != WindowsConnectionMode.tun,
+        );
+      }
       await proxyManager.clearStaleAzadiProxyIfMatching(
         port: EndpointConstants.windowsMixedProxyPort,
       );
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
 
       final inboundMode = switch (mode) {
         WindowsConnectionMode.tun => SingBoxInboundMode.tun,
@@ -255,6 +273,12 @@ class WindowsVpnEngineAdapter
         final ready = await pipeClient.ensureServiceReady(
           allowElevationPrompt: true,
         );
+        if (isStale()) {
+          throw const VpnOrchestrationAbortException(
+            errorCode: VpnErrorCode.none,
+            reason: 'Connection attempt cancelled by user.',
+          );
+        }
         if (!ready) {
           throw const VpnOrchestrationAbortException(
             errorCode: VpnErrorCode.vpnPermissionDenied,
@@ -262,10 +286,19 @@ class WindowsVpnEngineAdapter
                 'AzadiVpnService could not be started or elevation was declined.',
           );
         }
-        await _safeStopService(preserveKillSwitch: _killSwitchEngaged);
+        await _safeStopService(
+          preserveKillSwitch: _killSwitchEngaged,
+          fastStop: true,
+        );
       } else {
         _killSwitchEngaged = false;
-        await _safeStopService(preserveKillSwitch: false);
+        await _safeStopService(preserveKillSwitch: false, fastStop: true);
+      }
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
       }
 
       final rules = await WindowsUserProxyRunner.resolveRulesPaths();
@@ -360,6 +393,12 @@ class WindowsVpnEngineAdapter
             );
       final resolvedPriority = routingPlan.priorityKeys;
       final resolvedGlobalNodes = routingPlan.globalNodes;
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
       final currentNetworkKey = smartPlan?.networkKey ??
           await _smartConnectEngine.readCurrentNetworkKey();
       _preferMasqueVariant = AetherLaunchBuilder.resolvePreferredMasqueVariant(
@@ -564,6 +603,12 @@ class WindowsVpnEngineAdapter
         );
       }
 
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
       if (inboundMode == SingBoxInboundMode.tun) {
         _connectedInTun = true;
         _startTunWatchdog();
@@ -577,7 +622,9 @@ class WindowsVpnEngineAdapter
         warpStage: lastWarpStage,
       );
     } finally {
-      _inConnect = false;
+      if (_connectGeneration == myGen) {
+        _inConnect = false;
+      }
     }
   }
 
@@ -847,6 +894,12 @@ class WindowsVpnEngineAdapter
     final tunGateTimeoutMs = isDirectSingBox ? 9500 : 8500;
     const tunGatePerAttemptMs = 4500;
 
+    if (_orchestrator.isCancelled || _isStopping) {
+      throw const VpnOrchestrationAbortException(
+        errorCode: VpnErrorCode.none,
+        reason: 'Connection attempt cancelled by user.',
+      );
+    }
     var tunRes = await invokeActivateTun('auto');
     if (!tunRes.ok) {
       final diag = tunRes.lastDiagnostic ?? tunRes.message;
@@ -972,6 +1025,7 @@ class WindowsVpnEngineAdapter
 
   @override
   Future<void> cancelConnect() async {
+    ++_connectGeneration;
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
@@ -981,8 +1035,10 @@ class WindowsVpnEngineAdapter
     _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
-    await _userProxyRunner.stopAll();
-    await _safeStopService(preserveKillSwitch: false);
+    if (_userProxyRunner.hasActiveState) {
+      await _userProxyRunner.stopAll(sweepOrphans: false);
+    }
+    await _safeStopService(preserveKillSwitch: false, fastStop: true);
     await proxyManager.clearStaleAzadiProxyIfMatching(
       port: EndpointConstants.windowsMixedProxyPort,
     );
@@ -990,6 +1046,7 @@ class WindowsVpnEngineAdapter
 
   @override
   Future<void> disconnect() async {
+    ++_connectGeneration;
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
@@ -999,8 +1056,10 @@ class WindowsVpnEngineAdapter
     _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
-    await _userProxyRunner.stopAll();
-    await _safeStopService(preserveKillSwitch: false);
+    if (_userProxyRunner.hasActiveState) {
+      await _userProxyRunner.stopAll(sweepOrphans: false);
+    }
+    await _safeStopService(preserveKillSwitch: false, fastStop: true);
     await proxyManager.clearStaleAzadiProxyIfMatching(
       port: EndpointConstants.windowsMixedProxyPort,
     );
@@ -1008,6 +1067,7 @@ class WindowsVpnEngineAdapter
 
   @override
   Future<void> disconnectForReconnect() async {
+    ++_connectGeneration;
     _isStopping = true;
     _connectedInUserProxy = false;
     _connectedInTun = false;
@@ -1016,7 +1076,9 @@ class WindowsVpnEngineAdapter
     _connectedClashApiPort = 0;
     _orchestrator.cancel();
     _stopTunWatchdog();
-    await _userProxyRunner.stopAll();
+    if (_userProxyRunner.hasActiveState) {
+      await _userProxyRunner.stopAll(sweepOrphans: false);
+    }
     final settings = readSettings();
     final shouldPreserve = _killSwitchEngaged ||
         (settings.killSwitchEnabled &&
@@ -1027,6 +1089,7 @@ class WindowsVpnEngineAdapter
     await _safeStopService(
       preserveKillSwitch: shouldPreserve,
       engageKillSwitch: shouldPreserve,
+      fastStop: true,
     );
     await proxyManager.clearStaleAzadiProxyIfMatching(
       port: EndpointConstants.windowsMixedProxyPort,
@@ -1053,7 +1116,23 @@ class WindowsVpnEngineAdapter
   Future<void> _safeStopService({
     bool preserveKillSwitch = false,
     bool engageKillSwitch = false,
+    bool fastStop = false,
   }) async {
+    if (fastStop) {
+      try {
+        await pipeClient.sendCommand(
+          <String, Object?>{
+            'op': 'stop',
+            if (preserveKillSwitch) 'preserveKillSwitch': true,
+            if (engageKillSwitch) 'engageKillSwitch': true,
+          },
+          notFoundRetries: 0,
+        );
+      } on Object {
+        // Ignore IPC stop error if service pipe is absent or already stopped.
+      }
+      return;
+    }
     if (await pipeClient.isPipeAvailable()) {
       try {
         await pipeClient.sendCommand(<String, Object?>{

@@ -939,4 +939,48 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get licenseLinkLabel => 'مجوز انتشار (AGPL-3.0)';
+
+  @override
+  String get quickSettingsTileTitle => 'کاشی تنظیمات سریع';
+
+  @override
+  String get quickSettingsTileSubtitle =>
+      'اتصال و قطع مستقیم از پنل تنظیمات سریع گوشی';
+
+  @override
+  String get quickSettingsTileAddedBadge => 'اضافه‌شده';
+
+  @override
+  String get quickSettingsTileAddAction => 'افزودن';
+
+  @override
+  String get quickSettingsTilePromptTitle => 'افزودن به تنظیمات سریع؟';
+
+  @override
+  String get quickSettingsTilePromptBody =>
+      'بدون باز کردن برنامه، مستقیماً از پنل تنظیمات سریع گوشی به VPN متصل شوید یا آن را قطع کنید.';
+
+  @override
+  String get quickSettingsTilePromptAccept => 'افزودن';
+
+  @override
+  String get quickSettingsTilePromptLater => 'فعلاً نه';
+
+  @override
+  String get quickSettingsTileAddedSuccess =>
+      'آیکون Azadi VPN به پنل تنظیمات سریع اضافه شد';
+
+  @override
+  String get quickSettingsTileAlreadyAdded =>
+      'آیکون Azadi VPN از قبل در تنظیمات سریع قرار دارد';
+
+  @override
+  String get quickSettingsTileManualTitle => 'افزودن از تنظیمات سریع';
+
+  @override
+  String get quickSettingsTileManualBody =>
+      'دو بار از بالای صفحه به پایین بکشید، روی آیکون ویرایش (مداد) بزنید و کاشی «Azadi VPN» را به بخش کاشی‌های فعال بکشید.';
+
+  @override
+  String get quickSettingsTileManualGotIt => 'متوجه شدم';
 }

@@ -22,6 +22,7 @@ import '../shared/vpn_routing_ui_helpers.dart';
 import '../theme/azadi_colors.dart';
 import '../widgets/remote/azadi_in_app_toast.dart';
 import '../widgets/remote/support_report_dialog.dart';
+import '../widgets/vpn/quick_settings_tile_dialog.dart';
 
 /// Mobile Settings screen matching `assets/ui-layouts/android/*/azadi_vpn_settings_mobile_*`
 /// with Stitch stacked grouped cards, Bottom Sheet pickers, 3-toggle Audio modal,
@@ -42,6 +43,11 @@ class MobileSettingsScreen extends ConsumerWidget {
     final remoteState = ref.watch(remoteConfigProvider);
     final logsState = ref.watch(inMemoryLogStoreProvider);
     final urlLauncher = ref.read(externalUrlLauncherProvider);
+    final quickTileStatus = ref
+        .watch(androidQuickSettingsTileStatusProvider)
+        .asData
+        ?.value;
+    final quickTileAdded = quickTileStatus?.isAdded ?? false;
 
     void playTap() =>
         audio.playFireAndForget(AzadiSoundEffect.tap, settings: settings);
@@ -260,6 +266,27 @@ class MobileSettingsScreen extends ConsumerWidget {
                         AzadiIconId.externalLink,
                         size: 16,
                         state: AzadiIconState.inactive,
+                      ),
+                    ),
+                    _rowDivider(palette),
+                    _MobileSettingRow(
+                      key: const Key('mobile_settings_quick_tile_row'),
+                      icon: AzadiIconId.trayWindow,
+                      title: l10n.quickSettingsTileTitle,
+                      subtitle: l10n.quickSettingsTileSubtitle,
+                      onTap: () {
+                        playTap();
+                        requestAddQuickSettingsTileWithUiFeedback(
+                          context: context,
+                          ref: ref,
+                        );
+                      },
+                      trailing: _ValueChevron(
+                        label: quickTileAdded
+                            ? l10n.quickSettingsTileAddedBadge
+                            : l10n.quickSettingsTileAddAction,
+                        accentValue: quickTileAdded,
+                        chevronSize: 16,
                       ),
                     ),
                     _rowDivider(palette),

@@ -48,7 +48,12 @@ class WindowsUserProxyRunner {
     return null;
   }
 
-  bool get hasLiveProcesses => _singboxProcess != null;
+  bool get hasLiveProcesses => _singboxProcess != null || _upstreamProcess != null;
+  bool get hasActiveState =>
+      _singboxProcess != null ||
+      _upstreamProcess != null ||
+      _systemProxyApplied ||
+      _activeMixedPort != null;
 
   static Future<({String rulesDir, String geoipPath, String geositePath})>
       resolveRulesPaths() => GeoRulesUpdaterService.resolveWindowsRules();
@@ -119,8 +124,9 @@ class WindowsUserProxyRunner {
       throw StateError('Missing cores/sing-box.exe.');
     }
 
-    // Ensure no orphaned child processes from a prior crash still lock ports.
-    WindowsProcessAndPortHelper.terminateOrphanedCoresInDir(coresDir);
+    // Ensure no orphaned child processes from a prior crash still lock ports
+    // without blocking the Flutter UI thread.
+    await WindowsProcessAndPortHelper.terminateOrphanedCoresInDirAsync(coresDir);
 
     final workDir = await _runtimeDir();
     int? verifiedLatencyMs;
@@ -464,7 +470,7 @@ class WindowsUserProxyRunner {
     onUnexpectedExit?.call('HANDSHAKE_TIMEOUT');
   }
 
-  Future<void> stopAll() async {
+  Future<void> stopAll({bool sweepOrphans = true}) async {
     _stopping = true;
     ++_sessionEpoch;
     final mixedPort = _activeMixedPort;
@@ -473,21 +479,30 @@ class WindowsUserProxyRunner {
     _singboxProcess = null;
     final up = _upstreamProcess;
     _upstreamProcess = null;
-    await _terminateProcessGracefully(sb);
-    await _terminateProcessGracefully(up);
+    final hadProcesses = sb != null || up != null;
+    final hadProxy = _systemProxyApplied || mixedPort != null;
+    _systemProxyApplied = false;
 
-    final coresDir = resolveCoresDirPath();
-    if (coresDir != null) {
-      WindowsProcessAndPortHelper.terminateOrphanedCoresInDir(coresDir);
+    if (hadProcesses) {
+      await Future.wait<void>(<Future<void>>[
+        _terminateProcessGracefully(sb),
+        _terminateProcessGracefully(up),
+      ]);
     }
 
-    if (_systemProxyApplied || mixedPort != null) {
-      _systemProxyApplied = false;
+    if (sweepOrphans || hadProcesses) {
+      final coresDir = resolveCoresDirPath();
+      if (coresDir != null) {
+        await WindowsProcessAndPortHelper.terminateOrphanedCoresInDirAsync(
+          coresDir,
+        );
+      }
+    }
+
+    if (hadProxy) {
       await proxyManager.clearStaleAzadiProxyIfMatching(
         port: mixedPort ?? EndpointConstants.windowsMixedProxyPort,
       );
-    } else {
-      proxyManager.notifySystemProxyChanged();
     }
   }
 

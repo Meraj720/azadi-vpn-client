@@ -370,5 +370,18 @@
     }
   },
   "supportEmailCopyLabel": "کپی ایمیل",
-  "licenseLinkLabel": "مجوز انتشار (AGPL-3.0)"
+  "licenseLinkLabel": "مجوز انتشار (AGPL-3.0)",
+  "quickSettingsTileTitle": "کاشی تنظیمات سریع",
+  "quickSettingsTileSubtitle": "اتصال و قطع مستقیم از پنل تنظیمات سریع گوشی",
+  "quickSettingsTileAddedBadge": "اضافه‌شده",
+  "quickSettingsTileAddAction": "افزودن",
+  "quickSettingsTilePromptTitle": "افزودن به تنظیمات سریع؟",
+  "quickSettingsTilePromptBody": "بدون باز کردن برنامه، مستقیماً از پنل تنظیمات سریع گوشی به VPN متصل شوید یا آن را قطع کنید.",
+  "quickSettingsTilePromptAccept": "افزودن",
+  "quickSettingsTilePromptLater": "فعلاً نه",
+  "quickSettingsTileAddedSuccess": "آیکون Azadi VPN به پنل تنظیمات سریع اضافه شد",
+  "quickSettingsTileAlreadyAdded": "آیکون Azadi VPN از قبل در تنظیمات سریع قرار دارد",
+  "quickSettingsTileManualTitle": "افزودن از تنظیمات سریع",
+  "quickSettingsTileManualBody": "دو بار از بالای صفحه به پایین بکشید، روی آیکون ویرایش (مداد) بزنید و کاشی «Azadi VPN» را به بخش کاشی‌های فعال بکشید.",
+  "quickSettingsTileManualGotIt": "متوجه شدم"
 }

@@ -110,6 +110,33 @@ class AndroidVpnStatusEvent {
   }
 }
 
+class AndroidQuickSettingsTileStatus {
+  const AndroidQuickSettingsTileStatus({
+    required this.supported,
+    required this.canRequestAdd,
+    required this.isAdded,
+  });
+
+  final bool supported;
+  final bool canRequestAdd;
+  final bool isAdded;
+
+  static const AndroidQuickSettingsTileStatus unsupported =
+      AndroidQuickSettingsTileStatus(
+    supported: false,
+    canRequestAdd: false,
+    isAdded: false,
+  );
+}
+
+enum AndroidQuickSettingsTileAddResult {
+  added,
+  alreadyAdded,
+  declined,
+  manualRequired,
+  error,
+}
+
 class AndroidVpnBridgeException implements Exception {
   const AndroidVpnBridgeException({
     required this.code,
@@ -527,6 +554,52 @@ class AndroidVpnBridge {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  /// Queries whether Android Quick Settings Tile is supported, whether the
+  /// native Android 13+ add-tile dialog is available, and whether the user has
+  /// already added the Azadi VPN tile.
+  Future<AndroidQuickSettingsTileStatus> getQuickSettingsTileStatus() async {
+    if (!_isAndroid) return AndroidQuickSettingsTileStatus.unsupported;
+    try {
+      final raw = await _methodChannel.invokeMapMethod<String, Object?>(
+        'getQuickSettingsTileStatus',
+      );
+      if (raw == null) return AndroidQuickSettingsTileStatus.unsupported;
+      return AndroidQuickSettingsTileStatus(
+        supported: raw['supported'] as bool? ?? true,
+        canRequestAdd: raw['canRequestAdd'] as bool? ?? false,
+        isAdded: raw['isAdded'] as bool? ?? false,
+      );
+    } on MissingPluginException {
+      return AndroidQuickSettingsTileStatus.unsupported;
+    } on PlatformException {
+      return AndroidQuickSettingsTileStatus.unsupported;
+    }
+  }
+
+  /// Triggers Android 13+ `StatusBarManager.requestAddTileService()` to pin
+  /// the Azadi VPN Quick Settings Tile. Returns [AndroidQuickSettingsTileAddResult.manualRequired]
+  /// on Android 8–12 (API 26–32).
+  Future<AndroidQuickSettingsTileAddResult>
+      requestAddQuickSettingsTile() async {
+    if (!_isAndroid) return AndroidQuickSettingsTileAddResult.manualRequired;
+    try {
+      final raw = await _methodChannel.invokeMethod<String>(
+        'requestAddQuickSettingsTile',
+      );
+      return switch (raw) {
+        'added' => AndroidQuickSettingsTileAddResult.added,
+        'already_added' => AndroidQuickSettingsTileAddResult.alreadyAdded,
+        'declined' => AndroidQuickSettingsTileAddResult.declined,
+        'manual_required' => AndroidQuickSettingsTileAddResult.manualRequired,
+        _ => AndroidQuickSettingsTileAddResult.error,
+      };
+    } on MissingPluginException {
+      return AndroidQuickSettingsTileAddResult.manualRequired;
+    } on PlatformException {
+      return AndroidQuickSettingsTileAddResult.error;
     }
   }
 }

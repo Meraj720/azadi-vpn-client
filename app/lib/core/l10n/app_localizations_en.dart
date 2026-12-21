@@ -935,4 +935,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get licenseLinkLabel => 'License (AGPL-3.0)';
+
+  @override
+  String get quickSettingsTileTitle => 'Quick Settings Tile';
+
+  @override
+  String get quickSettingsTileSubtitle =>
+      'Connect or disconnect from Quick Settings';
+
+  @override
+  String get quickSettingsTileAddedBadge => 'Added';
+
+  @override
+  String get quickSettingsTileAddAction => 'Add';
+
+  @override
+  String get quickSettingsTilePromptTitle => 'Add Quick Settings Tile?';
+
+  @override
+  String get quickSettingsTilePromptBody =>
+      'Connect or disconnect your VPN directly from your phone\'s Quick Settings panel without opening the app.';
+
+  @override
+  String get quickSettingsTilePromptAccept => 'Add Tile';
+
+  @override
+  String get quickSettingsTilePromptLater => 'Not Now';
+
+  @override
+  String get quickSettingsTileAddedSuccess =>
+      'Azadi VPN tile added to Quick Settings';
+
+  @override
+  String get quickSettingsTileAlreadyAdded =>
+      'Azadi VPN tile is already in Quick Settings';
+
+  @override
+  String get quickSettingsTileManualTitle => 'Add from Quick Settings';
+
+  @override
+  String get quickSettingsTileManualBody =>
+      'Swipe down twice from the top of your screen, tap the Edit (pencil) icon, and drag \"Azadi VPN\" into your active Quick Settings tiles.';
+
+  @override
+  String get quickSettingsTileManualGotIt => 'Got It';
 }

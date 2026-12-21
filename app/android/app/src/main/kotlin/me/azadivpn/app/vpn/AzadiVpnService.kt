@@ -64,6 +64,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
 data class CoreStartPayload(
@@ -130,8 +131,15 @@ object VpnSessionCoordinator {
     private val statusExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "azadi-vpn-status").apply { isDaemon = true }
     }
+    private val teardownExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "azadi-vpn-teardown").apply { isDaemon = true }
+    }
     private val cancelled = AtomicBoolean(false)
+    private val pipelineGeneration = AtomicLong(0L)
     private val statusLock = Any()
+
+    @Volatile
+    private var appContext: Context? = null
 
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
@@ -190,7 +198,189 @@ object VpnSessionCoordinator {
     @Volatile
     private var lastStartPayload: CoreStartPayload? = null
 
+    private const val TILE_PAYLOAD_FILENAME = "quick_tile_last_payload.json"
+
+    fun initContext(context: Context) {
+        appContext = context.applicationContext
+    }
+
     fun hasAttachedEventSink(): Boolean = eventSink != null
+
+    fun isPipelineStartingOrConnected(): Boolean {
+        synchronized(statusLock) {
+            return pipelineStarting || currentStatus == "connected"
+        }
+    }
+
+    fun getCurrentStatus(): String {
+        synchronized(statusLock) {
+            if ((currentStatus == "connected" || currentStatus == "connecting") &&
+                activeService == null &&
+                pendingServiceStart == null &&
+                !pipelineStarting
+            ) {
+                resetStateToIdleLocked()
+            }
+            return currentStatus
+        }
+    }
+
+    fun hasPersistedTilePayload(context: Context): Boolean {
+        val file = File(context.applicationContext.filesDir, TILE_PAYLOAD_FILENAME)
+        return file.isFile && file.length() > 2L
+    }
+
+    private fun persistTilePayload(context: Context, payload: CoreStartPayload) {
+        try {
+            val dir = context.applicationContext.filesDir
+            val target = File(dir, TILE_PAYLOAD_FILENAME)
+            val tmp = File(dir, "$TILE_PAYLOAD_FILENAME.tmp")
+            val json = JSONObject().apply {
+                put("engineKey", payload.engineKey)
+                put("transportLabel", payload.transportLabel)
+                put("singboxConfigJson", payload.singboxConfigJson)
+                put("hevSocks5Yaml", payload.hevSocks5Yaml)
+                put("socksPort", payload.socksPort)
+                put("mtu", payload.mtu)
+                put("allowIpv6", payload.allowIpv6)
+                put("connectTimeoutMs", payload.connectTimeoutMs)
+                put("probeTimeoutMs", payload.probeTimeoutMs)
+                put("aetherProtocol", payload.aetherProtocol)
+                put("exitCountryCode", payload.exitCountryCode)
+                put("scanMode", payload.scanMode)
+                put("dpiNoise", payload.dpiNoise)
+                put("tlsFragmentEnabled", payload.tlsFragmentEnabled)
+                put("tlsFragmentSize", payload.tlsFragmentSize)
+                put("tlsFragmentDelay", payload.tlsFragmentDelay)
+                put("echEnabled", payload.echEnabled)
+                put("ipPreference", payload.ipPreference)
+                put("upstreamProxyUrl", payload.upstreamProxyUrl)
+                put("preferredMasqueVariant", payload.preferredMasqueVariant)
+                put("masqueSni", payload.masqueSni)
+                put("enableQuicV2Opener", payload.enableQuicV2Opener)
+                put("enableH2Fallback", payload.enableH2Fallback)
+                put("enableNoize", payload.enableNoize)
+                put("quickReconnect", payload.quickReconnect)
+                if (payload.cleanWarpEndpoint != null) {
+                    put("cleanWarpEndpoint", payload.cleanWarpEndpoint)
+                }
+                put("splitTunnelingEnabled", payload.splitTunnelingEnabled)
+                put("splitTunnelingMode", payload.splitTunnelingMode)
+                put("splitTunnelingApps", JSONArray(payload.splitTunnelingApps))
+            }
+            tmp.writeText(json.toString(), StandardCharsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                target.writeText(json.toString(), StandardCharsets.UTF_8)
+                tmp.delete()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadPersistedTilePayload(context: Context): CoreStartPayload? {
+        return try {
+            val file = File(context.applicationContext.filesDir, TILE_PAYLOAD_FILENAME)
+            if (!file.isFile || file.length() <= 2L) return null
+            val json = JSONObject(file.readText(StandardCharsets.UTF_8))
+            val engineKey = json.optString("engineKey", "").trim()
+            val singboxConfigJson = json.optString("singboxConfigJson", "").trim()
+            if (engineKey.isEmpty() || singboxConfigJson.isEmpty()) return null
+            val appsArr = json.optJSONArray("splitTunnelingApps")
+            val apps = ArrayList<String>()
+            if (appsArr != null) {
+                for (i in 0 until appsArr.length()) {
+                    val pkg = appsArr.optString(i, "").trim()
+                    if (pkg.isNotEmpty()) apps.add(pkg)
+                }
+            }
+            CoreStartPayload(
+                engineKey = engineKey,
+                transportLabel = json.optString("transportLabel", engineKey),
+                singboxConfigJson = singboxConfigJson,
+                hevSocks5Yaml = json.optString("hevSocks5Yaml", ""),
+                socksPort = json.optInt("socksPort", 0),
+                mtu = json.optInt("mtu", 1280),
+                allowIpv6 = json.optBoolean("allowIpv6", false),
+                connectTimeoutMs = json.optInt("connectTimeoutMs", 15000),
+                probeTimeoutMs = json.optInt("probeTimeoutMs", 7000),
+                aetherProtocol = json.optString("aetherProtocol", "masque_auto"),
+                exitCountryCode = json.optString("exitCountryCode", "auto"),
+                scanMode = json.optString("scanMode", "turbo"),
+                dpiNoise = json.optString("dpiNoise", "firewall"),
+                tlsFragmentEnabled = json.optBoolean("tlsFragmentEnabled", false),
+                tlsFragmentSize = json.optString("tlsFragmentSize", "8-16"),
+                tlsFragmentDelay = json.optString("tlsFragmentDelay", "2-10"),
+                echEnabled = json.optBoolean("echEnabled", false),
+                ipPreference = json.optString("ipPreference", "v4"),
+                upstreamProxyUrl = json.optString("upstreamProxyUrl", ""),
+                preferredMasqueVariant = json.optString("preferredMasqueVariant", "quic"),
+                forceGatewayRescan = false,
+                masqueSni = json.optString("masqueSni", "www.cloudflare.com"),
+                enableQuicV2Opener = json.optBoolean("enableQuicV2Opener", true),
+                enableH2Fallback = json.optBoolean("enableH2Fallback", true),
+                enableNoize = json.optBoolean("enableNoize", true),
+                quickReconnect = json.optBoolean("quickReconnect", true),
+                cleanWarpEndpoint = if (json.has("cleanWarpEndpoint") && !json.isNull("cleanWarpEndpoint")) {
+                    json.optString("cleanWarpEndpoint")
+                } else {
+                    null
+                },
+                splitTunnelingEnabled = json.optBoolean("splitTunnelingEnabled", false),
+                splitTunnelingMode = json.optString("splitTunnelingMode", "bypass"),
+                splitTunnelingApps = apps,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun notifyQuickSettingsTile(context: Context? = appContext) {
+        val ctx = context?.applicationContext ?: appContext ?: return
+        AzadiQuickSettingsTileService.requestTileSync(ctx)
+    }
+
+    internal fun emitTileConnectRequest() {
+        val payload = hashMapOf<String, Any?>(
+            "status" to "tile_connect_request",
+        )
+        mainHandler.post {
+            eventSink?.success(payload)
+        }
+    }
+
+    /**
+     * Headless single-shot connect launched directly from the Quick Settings
+     * Tile while `AzadiVpnService` is already promoted to foreground.
+     */
+    internal fun startHeadlessFromTile(context: Context) {
+        val appCtx = context.applicationContext
+        initContext(appCtx)
+        pipelineExecutor.execute {
+            val payload = lastStartPayload ?: loadPersistedTilePayload(appCtx)
+            if (payload == null) {
+                activeService?.teardownAndStop(emitIdleEvent = false)
+                emitStatusEvent(status = "idle")
+                return@execute
+            }
+            try {
+                val outcome = startPipeline(
+                    context = appCtx,
+                    payload = payload.copy(forceGatewayRescan = false),
+                    preserveForegroundService = true,
+                )
+                emitStatusEvent(
+                    status = "connected",
+                    engineKey = outcome.engineKey,
+                    transportLabel = outcome.transportLabel,
+                    latencyMs = outcome.latencyMs,
+                    isReconnecting = false,
+                )
+            } catch (_: Exception) {
+                activeService?.teardownAndStop(emitIdleEvent = false)
+                emitStatusEvent(status = "idle")
+            }
+        }
+    }
 
     fun runOnPipelineExecutor(task: () -> Unit) {
         pipelineExecutor.execute(task)
@@ -323,33 +513,85 @@ object VpnSessionCoordinator {
 
     fun getLastDiagnosticMessage(): String? = lastDiagnosticMessage
 
-    fun cancelInFlight(context: Context) {
+    fun cancelInFlightAsync(context: Context, onComplete: (() -> Unit)? = null) {
+        val appCtx = context.applicationContext
+        initContext(appCtx)
+        // Flip cancellation flags & unblock any awaiting start future immediately
+        // without blocking the caller (typically Android's Main/UI thread).
         cancelled.set(true)
+        pipelineGeneration.incrementAndGet()
         pipelineStarting = false
         lastStartPayload = null
-        ensureCoreManager(context).stopActiveProcess()
+        HealthProber.cancelActiveProbe()
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
         synchronized(statusLock) {
             resetStateToIdleLocked()
         }
+        notifyQuickSettingsTile(appCtx)
+        teardownExecutor.execute {
+            try {
+                ensureCoreManager(appCtx).stopActiveProcess()
+                activeService?.teardownAndStop(emitIdleEvent = false)
+            } finally {
+                notifyQuickSettingsTile(appCtx)
+                onComplete?.invoke()
+            }
+        }
+    }
+
+    fun cancelInFlight(context: Context) {
+        initContext(context)
+        cancelled.set(true)
+        pipelineGeneration.incrementAndGet()
+        pipelineStarting = false
+        lastStartPayload = null
+        HealthProber.cancelActiveProbe()
+        pendingServiceStart?.complete(ServiceStartResult(success = false))
+        pendingServiceStart = null
+        synchronized(statusLock) {
+            resetStateToIdleLocked()
+        }
+        notifyQuickSettingsTile(context)
+        ensureCoreManager(context).stopActiveProcess()
         activeService?.teardownAndStop(emitIdleEvent = false)
     }
 
     fun startPipeline(
         context: Context,
         payload: CoreStartPayload,
+        preserveForegroundService: Boolean = false,
     ): CoreStartOutcome {
+        initContext(context)
+        val myGen = pipelineGeneration.incrementAndGet()
         cancelled.set(false)
         pipelineStarting = true
         lastDiagnosticMessage = null
         val manager = ensureCoreManager(context)
+        fun isStale(): Boolean = cancelled.get() || pipelineGeneration.get() != myGen
 
         try {
+            val keepForeground =
+                preserveForegroundService || (activeService?.isTileBootstrapping() == true)
             // Ensure previous tunnel/process state is cleanly released before probing next core.
-            activeService?.teardownAndStop(emitIdleEvent = false)
+            if (keepForeground) {
+                activeService?.resetTunnelForBootstrap()
+            } else {
+                activeService?.teardownAndStop(emitIdleEvent = false)
+            }
             manager.stopActiveProcess()
             manager.clearLastDiagnostic()
+
+            if (isStale()) {
+                synchronized(statusLock) {
+                    resetStateToIdleLocked()
+                }
+                if (keepForeground) {
+                    activeService?.teardownAndStop(emitIdleEvent = false)
+                }
+                notifyQuickSettingsTile(context)
+                throw IllegalStateException("CANCELLED")
+            }
 
             val isDirectSingBox = payload.engineKey == "emergency_nodes" ||
                 payload.engineKey == "global_reality"
@@ -374,6 +616,7 @@ object VpnSessionCoordinator {
                 activeClashApiPort = 0
                 activeLoopbackProxyPort = 0
             }
+            notifyQuickSettingsTile(context)
 
             val upstreamLatency: Int? = if (isDirectSingBox) {
                 emitStatusEvent(
@@ -408,8 +651,9 @@ object VpnSessionCoordinator {
                         quickReconnect = payload.quickReconnect,
                         cleanWarpEndpoint = payload.cleanWarpEndpoint,
                     ),
-                    isCancelled = { cancelled.get() },
+                    isCancelled = { isStale() },
                     onStageUpdate = { stageLabel ->
+                        if (isStale()) return@startCore
                         transportDisplay = stageLabel
                         emitStatusEvent(
                             status = "connecting",
@@ -418,6 +662,7 @@ object VpnSessionCoordinator {
                         )
                     },
                     onWarpStageUpdate = { warpStage ->
+                        if (isStale()) return@startCore
                         emitStatusEvent(
                             status = "connecting",
                             engineKey = payload.engineKey,
@@ -440,7 +685,8 @@ object VpnSessionCoordinator {
                     synchronized(statusLock) {
                         resetStateToIdleLocked()
                     }
-                    if (cancelled.get()) {
+                    notifyQuickSettingsTile(context)
+                    if (isStale()) {
                         throw IllegalStateException("CANCELLED")
                     }
                     throw IllegalStateException("PROBE_TIMEOUT")
@@ -457,11 +703,12 @@ object VpnSessionCoordinator {
                 result.latencyMs
             }
 
-            if (cancelled.get()) {
+            if (isStale()) {
                 manager.stopActiveProcess()
                 synchronized(statusLock) {
                     resetStateToIdleLocked()
                 }
+                notifyQuickSettingsTile(context)
                 throw IllegalStateException("CANCELLED")
             }
 
@@ -508,7 +755,7 @@ object VpnSessionCoordinator {
                 }
             }
 
-            if (!serviceResult.success || cancelled.get()) {
+            if (!serviceResult.success || isStale()) {
                 val diag = serviceResult.diagnosticMessage ?: lastDiagnosticMessage
                 if (!diag.isNullOrBlank()) {
                     lastDiagnosticMessage = diag
@@ -519,8 +766,9 @@ object VpnSessionCoordinator {
                 synchronized(statusLock) {
                     resetStateToIdleLocked()
                 }
+                notifyQuickSettingsTile(context)
                 throw IllegalStateException(
-                    if (cancelled.get()) "CANCELLED"
+                    if (isStale()) "CANCELLED"
                     else if (isDirectSingBox) "PROBE_TIMEOUT"
                     else "HANDSHAKE_FAILED",
                 )
@@ -528,6 +776,7 @@ object VpnSessionCoordinator {
 
             val finalLatency = upstreamLatency ?: serviceResult.latencyMs ?: 1
             lastStartPayload = payload
+            persistTilePayload(context, payload)
             synchronized(statusLock) {
                 currentStatus = "connected"
                 lastEngineKey = payload.engineKey
@@ -541,6 +790,7 @@ object VpnSessionCoordinator {
                 totalDownloadBytes = 0L
                 totalUploadBytes = 0L
             }
+            notifyQuickSettingsTile(context)
 
             return CoreStartOutcome(
                 engineKey = payload.engineKey,
@@ -552,19 +802,50 @@ object VpnSessionCoordinator {
                 loopbackProxyPort = serviceResult.loopbackProxyPort,
             )
         } finally {
-            pipelineStarting = false
+            if (pipelineGeneration.get() == myGen) {
+                pipelineStarting = false
+            }
         }
     }
 
-    fun disconnect(context: Context) {
+    fun disconnectAsync(context: Context, onComplete: (() -> Unit)? = null) {
+        val appCtx = context.applicationContext
+        initContext(appCtx)
         cancelled.set(true)
+        pipelineGeneration.incrementAndGet()
         pipelineStarting = false
         lastStartPayload = null
+        HealthProber.cancelActiveProbe()
         pendingServiceStart?.complete(ServiceStartResult(success = false))
         pendingServiceStart = null
         synchronized(statusLock) {
             resetStateToIdleLocked()
         }
+        notifyQuickSettingsTile(appCtx)
+        teardownExecutor.execute {
+            try {
+                activeService?.teardownAndStop(emitIdleEvent = false)
+                    ?: ensureCoreManager(appCtx).stopActiveProcess()
+            } finally {
+                notifyQuickSettingsTile(appCtx)
+                onComplete?.invoke()
+            }
+        }
+    }
+
+    fun disconnect(context: Context) {
+        initContext(context)
+        cancelled.set(true)
+        pipelineGeneration.incrementAndGet()
+        pipelineStarting = false
+        lastStartPayload = null
+        HealthProber.cancelActiveProbe()
+        pendingServiceStart?.complete(ServiceStartResult(success = false))
+        pendingServiceStart = null
+        synchronized(statusLock) {
+            resetStateToIdleLocked()
+        }
+        notifyQuickSettingsTile(context)
         activeService?.teardownAndStop(emitIdleEvent = false)
             ?: ensureCoreManager(context).stopActiveProcess()
     }
@@ -634,6 +915,7 @@ object VpnSessionCoordinator {
                 mainHandler.post {
                     eventSink?.success(payload)
                 }
+                notifyQuickSettingsTile(service.applicationContext)
             }
         }
     }
@@ -672,6 +954,7 @@ object VpnSessionCoordinator {
         mainHandler.post {
             eventSink?.success(payload)
         }
+        notifyQuickSettingsTile()
     }
 
     internal fun emitStatusEvent(
@@ -738,6 +1021,7 @@ object VpnSessionCoordinator {
         mainHandler.post {
             eventSink?.success(payload)
         }
+        notifyQuickSettingsTile()
     }
 
     private fun ensureCoreManager(context: Context): LocalCoreProcessManager {
@@ -803,6 +1087,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     companion object {
         const val ACTION_START = "me.azadivpn.app.action.START_VPN"
         const val ACTION_DISCONNECT = "me.azadivpn.app.action.DISCONNECT_VPN"
+        const val ACTION_TILE_CONNECT = "me.azadivpn.app.action.TILE_CONNECT"
 
         const val EXTRA_ENGINE_KEY = "engineKey"
         const val EXTRA_TRANSPORT_LABEL = "transportLabel"
@@ -839,6 +1124,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var tunInterfacePfd: ParcelFileDescriptor? = null
     private var hevRunning = false
     private val isStopping = AtomicBoolean(false)
+    private val tileBootstrapping = AtomicBoolean(false)
     private val tunnelEstablished = AtomicBoolean(false)
     private val handoffSeq = AtomicInteger(0)
 
@@ -872,13 +1158,61 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     override fun onCreate() {
         super.onCreate()
+        VpnSessionCoordinator.initContext(applicationContext)
         VpnSessionCoordinator.attachService(this)
         ensureNotificationChannel()
     }
 
+    internal fun isTileBootstrapping(): Boolean = tileBootstrapping.get()
+
+    internal fun resetTunnelForBootstrap() {
+        isStopping.set(false)
+        tunnelEstablished.set(false)
+        closeLibboxAndTun()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
-            teardownAndStop(emitIdleEvent = true)
+            tileBootstrapping.set(false)
+            VpnSessionCoordinator.disconnectAsync(applicationContext) {
+                VpnSessionCoordinator.emitStatusEvent(status = "idle")
+            }
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_TILE_CONNECT) {
+            val tunnelAlreadyActive = synchronized(lifecycleLock) {
+                (commandServer != null || hevRunning) && !isStopping.get()
+            }
+            if (tunnelAlreadyActive) {
+                return START_NOT_STICKY
+            }
+            isStopping.set(false)
+            tileBootstrapping.set(true)
+            val connectingLabel =
+                AzadiQuickSettingsTileService.resolveNotificationConnectingLabel(applicationContext)
+            promoteForegroundNotification(connectingLabel)
+            VpnSessionCoordinator.emitStatusEvent(
+                status = "connecting",
+                transportLabel = connectingLabel,
+            )
+            if (VpnSessionCoordinator.hasAttachedEventSink()) {
+                VpnSessionCoordinator.emitTileConnectRequest()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (tileBootstrapping.get() &&
+                        !isStopping.get() &&
+                        !VpnSessionCoordinator.isPipelineStartingOrConnected()
+                    ) {
+                        if (VpnSessionCoordinator.hasPersistedTilePayload(applicationContext)) {
+                            VpnSessionCoordinator.startHeadlessFromTile(applicationContext)
+                        } else {
+                            teardownAndStop(emitIdleEvent = true)
+                        }
+                    }
+                }, 3000L)
+            } else {
+                VpnSessionCoordinator.startHeadlessFromTile(applicationContext)
+            }
             return START_NOT_STICKY
         }
 
@@ -900,6 +1234,8 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             stopSelf()
             return START_NOT_STICKY
         }
+
+        tileBootstrapping.set(false)
 
         activeEngineKey = intent.getStringExtra(EXTRA_ENGINE_KEY).orEmpty()
         activeTransportLabel = intent.getStringExtra(EXTRA_TRANSPORT_LABEL) ?: "Azadi VPN"
@@ -937,12 +1273,24 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     override fun onRevoke() {
-        teardownAndStop(emitIdleEvent = true)
+        VpnSessionCoordinator.disconnectAsync(applicationContext) {
+            VpnSessionCoordinator.emitStatusEvent(status = "idle")
+        }
         super.onRevoke()
     }
 
     override fun onDestroy() {
-        teardownInternal(emitIdleEvent = false, stopSelfAfter = false)
+        // Avoid blocking Android's Main Thread on JNI/process teardown if still active.
+        val needsCleanup = !isStopping.get()
+        if (needsCleanup) {
+            Thread(
+                { teardownInternal(emitIdleEvent = false, stopSelfAfter = false) },
+                "azadi-vpn-ondestroy",
+            ).apply {
+                isDaemon = true
+                start()
+            }
+        }
         VpnSessionCoordinator.detachService(this)
         serviceExecutor.shutdownNow()
         handoffExecutor.shutdownNow()
@@ -955,6 +1303,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     private fun teardownInternal(emitIdleEvent: Boolean, stopSelfAfter: Boolean) {
+        tileBootstrapping.set(false)
         if (!isStopping.compareAndSet(false, true)) {
             if (stopSelfAfter) stopSelf()
             return
@@ -970,9 +1319,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
         unregisterNetworkCallback()
 
-        synchronized(lifecycleLock) {
-            closeLibboxAndTunLocked()
-        }
+        closeLibboxAndTun()
 
         VpnSessionCoordinator.getCoreManager(this).stopActiveProcess()
 
@@ -990,30 +1337,39 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
     }
 
-    private fun closeLibboxAndTunLocked() {
-        if (hevRunning) {
+    private fun closeLibboxAndTun() {
+        val wasHev: Boolean
+        val server: CommandServer?
+        val pfd: ParcelFileDescriptor?
+        synchronized(lifecycleLock) {
+            wasHev = hevRunning
+            hevRunning = false
+            server = commandServer
+            commandServer = null
+            pfd = tunInterfacePfd
+            tunInterfacePfd = null
+        }
+
+        if (wasHev) {
             try {
                 TProxyService.TProxyStopService()
             } catch (_: Exception) {
             }
-            hevRunning = false
         }
 
         try {
-            commandServer?.closeService()
+            server?.closeService()
         } catch (_: Exception) {
         }
         try {
-            commandServer?.close()
+            server?.close()
         } catch (_: Exception) {
         }
-        commandServer = null
 
         try {
-            tunInterfacePfd?.close()
+            pfd?.close()
         } catch (_: Exception) {
         }
-        tunInterfacePfd = null
     }
 
     private fun startTunnelOnWorker(
@@ -1024,6 +1380,13 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         probeTimeoutMs: Int,
     ) {
         tunnelEstablished.set(false)
+        if (isStopping.get() || VpnSessionCoordinator.isCancelled()) {
+            VpnSessionCoordinator.completeServiceStart(
+                success = false,
+                usedHevFallback = false,
+            )
+            return
+        }
         val isDirectSingBox = activeEngineKey == "emergency_nodes" ||
             activeEngineKey == "global_reality"
 
@@ -1045,11 +1408,25 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         var libboxStarted = false
         try {
             ensureLibboxSetup()
-            val server = synchronized(lifecycleLock) {
-                Libbox.newCommandServer(this, this).also {
-                    it.start()
-                    commandServer = it
-                }
+            if (isStopping.get() || VpnSessionCoordinator.isCancelled()) {
+                VpnSessionCoordinator.completeServiceStart(
+                    success = false,
+                    usedHevFallback = false,
+                )
+                return
+            }
+            val server = Libbox.newCommandServer(this, this)
+            server.start()
+            synchronized(lifecycleLock) {
+                commandServer = server
+            }
+            if (isStopping.get() || VpnSessionCoordinator.isCancelled()) {
+                closeLibboxAndTun()
+                VpnSessionCoordinator.completeServiceStart(
+                    success = false,
+                    usedHevFallback = false,
+                )
+                return
             }
             try {
                 server.startOrReloadService(patchedConfig, OverrideOptions())
@@ -1094,9 +1471,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 } else {
                     "$activeTransportLabel sing-box end-to-end 204 health gate failed on loopback=$loopbackProxyPort after ${gateTimeoutMs}ms"
                 }
-                synchronized(lifecycleLock) {
-                    closeLibboxAndTunLocked()
-                }
+                closeLibboxAndTun()
                 VpnSessionCoordinator.completeServiceStart(
                     success = false,
                     usedHevFallback = false,
@@ -1120,9 +1495,7 @@ class AzadiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 "libbox start failed (${e.javaClass.simpleName}): ${e.message ?: "unknown"}",
             )
             android.util.Log.w("AzadiVpnService", diag)
-            synchronized(lifecycleLock) {
-                closeLibboxAndTunLocked()
-            }
+            closeLibboxAndTun()
 
             if (!libboxStarted &&
                 !isDirectSingBox &&

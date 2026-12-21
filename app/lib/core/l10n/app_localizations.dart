@@ -1801,6 +1801,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'License (AGPL-3.0)'**
   String get licenseLinkLabel;
+
+  /// No description provided for @quickSettingsTileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Settings Tile'**
+  String get quickSettingsTileTitle;
+
+  /// No description provided for @quickSettingsTileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect or disconnect from Quick Settings'**
+  String get quickSettingsTileSubtitle;
+
+  /// No description provided for @quickSettingsTileAddedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get quickSettingsTileAddedBadge;
+
+  /// No description provided for @quickSettingsTileAddAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get quickSettingsTileAddAction;
+
+  /// No description provided for @quickSettingsTilePromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Quick Settings Tile?'**
+  String get quickSettingsTilePromptTitle;
+
+  /// No description provided for @quickSettingsTilePromptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect or disconnect your VPN directly from your phone\'s Quick Settings panel without opening the app.'**
+  String get quickSettingsTilePromptBody;
+
+  /// No description provided for @quickSettingsTilePromptAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Tile'**
+  String get quickSettingsTilePromptAccept;
+
+  /// No description provided for @quickSettingsTilePromptLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Now'**
+  String get quickSettingsTilePromptLater;
+
+  /// No description provided for @quickSettingsTileAddedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Azadi VPN tile added to Quick Settings'**
+  String get quickSettingsTileAddedSuccess;
+
+  /// No description provided for @quickSettingsTileAlreadyAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Azadi VPN tile is already in Quick Settings'**
+  String get quickSettingsTileAlreadyAdded;
+
+  /// No description provided for @quickSettingsTileManualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add from Quick Settings'**
+  String get quickSettingsTileManualTitle;
+
+  /// No description provided for @quickSettingsTileManualBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe down twice from the top of your screen, tap the Edit (pencil) icon, and drag \"Azadi VPN\" into your active Quick Settings tiles.'**
+  String get quickSettingsTileManualBody;
+
+  /// No description provided for @quickSettingsTileManualGotIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Got It'**
+  String get quickSettingsTileManualGotIt;
 }
 
 class _AppLocalizationsDelegate

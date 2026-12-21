@@ -293,12 +293,10 @@ class _AzadiLatencyCapsuleState extends State<AzadiLatencyCapsule> {
     final pill = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       curve: Curves.easeOut,
-      constraints: interactive
-          ? const BoxConstraints(minHeight: 32, minWidth: 68)
-          : null,
-      padding: EdgeInsets.symmetric(
+      constraints: const BoxConstraints(minHeight: 28, minWidth: 68),
+      padding: const EdgeInsets.symmetric(
         horizontal: 10,
-        vertical: interactive ? 5 : 4,
+        vertical: 4,
       ),
       decoration: BoxDecoration(
         color: bg,
@@ -309,17 +307,22 @@ class _AzadiLatencyCapsuleState extends State<AzadiLatencyCapsule> {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (widget.isRefreshing)
-            SizedBox(
-              width: 13,
-              height: 13,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.8,
-                color: fg,
-              ),
-            )
-          else
-            AzadiIcon(AzadiIconId.pingSignal, size: 14, color: fg),
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: Center(
+              child: widget.isRefreshing
+                  ? SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: fg,
+                      ),
+                    )
+                  : AzadiIcon(AzadiIconId.pingSignal, size: 14, color: fg),
+            ),
+          ),
           const SizedBox(width: 5),
           AnimatedOpacity(
             duration: const Duration(milliseconds: 140),

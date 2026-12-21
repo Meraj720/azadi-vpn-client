@@ -2,12 +2,15 @@ package me.azadivpn.app.vpn
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -15,6 +18,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import me.azadivpn.app.R
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -65,6 +69,7 @@ class VpnBridgeHandler(private val activity: Activity) {
     private var pendingNotificationResult: MethodChannel.Result? = null
 
     fun attach(flutterEngine: FlutterEngine) {
+        VpnSessionCoordinator.initContext(activity.applicationContext)
         val mChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VPN_CHANNEL)
         methodChannel = mChannel
         mChannel.setMethodCallHandler { call, result ->
@@ -185,6 +190,60 @@ class VpnBridgeHandler(private val activity: Activity) {
                 }
                 activity.startActivity(settingsIntent)
                 result.success(null)
+            }
+
+            "getQuickSettingsTileStatus" -> {
+                val appCtx = activity.applicationContext
+                result.success(
+                    hashMapOf<String, Any?>(
+                        "supported" to true,
+                        "canRequestAdd" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU),
+                        "isAdded" to AzadiQuickSettingsTileService.isTileAdded(appCtx),
+                    ),
+                )
+            }
+
+            "requestAddQuickSettingsTile" -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    result.success("manual_required")
+                    return
+                }
+                val appCtx = activity.applicationContext
+                val statusBarManager = activity.getSystemService(StatusBarManager::class.java)
+                if (statusBarManager == null) {
+                    result.success("manual_required")
+                    return
+                }
+                val replied = AtomicBoolean(false)
+                try {
+                    statusBarManager.requestAddTileService(
+                        ComponentName(appCtx, AzadiQuickSettingsTileService::class.java),
+                        "Azadi VPN",
+                        Icon.createWithResource(appCtx, R.drawable.ic_stat_azadi_vpn),
+                        activity.mainExecutor,
+                    ) { resultCode ->
+                        if (!replied.compareAndSet(false, true) || disposed.get()) {
+                            return@requestAddTileService
+                        }
+                        val status = when (resultCode) {
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
+                                AzadiQuickSettingsTileService.markTileAdded(appCtx, true)
+                                "added"
+                            }
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                                AzadiQuickSettingsTileService.markTileAdded(appCtx, true)
+                                "already_added"
+                            }
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "declined"
+                            else -> "error"
+                        }
+                        result.success(status)
+                    }
+                } catch (_: Exception) {
+                    if (replied.compareAndSet(false, true) && !disposed.get()) {
+                        result.success("error")
+                    }
+                }
             }
 
             "getInstalledApps" -> {
@@ -370,24 +429,49 @@ class VpnBridgeHandler(private val activity: Activity) {
             }
 
             "invalidateAetherCache" -> {
-                val deleted = VpnSessionCoordinator.invalidateAetherCache(activity.applicationContext)
-                result.success(deleted)
+                val appCtx = activity.applicationContext
+                ioScope.launch {
+                    val deleted = VpnSessionCoordinator.invalidateAetherCache(appCtx)
+                    withContext(Dispatchers.Main) {
+                        if (!disposed.get()) {
+                            result.success(deleted)
+                        }
+                    }
+                }
             }
 
             "hasAetherQuickReconnectCache" -> {
-                result.success(
-                    VpnSessionCoordinator.hasAetherQuickReconnectCache(activity.applicationContext),
-                )
+                val appCtx = activity.applicationContext
+                ioScope.launch {
+                    val hasCache = VpnSessionCoordinator.hasAetherQuickReconnectCache(appCtx)
+                    withContext(Dispatchers.Main) {
+                        if (!disposed.get()) {
+                            result.success(hasCache)
+                        }
+                    }
+                }
             }
 
             "cancelConnecting" -> {
-                VpnSessionCoordinator.cancelInFlight(activity.applicationContext)
-                result.success(null)
+                val appCtx = activity.applicationContext
+                VpnSessionCoordinator.cancelInFlightAsync(appCtx) {
+                    mainHandler.post {
+                        if (!disposed.get()) {
+                            result.success(null)
+                        }
+                    }
+                }
             }
 
             "disconnect" -> {
-                VpnSessionCoordinator.disconnect(activity.applicationContext)
-                result.success(null)
+                val appCtx = activity.applicationContext
+                VpnSessionCoordinator.disconnectAsync(appCtx) {
+                    mainHandler.post {
+                        if (!disposed.get()) {
+                            result.success(null)
+                        }
+                    }
+                }
             }
 
             "getVpnStatus" -> {

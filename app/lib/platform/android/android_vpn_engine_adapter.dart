@@ -39,6 +39,7 @@ class AndroidVpnEngineAdapter
     this.onInfoLog,
     this.onWarningLog,
     this.onDiagnosticLog,
+    this.onTileConnectRequested,
   })  : _readRemoteConfig = readRemoteConfig ?? RemoteConfigPayload.defaults,
         _orchestrator = orchestrator ?? CoreOrchestrator(),
         _quickReconnectManager =
@@ -59,9 +60,11 @@ class AndroidVpnEngineAdapter
   final void Function(String message)? onInfoLog;
   final void Function(String message)? onWarningLog;
   final void Function(String message)? onDiagnosticLog;
+  final void Function()? onTileConnectRequested;
 
   bool _isStopping = false;
   bool _inConnect = false;
+  int _connectGeneration = 0;
   bool _forceGatewayRescan = false;
   int? _activeLoopbackProxyPort;
 
@@ -89,6 +92,10 @@ class AndroidVpnEngineAdapter
               onDiagnosticLog?.call(diag);
           }
         }
+        if (event.status == 'tile_connect_request') {
+          onTileConnectRequested?.call();
+          return false;
+        }
         return event.status != 'diagnostic';
       }).map(_toEngineUpdate);
 
@@ -96,7 +103,11 @@ class AndroidVpnEngineAdapter
   Future<VpnEngineStatusUpdate?> fetchCurrentStatus() async {
     if (_inConnect) return null;
     final event = await bridge.getVpnStatus();
-    if (event == null || event.status == 'diagnostic') return null;
+    if (event == null ||
+        event.status == 'diagnostic' ||
+        event.status == 'tile_connect_request') {
+      return null;
+    }
     return _toEngineUpdate(event);
   }
 
@@ -220,12 +231,16 @@ class AndroidVpnEngineAdapter
   Future<VpnConnectResult> connect({
     void Function(String transportLabel)? onProgress,
   }) async {
+    final myGen = ++_connectGeneration;
     _isStopping = false;
+    _orchestrator.resetCancellation();
     _inConnect = true;
     _activeLoopbackProxyPort = null;
     onLoopbackProxyPort?.call(null);
     final forceRescan = _forceGatewayRescan;
     _forceGatewayRescan = false;
+    bool isStale() =>
+        _connectGeneration != myGen || _orchestrator.isCancelled || _isStopping;
 
     try {
       final settings = readSettings();
@@ -249,9 +264,21 @@ class AndroidVpnEngineAdapter
 
       // Request Android 13+ notification permission silently; never block VPN if denied.
       await bridge.requestPostNotificationsIfNeeded();
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
 
       final sdkInt = await bridge.getAndroidSdkInt();
       final bundledRules = await bridge.prepareRuleSets();
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
       final resolvedRules = await GeoRulesUpdaterService.resolveAndroidRules(
         bundledGeoipPath: bundledRules.geoipIrPath,
         bundledGeositePath: bundledRules.geositeIrPath,
@@ -368,6 +395,12 @@ class AndroidVpnEngineAdapter
         'Android connect plan: mode=${settings.routeMode.storageKey}, chain=${resolvedPriority.join("->")}, masquePref=$preferredVariant, mtu=$effectiveMtu, sni=$effectiveSni, dns=${routing.dnsServer}, ipv6=$allowIpv6, rules=${resolvedRules.usedUpdated ? "updated" : "bundled"}',
       );
 
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
       final outcome = await _orchestrator.connectWithFallback(
         androidSdkInt: sdkInt,
         smartRouteEnabled: routing.smartRouteEnabled,
@@ -540,6 +573,12 @@ class AndroidVpnEngineAdapter
         );
       }
 
+      if (isStale()) {
+        throw const VpnOrchestrationAbortException(
+          errorCode: VpnErrorCode.none,
+          reason: 'Connection attempt cancelled by user.',
+        );
+      }
       return VpnConnectResult(
         transportLabel: outcome.transportLabel,
         latencyMs: outcome.latencyMs,
@@ -548,12 +587,15 @@ class AndroidVpnEngineAdapter
             : WarpConnectionStage.none,
       );
     } finally {
-      _inConnect = false;
+      if (_connectGeneration == myGen) {
+        _inConnect = false;
+      }
     }
   }
 
   @override
   Future<void> cancelConnect() async {
+    ++_connectGeneration;
     _isStopping = true;
     _activeLoopbackProxyPort = null;
     onLoopbackProxyPort?.call(null);
@@ -563,6 +605,7 @@ class AndroidVpnEngineAdapter
 
   @override
   Future<void> disconnect() async {
+    ++_connectGeneration;
     _isStopping = true;
     _activeLoopbackProxyPort = null;
     onLoopbackProxyPort?.call(null);

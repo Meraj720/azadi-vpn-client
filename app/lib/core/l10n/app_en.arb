@@ -370,5 +370,18 @@
     }
   },
   "supportEmailCopyLabel": "Copy email",
-  "licenseLinkLabel": "License (AGPL-3.0)"
+  "licenseLinkLabel": "License (AGPL-3.0)",
+  "quickSettingsTileTitle": "Quick Settings Tile",
+  "quickSettingsTileSubtitle": "Connect or disconnect from Quick Settings",
+  "quickSettingsTileAddedBadge": "Added",
+  "quickSettingsTileAddAction": "Add",
+  "quickSettingsTilePromptTitle": "Add Quick Settings Tile?",
+  "quickSettingsTilePromptBody": "Connect or disconnect your VPN directly from your phone's Quick Settings panel without opening the app.",
+  "quickSettingsTilePromptAccept": "Add Tile",
+  "quickSettingsTilePromptLater": "Not Now",
+  "quickSettingsTileAddedSuccess": "Azadi VPN tile added to Quick Settings",
+  "quickSettingsTileAlreadyAdded": "Azadi VPN tile is already in Quick Settings",
+  "quickSettingsTileManualTitle": "Add from Quick Settings",
+  "quickSettingsTileManualBody": "Swipe down twice from the top of your screen, tap the Edit (pencil) icon, and drag \"Azadi VPN\" into your active Quick Settings tiles.",
+  "quickSettingsTileManualGotIt": "Got It"
 }

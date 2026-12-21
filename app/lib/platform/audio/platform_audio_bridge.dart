@@ -16,6 +16,10 @@ class PlatformAudioBridge {
 
   final MethodChannel _channel;
   final Map<AzadiSoundEffect, AudioPlayer> _windowsPlayers = {};
+  final Set<AzadiSoundEffect> _windowsPlayInFlight = <AzadiSoundEffect>{};
+  final Map<AzadiSoundEffect, DateTime> _lastPlayAt =
+      <AzadiSoundEffect, DateTime>{};
+  static const Duration _rapidTapAudioCooldown = Duration(milliseconds: 90);
 
   Future<bool> isOsAudioAllowed() async {
     if (kIsWeb) return false;
@@ -32,6 +36,15 @@ class PlatformAudioBridge {
   Future<bool> play(AzadiSoundEffect effect) async {
     if (kIsWeb) return false;
 
+    if (effect == AzadiSoundEffect.tap) {
+      final now = DateTime.now();
+      final last = _lastPlayAt[effect];
+      if (last != null && now.difference(last) < _rapidTapAudioCooldown) {
+        return false;
+      }
+      _lastPlayAt[effect] = now;
+    }
+
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         final played = await _channel.invokeMethod<bool>(
@@ -47,6 +60,9 @@ class PlatformAudioBridge {
     }
 
     if (defaultTargetPlatform == TargetPlatform.windows) {
+      if (_windowsPlayInFlight.contains(effect)) {
+        return false;
+      }
       final allowed = await isOsAudioAllowed();
       if (!allowed) {
         return false;
@@ -85,19 +101,28 @@ class PlatformAudioBridge {
   }
 
   Future<bool> _playOnWindows(AzadiSoundEffect effect) async {
+    if (!_windowsPlayInFlight.add(effect)) {
+      return false;
+    }
     try {
       final player = _windowsPlayers.putIfAbsent(effect, () {
         final p = AudioPlayer();
         p.setReleaseMode(ReleaseMode.stop);
         return p;
       });
-      await player.stop();
-      await player.play(AssetSource(effect.windowsAssetPath));
+      await player
+          .stop()
+          .timeout(const Duration(milliseconds: 350), onTimeout: () {});
+      await player
+          .play(AssetSource(effect.windowsAssetPath))
+          .timeout(const Duration(milliseconds: 500), onTimeout: () {});
       return true;
     } on PlatformException {
       return false;
     } on MissingPluginException {
       return false;
+    } finally {
+      _windowsPlayInFlight.remove(effect);
     }
   }
 

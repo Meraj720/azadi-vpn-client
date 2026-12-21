@@ -112,10 +112,11 @@ class LocalCoreProcessManager(private val context: Context) {
             gatewayHost: String = "162.159.198.2",
             gatewayPort: Int = 443,
             timeoutMs: Long = 3500L,
+            isCancelled: () -> Boolean = { false },
         ): String {
             val normalized = sanitizeMasqueSniList(rawSniCsv)
             val candidates = normalized.split(',').take(8)
-            if (candidates.size <= 1) return normalized
+            if (candidates.size <= 1 || isCancelled()) return normalized
 
             val pool = Executors.newFixedThreadPool(candidates.size)
             val winners = arrayOfNulls<Boolean>(candidates.size)
@@ -126,6 +127,10 @@ class LocalCoreProcessManager(private val context: Context) {
 
             for ((idx, sni) in candidates.withIndex()) {
                 pool.execute {
+                    if (isCancelled()) {
+                        doneLatch.countDown()
+                        return@execute
+                    }
                     var ok = false
                     var raw: Socket? = null
                     var tls: SSLSocket? = null
@@ -134,6 +139,7 @@ class LocalCoreProcessManager(private val context: Context) {
                             soTimeout = 2500
                             connect(InetSocketAddress(gatewayHost, gatewayPort), 2500)
                         }
+                        if (isCancelled()) return@execute
                         tls = (factory.createSocket(raw, gatewayHost, gatewayPort, true) as SSLSocket).apply {
                             soTimeout = 2500
                             val params = sslParameters
@@ -165,12 +171,18 @@ class LocalCoreProcessManager(private val context: Context) {
             }
 
             try {
-                doneLatch.await(timeoutMs, TimeUnit.MILLISECONDS)
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline && !isCancelled()) {
+                    if (doneLatch.await(50, TimeUnit.MILLISECONDS)) {
+                        break
+                    }
+                }
             } catch (_: InterruptedException) {
             } finally {
                 pool.shutdownNow()
             }
 
+            if (isCancelled()) return normalized
             synchronized(lock) {
                 for (i in candidates.indices) {
                     if (winners[i] == true) return candidates[i]
@@ -263,7 +275,11 @@ class LocalCoreProcessManager(private val context: Context) {
         val effectiveOptions = if (options.engineKey == "aether_wg" || options.aetherProtocol == "wireguard") {
             options
         } else {
-            val pickedSni = pickPreferredWorkingSni(options.masqueSni)
+            val pickedSni = pickPreferredWorkingSni(
+                rawSniCsv = options.masqueSni,
+                isCancelled = isCancelled,
+            )
+            if (isCancelled()) return null
             if (pickedSni != options.masqueSni) {
                 onDiagnosticLog?.invoke("Selected working MASQUE SNI: $pickedSni")
                 options.copy(masqueSni = pickedSni)
@@ -595,11 +611,11 @@ class LocalCoreProcessManager(private val context: Context) {
         try {
             proc.destroy()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!proc.waitFor(450, TimeUnit.MILLISECONDS)) {
+                if (!proc.waitFor(200, TimeUnit.MILLISECONDS)) {
                     proc.destroyForcibly()
                 }
             } else {
-                Thread.sleep(150)
+                Thread.sleep(120)
                 if (isProcessAlive(proc)) {
                     proc.destroyForcibly()
                 }

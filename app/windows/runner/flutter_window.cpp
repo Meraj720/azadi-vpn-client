@@ -42,6 +42,10 @@ constexpr const wchar_t kStartupValueName[] = L"AzadiVPN";
 constexpr const wchar_t kMainWindowProp[] = L"AzadiVpnMainWindow";
 constexpr UINT_PTR kSplashWarmupSafetyTimerId = 4102;
 constexpr UINT_PTR kTrayTrimTimerId = 4103;
+// Undocumented Win32 messages sent by user32/uxtheme to paint legacy GDI
+// caption bars & frames on custom-chrome WS_OVERLAPPEDWINDOW windows.
+constexpr UINT kWmNcuahDrawCaption = 0x00AE;
+constexpr UINT kWmNcuahDrawFrame = 0x00AF;
 
 bool ReadTaskbarLightThemeFromRegistry() {
   DWORD value = 0;
@@ -112,7 +116,15 @@ bool IsFocusAssistOrQuietActive() {
 }
 
 bool ShouldAllowWindowsUiAudio() {
-  return !IsSystemAudioMuted() && !IsFocusAssistOrQuietActive();
+  static ULONGLONG last_checked_tick = 0;
+  static bool last_allowed = true;
+  const ULONGLONG now = ::GetTickCount64();
+  if (last_checked_tick != 0 && (now - last_checked_tick) < 250ULL) {
+    return last_allowed;
+  }
+  last_allowed = !IsSystemAudioMuted() && !IsFocusAssistOrQuietActive();
+  last_checked_tick = now;
+  return last_allowed;
 }
 
 void EnsureWindowIconApplied(HWND hwnd) {
@@ -769,7 +781,6 @@ void FlutterWindow::HideWindowToTray() {
   HWND hwnd = GetHandle();
   if (hwnd != nullptr) {
     ClearWarmupLayeredState();
-    EnsureWindowIconApplied(hwnd);
     if (window_mode_ == AzadiWindowMode::kTrayPopover) {
       last_popover_hidden_tick_ = ::GetTickCount64();
     }
@@ -902,12 +913,35 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_NCACTIVATE:
-      // Prevent DefWindowProc from drawing a classic white Windows title bar
-      // or border during Alt+Tab / focus changes on Windows 10 custom frames.
+      // Prevent DefWindowProc from drawing a classic white/Aero Windows title
+      // bar or border during Alt+Tab, focus changes, or close on custom frames.
+      if (::IsIconic(hwnd) == TRUE) {
+        break;
+      }
       return TRUE;
 
     case WM_NCPAINT:
+    case kWmNcuahDrawCaption:
+    case kWmNcuahDrawFrame:
       return 0;
+
+    case WM_SETICON:
+    case WM_SETTEXT: {
+      // DefWindowProc paints a legacy GDI title bar directly onto the window DC
+      // when handling WM_SETICON / WM_SETTEXT on a visible WS_CAPTION window
+      // (most visible when closing/hiding a maximized window). Temporarily clear
+      // WS_VISIBLE without SWP_FRAMECHANGED so metadata updates silently.
+      const LONG_PTR style = ::GetWindowLongPtrW(hwnd, GWL_STYLE);
+      const bool was_visible = (style & WS_VISIBLE) != 0;
+      if (was_visible) {
+        ::SetWindowLongPtrW(hwnd, GWL_STYLE, style & ~WS_VISIBLE);
+      }
+      const LRESULT res = ::DefWindowProcW(hwnd, message, wparam, lparam);
+      if (was_visible) {
+        ::SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+      }
+      return res;
+    }
 
     case WM_NCCALCSIZE:
       if (wparam == TRUE && window_mode_ == AzadiWindowMode::kMainWindow) {

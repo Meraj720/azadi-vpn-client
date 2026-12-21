@@ -22,6 +22,7 @@ import 'core/vpn/geo_rules_updater_service.dart';
 import 'core/vpn/stage1_relays.dart';
 import 'core/vpn/vpn_controller.dart';
 import 'core/vpn/vpn_state.dart';
+import 'platform/android/android_vpn_engine_adapter.dart';
 import 'platform/window/window_bridge.dart';
 import 'platform/windows/windows_tray_service.dart';
 import 'ui/desktop/desktop_about_screen.dart';
@@ -43,6 +44,7 @@ import 'ui/widgets/remote/azadi_in_app_toast.dart';
 import 'ui/widgets/remote/popup_ad_dialog.dart';
 import 'ui/widgets/remote/update_gate_widgets.dart';
 import 'ui/widgets/remote/video_ad_modal.dart';
+import 'ui/widgets/vpn/quick_settings_tile_dialog.dart';
 
 class AzadiApp extends ConsumerStatefulWidget {
   const AzadiApp({
@@ -67,6 +69,7 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   ProviderSubscription<VpnSessionState>? _vpnSub;
   ProviderSubscription<AppSettings>? _settingsSub;
   ProviderSubscription<VpnConnectionStatus>? _geoRulesVpnSub;
+  ProviderSubscription<VpnConnectionStatus>? _quickTilePromptVpnSub;
   ProviderSubscription<(String, AzadiRouteMode)>? _pingModeSub;
   ProviderSubscription<RemoteConfigPayload>? _remotePingSub;
   ProviderSubscription<int?>? _remoteUpdatedRevSub;
@@ -80,6 +83,8 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   bool _deferredServicesStarted = false;
   Timer? _deferredServicesTimer;
   Timer? _serversUpdatedToastTimer;
+  Timer? _quickTilePromptTimer;
+  bool _quickTilePromptInFlight = false;
   final Set<int> _shownServerUpdateRevisions = <int>{};
   int? _pendingServerUpdateRevision;
   bool _serversUpdatedToastVisible = false;
@@ -127,6 +132,21 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
       (prev, next) {
         if (next == null || next <= 0 || prev == next) return;
         _handleRemoteConfigRevisionUpdated(next);
+      },
+    );
+
+    _quickTilePromptVpnSub = ref.listenManual<VpnConnectionStatus>(
+      vpnControllerProvider.select((s) => s.status),
+      (prev, next) {
+        if (!mounted ||
+            kIsWeb ||
+            defaultTargetPlatform != TargetPlatform.android) {
+          return;
+        }
+        if (prev == VpnConnectionStatus.connecting &&
+            next == VpnConnectionStatus.connected) {
+          _scheduleQuickSettingsTilePromptIfEligible();
+        }
       },
     );
 
@@ -299,6 +319,56 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     setState(() => _serversUpdatedToastVisible = false);
   }
 
+  void _scheduleQuickSettingsTilePromptIfEligible() {
+    if (!mounted ||
+        _quickTilePromptInFlight ||
+        ref.read(settingsProvider).quickSettingsTilePromptShown) {
+      return;
+    }
+    _quickTilePromptTimer?.cancel();
+    _quickTilePromptTimer = Timer(
+      const Duration(milliseconds: 650),
+      () => unawaited(_maybeShowQuickSettingsTilePrompt()),
+    );
+  }
+
+  Future<void> _maybeShowQuickSettingsTilePrompt() async {
+    if (!mounted || _quickTilePromptInFlight || _showSplash) return;
+    if (ref.read(settingsProvider).quickSettingsTilePromptShown) return;
+    if (ref.read(appUpdateEvaluationProvider).isUpdateBlocked) return;
+
+    _quickTilePromptInFlight = true;
+    try {
+      final status = await ref
+          .read(androidVpnBridgeProvider)
+          .getQuickSettingsTileStatus();
+      if (!mounted || !status.supported) return;
+      if (status.isAdded) {
+        await ref
+            .read(settingsProvider.notifier)
+            .setQuickSettingsTilePromptShown(true);
+        return;
+      }
+
+      final ctx = _navKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      await ref
+          .read(settingsProvider.notifier)
+          .setQuickSettingsTilePromptShown(true);
+      if (!mounted || !ctx.mounted) return;
+
+      final accepted = await showQuickSettingsTilePromptDialog(ctx);
+      if (accepted && mounted && ctx.mounted) {
+        await requestAddQuickSettingsTileWithUiFeedback(
+          context: ctx,
+          ref: ref,
+        );
+      }
+    } finally {
+      _quickTilePromptInFlight = false;
+    }
+  }
+
   void _triggerAutoConnectIfEnabled() {
     if (_autoConnectTriggered || !mounted) return;
     final settings = ref.read(settingsProvider);
@@ -407,6 +477,9 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(ref.read(vpnControllerProvider.notifier).syncNativeStatus());
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        ref.invalidate(androidQuickSettingsTileStatusProvider);
+      }
       if (!_isDesktopLayout) {
         ref.read(windowBridgeProvider).setWindowVisible(true);
       }
@@ -433,9 +506,12 @@ class _AzadiAppState extends ConsumerState<AzadiApp>
     _deferredServicesTimer = null;
     _serversUpdatedToastTimer?.cancel();
     _serversUpdatedToastTimer = null;
+    _quickTilePromptTimer?.cancel();
+    _quickTilePromptTimer = null;
     _vpnSub?.close();
     _settingsSub?.close();
     _geoRulesVpnSub?.close();
+    _quickTilePromptVpnSub?.close();
     _pingModeSub?.close();
     _remotePingSub?.close();
     _remoteUpdatedRevSub?.close();

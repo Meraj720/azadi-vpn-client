@@ -85,6 +85,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
         .saveVpnDisclosureAccepted(accepted);
   }
 
+  Future<void> setQuickSettingsTilePromptShown(bool shown) async {
+    state = state.copyWith(quickSettingsTilePromptShown: shown);
+    await ref
+        .read(settingsRepositoryProvider)
+        .saveQuickSettingsTilePromptShown(shown);
+  }
+
   Future<void> setWindowsConnectionMode(WindowsConnectionMode mode) async {
     state = state.copyWith(windowsConnectionMode: mode);
     await ref.read(settingsRepositoryProvider).saveWindowsConnectionMode(mode);

@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -64,6 +65,16 @@ abstract final class WindowsProcessAndPortHelper {
     } on Object {
       return false;
     }
+  }
+
+  /// Non-blocking wrapper around [terminateOrphanedCoresInDir] executed on a
+  /// background Isolate so Win32 process enumeration and `WaitForSingleObject`
+  /// never stall the Flutter UI thread or trigger Windows "Not Responding".
+  static Future<void> terminateOrphanedCoresInDirAsync(
+    String coresDirPath,
+  ) async {
+    if (kIsWeb || !Platform.isWindows || coresDirPath.isEmpty) return;
+    await Isolate.run(() => terminateOrphanedCoresInDir(coresDirPath));
   }
 
   /// Terminates orphaned Azadi core processes (`aether.exe`, `sing-box.exe`)
