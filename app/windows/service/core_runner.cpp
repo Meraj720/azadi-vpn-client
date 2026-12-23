@@ -292,7 +292,9 @@ DWORD WINAPI StderrReaderThreadProc(LPVOID param) {
 std::string FormatFailureDiagnostic(const std::string& cmd_summary,
                                     HANDLE proc,
                                     const std::shared_ptr<StderrRingBuffer>& buf,
-                                    const std::string& reason) {
+                                    const std::string& reason,
+                                    int64_t elapsed_ms = -1,
+                                    int timeout_ms = -1) {
   std::string exit_part = "running/timeout";
   if (proc != nullptr) {
     DWORD code = 0;
@@ -309,6 +311,12 @@ std::string FormatFailureDiagnostic(const std::string& cmd_summary,
     out += " | cmd=[" + cmd_summary + "]";
   }
   out += " | exitCode=" + exit_part;
+  if (elapsed_ms >= 0) {
+    out += " | elapsed=" + std::to_string(elapsed_ms) + "ms";
+    if (timeout_ms > 0) {
+      out += "/" + std::to_string(timeout_ms) + "ms";
+    }
+  }
   if (!stderr_line.empty()) {
     out += " | stderr=" + stderr_line;
   }
@@ -1642,9 +1650,18 @@ bool CoreRunner::ActivateTunLocked(
   }
   const SplitTunnelingConfig split_cfg = ParseSplitTunnelingConfig(req);
 
+  // Allow up to 15s per attempt for Windows PnP / NetBT Wintun adapter creation
+  // on systems running extra DNS/VPN/network filter drivers (e.g. ShecanDNS,
+  // NextDNS, or other Wintun clients). WaitForClashApiReady still checks
+  // !IsProcessRunning(singbox_proc_) every 150ms so genuine crashes fail fast.
+  constexpr int kWintunReadyTimeoutMs = 15000;
+
   std::string active_stack;
   bool tun_ready = false;
   for (const auto& attempt : attempts) {
+    if (shutting_down_.load()) {
+      break;
+    }
     TerminateManagedJobProcess(&singbox_proc_, &singbox_pid_, &singbox_job_, true);
     StopStderrCapture(&singbox_stderr_thread_, &singbox_stderr_pipe_);
     singbox_stderr_buf_.reset();
@@ -1679,14 +1696,19 @@ bool CoreRunner::ActivateTunLocked(
       continue;
     }
 
-    if (WaitForClashApiReady(clash_api_port, 5000, singbox_proc_)) {
+    const ULONGLONG attempt_start_ms = ::GetTickCount64();
+    if (WaitForClashApiReady(clash_api_port, kWintunReadyTimeoutMs,
+                             singbox_proc_)) {
       active_stack = attempt.stack;
       tun_ready = true;
       break;
     }
+    const int64_t elapsed_ms =
+        static_cast<int64_t>(::GetTickCount64() - attempt_start_ms);
     status_.last_diagnostic = FormatFailureDiagnostic(
         last_singbox_cmd_summary_, singbox_proc_, singbox_stderr_buf_,
-        "sing-box Wintun initialization failed on stack=" + attempt.stack);
+        "sing-box Wintun initialization failed on stack=" + attempt.stack,
+        elapsed_ms, kWintunReadyTimeoutMs);
   }
 
   if (!tun_ready) {

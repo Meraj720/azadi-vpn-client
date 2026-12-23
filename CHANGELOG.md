@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## **Added & Updated**
 
+* **Release `v1.0.0` (`1.0.0+5`) Public Build & Packaging (`app/pubspec.yaml`):**
+  * Bumped build number to `1.0.0+5` (strictly 1-line version bump; `IRANYekan` fonts untouched) and rebuilt all 6 signed/release packages (Android `arm64-v8a`, `armeabi-v7a`, Universal APK, Google Play AAB, Windows x64 Portable ZIP, and Windows x64 Inno Setup Installer) including the `15000ms` Windows Wintun initialization fix.
+
+* **Windows `AzadiVpnService` Wintun Initialization Timeout Fix (`core_runner.cpp`, `m7_11_windows_wintun_init_timeout_test.dart`):**
+  * Increased `CoreRunner::ActivateTunLocked()` Wintun / Clash API readiness timeout (`kWintunReadyTimeoutMs`) from `5000ms` to `15000ms` per stack attempt so Windows machines with concurrent DNS/VPN/network filter drivers (such as ShecanDNS, NextDNS, or other Wintun clients) have sufficient Windows PnP / NetBT time to finish creating the `AzadiVPN` adapter without terminating a healthy `sing-box.exe` process mid-startup (`exitCode=running/timeout`).
+  * Preserved `150ms` `!IsProcessRunning(proc)` & `shutting_down_` polling inside `WaitForClashApiReady()` so genuine `sing-box.exe` crashes or service shutdowns fail fast, verified zero shorter timeouts in Dart's `WindowsServicePipeClient` / `WindowsVpnEngineAdapter` / `CoreOrchestrator`, and added Zero-Logs `elapsed=<ms>/<timeout>ms` telemetry to `FormatFailureDiagnostic()`. Verified `flutter analyze --no-pub` (`0` issues), `192/192` tests passing, and clean Windows Release + `AzadiVpnService.exe` + Inno Setup build.
+
 * **Release `v1.0.0` (`1.0.0+4`) Public Build & Packaging (`app/pubspec.yaml`):**
   * Bumped build number to `1.0.0+4` (strictly 1-line version bump; `IRANYekan` fonts untouched) and rebuilt all 6 signed/release packages (Android `arm64-v8a`, `armeabi-v7a`, Universal APK, Google Play AAB, Windows x64 Portable ZIP, and Windows x64 Inno Setup Installer) including the Android Quick Settings Tile, zero-freeze 0ms Connect toggling, locked Ping Capsule height, and maximized Windows close-frame fix.
 

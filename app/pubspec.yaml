@@ -1,7 +1,7 @@
 name: azadi_vpn
 description: "Azadi VPN — Flagship cross-platform VPN client for Windows and Android."
 publish_to: 'none'
-version: 1.0.0+4
+version: 1.0.0+5
 
 environment:
   sdk: ^3.14.0
